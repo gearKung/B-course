@@ -6,6 +6,8 @@
 NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=...
 # 장소 검색/주변 추천용 카카오 로컬 REST API 키 (서버 전용)
 KAKAO_REST_API_KEY=...
+# 배포 도메인 (sitemap.xml / robots.txt / rss.xml / canonical 링크에 사용)
+NEXT_PUBLIC_SITE_URL=https://your-domain.com
 ```
 
 ## Getting Started

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,8 +14,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "bcourse | 연말 약속, 코스까지 순식간에",
-  description: "가고 싶은 장소 하나만 정하면 앞뒤 코스를 주변에서 골라 완성하고, 링크로 공유하는 약속 코스 빌더",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  alternates: {
+    canonical: "/",
+    types: { "application/rss+xml": [{ url: "/rss.xml", title: SITE_TITLE }] },
+  },
   verification: {
     other: {
       "naver-site-verification": "39dbc00bee80455d871672d9287d49b6a669f453",
