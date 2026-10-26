@@ -14,13 +14,13 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "bcourse | 연말 약속, 코스까지 순식간에",
-  description: "지역과 정해둔 일정만 입력하면 나머지 코스를 바로 추천해주는 서비스",
+  description: "가고 싶은 장소 하나만 정하면 앞뒤 코스를 주변에서 골라 완성하고, 링크로 공유하는 약속 코스 빌더",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="ko"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>

@@ -1,4 +1,13 @@
 
+## 환경 변수 (`.env.local`)
+
+```bash
+# 네이버 클라우드 플랫폼 > Maps > Application의 Client ID (Web 서비스 URL에 http://localhost:3000 등록)
+NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=...
+# 장소 검색/주변 추천용 카카오 로컬 REST API 키 (서버 전용)
+KAKAO_REST_API_KEY=...
+```
+
 ## Getting Started
 ## re_Clone2
 First, run the development server:

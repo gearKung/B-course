@@ -1,0 +1,48 @@
+import type { Place } from "./types";
+
+/** 네이버 지도에서 장소 검색 결과 열기 */
+export function naverPlaceSearchUrl(place: Pick<Place, "name">) {
+  return `https://map.naver.com/p/search/${encodeURIComponent(place.name)}`;
+}
+
+/**
+ * 네이버 지도 앱 길찾기 (URL Scheme).
+ * 경유지(v1~v5)는 도보/자동차/자전거 길찾기에서만 지원되므로, 근거리 코스에 맞게 도보를 기본으로 한다.
+ */
+export function naverAppRouteUrl(places: Place[], appname: string, mode: "walk" | "car" = "walk") {
+  if (places.length < 2) return null;
+  const start = places[0];
+  const goal = places[places.length - 1];
+  const waypoints = places.slice(1, -1).slice(0, 5);
+
+  const params = new URLSearchParams({
+    slat: String(start.lat),
+    slng: String(start.lng),
+    sname: start.name,
+    dlat: String(goal.lat),
+    dlng: String(goal.lng),
+    dname: goal.name,
+  });
+  waypoints.forEach((p, i) => {
+    params.set(`v${i + 1}lat`, String(p.lat));
+    params.set(`v${i + 1}lng`, String(p.lng));
+    params.set(`v${i + 1}name`, p.name);
+  });
+  params.set("appname", appname);
+
+  return `nmap://route/${mode}?${params.toString()}`;
+}
+
+/** WGS84 → EPSG:3857 (네이버 지도 웹 URL이 사용하는 좌표계) */
+function toWebMercator({ lat, lng }: Pick<Place, "lat" | "lng">) {
+  const x = (lng * 20037508.34) / 180;
+  const y = (Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) / (Math.PI / 180)) * (20037508.34 / 180);
+  return `${x.toFixed(4)},${y.toFixed(4)}`;
+}
+
+/** 네이버 지도 웹 길찾기 (데스크톱 fallback). 웹 URL은 출발지/도착지만 지정한다 */
+export function naverWebRouteUrl(places: Place[], mode: "walk" | "car" = "walk") {
+  if (places.length < 2) return null;
+  const point = (p: Place) => `${toWebMercator(p)},${encodeURIComponent(p.name)},,`;
+  return `https://map.naver.com/p/directions/${point(places[0])}/${point(places[places.length - 1])}/-/${mode}`;
+}
