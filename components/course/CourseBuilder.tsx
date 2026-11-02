@@ -17,8 +17,8 @@ import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 type Props = {
   /** 공유 링크(?c=)로 진입한 경우 복원된 코스 */
   sharedCourse: Pick<CourseState, "title" | "stops" | "anchorKey"> | null;
-  /** 서버에 네이버 검색 API 키가 있을 때만 주변 추천을 켠다 */
-  nearbyEnabled: boolean;
+  /** 서버에 네이버 검색 API 키가 있을 때만 키워드 검색/주변 추천을 켠다 */
+  naverSearchEnabled: boolean;
 };
 
 function Card({ title, aside, children, id }: { title: string; aside?: React.ReactNode; children: React.ReactNode; id?: string }) {
@@ -41,7 +41,7 @@ function pickerTitle(target: PickerTarget, stopCount: number) {
   return `${target.index}번과 ${target.index + 1}번 사이에 추가`;
 }
 
-export default function CourseBuilder({ sharedCourse, nearbyEnabled }: Props) {
+export default function CourseBuilder({ sharedCourse, naverSearchEnabled }: Props) {
   const [state, dispatch] = useReducer(courseReducer, sharedCourse, (shared) =>
     shared ? courseReducer(initialCourseState, { type: "load", course: shared }) : initialCourseState,
   );
@@ -57,7 +57,7 @@ export default function CourseBuilder({ sharedCourse, nearbyEnabled }: Props) {
       : { lat: regionCenter.lat, lng: regionCenter.lng, name: regionCenter.name, area: regionCenter.name }
     : null;
 
-  const nearby = useNearbyPlaces(nearbyEnabled ? origin : null, picker?.categoryId ?? null, radius);
+  const nearby = useNearbyPlaces(naverSearchEnabled ? origin : null, picker?.categoryId ?? null, radius);
   const usedIds = useMemo(() => new Set(stops.flatMap((s) => (s.place ? [s.place.id] : []))), [stops]);
 
   const mapStops: MapStop[] = useMemo(
@@ -138,7 +138,7 @@ export default function CourseBuilder({ sharedCourse, nearbyEnabled }: Props) {
           nearby={nearby}
           usedIds={usedIds}
           mapStops={mapStops}
-          nearbyEnabled={nearbyEnabled}
+          naverSearchEnabled={naverSearchEnabled}
           defaultTab={originPlace ? "nearby" : "search"}
           onCategoryChange={(categoryId) => dispatch({ type: "setPickerCategory", categoryId })}
           onRadiusChange={(r) => dispatch({ type: "setRadius", radius: r })}

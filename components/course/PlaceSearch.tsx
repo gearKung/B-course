@@ -4,11 +4,13 @@ import { useState } from "react";
 import { SearchIcon } from "@/components/ui/icons";
 import { geocodePlaces, type GeocodedPlace } from "@/lib/course/geocode";
 import { formatDistance } from "@/lib/course/geo";
-import type { LatLng, Place } from "@/lib/course/types";
+import type { Place, SearchOrigin } from "@/lib/course/types";
 
 type Props = {
-  /** 이 좌표에서 가까운 순으로 정렬하고 거리를 표시 */
-  center: LatLng | null;
+  /** 이 기준점 근처 결과를 우선하고 거리를 표시 */
+  origin: SearchOrigin | null;
+  /** 서버에 네이버 검색 API 키가 있으면 상호명 키워드 검색, 없으면 주소 검색만 */
+  keywordEnabled: boolean;
   actionLabel: string;
   /** 이미 코스에 담긴 장소 id */
   usedIds: Set<string>;
@@ -17,16 +19,36 @@ type Props = {
   onResults?: (places: Place[]) => void;
 };
 
-/** 네이버 지도 Geocoder로 주소를 찾아 이름을 붙여 코스에 담기 */
-export default function PlaceSearch({ center, actionLabel, usedIds, onSelect, onResults }: Props) {
+/** place: 키워드 검색 결과(이름 있음) / address: Geocoder 주소 결과(담을 때 이름 입력) */
+type Result = GeocodedPlace & { kind: "place" | "address" };
+
+async function searchKeyword(query: string, origin: SearchOrigin | null): Promise<Result[]> {
+  const params = new URLSearchParams({ q: query });
+  if (origin) {
+    params.set("lat", String(origin.lat));
+    params.set("lng", String(origin.lng));
+    params.set("area", origin.area);
+  }
+  const res = await fetch(`/api/places/search?${params}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "장소를 검색하지 못했습니다");
+  return (data.places as Place[]).map((p) => ({ ...p, buildingName: null, kind: "place" }));
+}
+
+function toPlace({ id, name, category, address, lat, lng }: Result): Place {
+  return { id, name, category, address, lat, lng };
+}
+
+/** 상호명 키워드 검색 → 결과가 없으면 주소(Geocoder) 검색으로 대체 */
+export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedIds, onSelect, onResults }: Props) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<GeocodedPlace[] | null>(null);
+  const [results, setResults] = useState<Result[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** 이름을 입력 중인 결과 */
+  /** 이름을 입력 중인 주소 결과 */
   const [naming, setNaming] = useState<{ id: string; name: string } | null>(null);
 
-  function updateResults(places: GeocodedPlace[] | null) {
+  function updateResults(places: Result[] | null) {
     setResults(places);
     setNaming(null);
     onResults?.(places ?? []);
@@ -34,23 +56,34 @@ export default function PlaceSearch({ center, actionLabel, usedIds, onSelect, on
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
-    if (!query.trim()) return;
+    const q = query.trim();
+    if (!q) return;
 
     setLoading(true);
     setError(null);
+    let keywordError: Error | null = null;
     try {
-      updateResults(await geocodePlaces(query.trim(), center));
+      if (keywordEnabled) {
+        try {
+          const places = await searchKeyword(q, origin);
+          if (places.length > 0) return updateResults(places);
+        } catch (err) {
+          keywordError = err instanceof Error ? err : new Error("장소를 검색하지 못했습니다");
+        }
+      }
+      const addresses = await geocodePlaces(q, origin);
+      updateResults(addresses.map((a) => ({ ...a, kind: "address" })));
+      if (keywordError && addresses.length === 0) setError(keywordError.message);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "주소를 검색하지 못했습니다");
+      setError((keywordError ?? (err instanceof Error ? err : null))?.message ?? "장소를 검색하지 못했습니다");
     } finally {
       setLoading(false);
     }
   }
 
-  function handleConfirm(e: React.FormEvent, place: GeocodedPlace) {
+  function handleConfirm(e: React.FormEvent, place: Result) {
     e.preventDefault();
-    const { id, category, address, lat, lng } = place;
-    onSelect({ id, category, address, lat, lng, name: naming?.name.trim() || place.name });
+    onSelect({ ...toPlace(place), name: naming?.name.trim() || place.name });
   }
 
   return (
@@ -61,7 +94,7 @@ export default function PlaceSearch({ center, actionLabel, usedIds, onSelect, on
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="예: 여의대로 108, 성수동2가 273"
+            placeholder={keywordEnabled ? "예: 더현대 서울, 성수 카페, 남산타워" : "예: 여의대로 108, 성수동2가 273"}
             className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-muted"
           />
         </label>
@@ -73,33 +106,44 @@ export default function PlaceSearch({ center, actionLabel, usedIds, onSelect, on
           {loading ? "검색 중" : "검색"}
         </button>
       </form>
-      <p className="text-xs text-ink-muted">도로명·지번 주소로 찾아요. 상호명 대신 주소를 입력하고, 담을 때 장소 이름을 붙여주세요.</p>
+      {!keywordEnabled && (
+        <p className="text-xs text-ink-muted">도로명·지번 주소로 찾아요. 주소를 검색한 뒤 담을 때 장소 이름을 붙여주세요.</p>
+      )}
       {error && <p className="text-sm text-danger">{error}</p>}
 
       {results && (
         <ul className="flex flex-col divide-y divide-line-soft">
-          {results.length === 0 && <li className="py-8 text-center text-sm text-ink-muted">일치하는 주소가 없어요. 도로명이나 동 이름을 함께 입력해보세요.</li>}
+          {results.length === 0 && <li className="py-8 text-center text-sm text-ink-muted">검색 결과가 없어요. 다른 이름이나 주소로 찾아보세요.</li>}
           {results.map((place) => {
             const used = usedIds.has(place.id);
             const isNaming = naming?.id === place.id;
+            const title = place.kind === "place" ? place.name : (place.buildingName ?? place.address);
+            const detail =
+              place.kind === "place"
+                ? `${place.category.split(" > ").slice(-1)[0]} · ${place.address}`
+                : place.buildingName
+                  ? place.address
+                  : place.category;
             return (
               <li key={place.id} className="flex flex-col gap-3 py-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-[15px] font-semibold text-ink">{place.buildingName ?? place.address}</span>
+                    <span className="truncate text-[15px] font-semibold text-ink">{title}</span>
                     <span className="truncate text-[13px] text-ink-muted">
                       {place.distance !== undefined && <b className="font-semibold text-brand">{formatDistance(place.distance)} · </b>}
-                      {place.buildingName ? place.address : place.category}
+                      {detail}
                     </span>
                   </div>
                   {!isNaming && (
                     <button
                       type="button"
                       disabled={used}
-                      onClick={() => setNaming({ id: place.id, name: place.buildingName ?? "" })}
+                      onClick={() =>
+                        place.kind === "place" ? onSelect(toPlace(place)) : setNaming({ id: place.id, name: place.buildingName ?? "" })
+                      }
                       className="h-9 shrink-0 rounded-xl bg-brand-soft px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand hover:text-white disabled:bg-surface disabled:text-ink-muted"
                     >
-                      {used ? "담김" : "선택"}
+                      {used ? "담김" : place.kind === "place" ? actionLabel : "선택"}
                     </button>
                   )}
                 </div>
