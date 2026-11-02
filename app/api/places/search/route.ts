@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { searchKeyword } from "@/lib/kakao-local";
+import { searchPlaces } from "@/lib/naver-local";
 
-/** GET /api/places/search?q=더현대 서울&lat=..&lng=.. — 앵커 장소/기준 지역 키워드 검색 */
+/** GET /api/places/search?q=더현대 서울&lat=..&lng=.. — 키워드 장소 검색 (좌표가 있으면 거리 표시) */
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const q = searchParams.get("q")?.trim();
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const hasCenter = Number.isFinite(lat) && Number.isFinite(lng) && searchParams.has("lat");
 
   try {
-    const places = await searchKeyword(q, hasCenter ? { lat, lng } : {});
+    const places = await searchPlaces(q, hasCenter ? { lat, lng } : undefined);
     return Response.json({ places });
   } catch (err) {
     const message = err instanceof Error ? err.message : "장소를 검색하지 못했습니다";

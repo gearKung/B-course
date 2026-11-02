@@ -77,6 +77,7 @@ declare namespace naver.maps {
     content: string | HTMLElement;
     borderWidth?: number;
     backgroundColor?: string;
+    anchorColor?: string;
     disableAnchor?: boolean;
     pixelOffset?: Point;
   }

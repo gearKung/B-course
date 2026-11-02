@@ -1,26 +1,60 @@
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * B - Course 디자인 토큰 (토스/네이버 톤)
+ * bg-surface(페이지) / bg-white(카드) / brand(포인트 블루) / naver(네이버 그린) / ink(텍스트 단계)
+ */
+@theme {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+
+  --color-surface: #f2f4f6;
+  --color-surface-soft: #f9fafb;
+  --color-line: #d1d6db;
+  --color-line-soft: #e5e8eb;
+  --color-brand: #3182f6;
+  --color-brand-strong: #1b64da;
+  --color-brand-soft: #e8f3ff;
+  --color-naver: #03c75a;
+  --color-danger: #f04452;
+  --color-ink: #191f28;
+  --color-ink-sub: #4e5968;
+  --color-ink-muted: #8b95a1;
+
+  --radius-card: 20px;
+  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.05);
+  --shadow-card-hover: 0 12px 28px rgba(0, 0, 0, 0.08);
+
+  --animate-fade-in: fade-in 0.2s ease-out;
+  --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
 
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+
+:root {
+  color-scheme: light;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
+}
+
+/* 가로 코스 스트립의 스크롤바를 얇게 */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
 }

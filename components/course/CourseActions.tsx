@@ -39,7 +39,7 @@ export default function CourseActions({ state, onTitleChange }: Props) {
     }
     try {
       await navigator.clipboard.writeText(url);
-      flash("링크를 복사했어요. 카카오톡에 붙여넣어 공유하세요!");
+      flash("링크를 복사했어요. 메신저에 붙여넣어 공유하세요!");
     } catch {
       window.prompt("아래 링크를 복사해 공유하세요", url);
     }
@@ -63,33 +63,31 @@ export default function CourseActions({ state, onTitleChange }: Props) {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="flex flex-col gap-3">
       <input
         value={state.title}
         onChange={(e) => onTitleChange(e.target.value)}
         placeholder="코스 이름 (예: 우리의 첫 연말 데이트)"
         maxLength={40}
-        className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 outline-none placeholder:font-normal placeholder:text-zinc-400 focus:border-rose-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+        className="h-12 rounded-2xl bg-surface px-4 text-[15px] font-semibold text-ink outline-none ring-brand placeholder:font-normal placeholder:text-ink-muted focus:bg-white focus:ring-2"
       />
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={handleShare}
-          disabled={places.length === 0}
-          className="rounded-lg bg-[#FEE500] px-3 py-3 text-sm font-semibold text-[#191919] transition-opacity hover:opacity-90 disabled:opacity-40"
-        >
-          코스 공유하기
-        </button>
-        <button
-          type="button"
-          onClick={handleRoute}
-          disabled={!canRoute}
-          className="rounded-lg bg-[#03C75A] px-3 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-        >
-          네이버 지도로 경로 보기
-        </button>
-      </div>
-      <p className="text-center text-[11px] text-zinc-400">
+      <button
+        type="button"
+        onClick={handleShare}
+        disabled={places.length === 0}
+        className="h-14 rounded-2xl bg-brand text-base font-bold text-white transition-colors hover:bg-brand-strong disabled:opacity-40"
+      >
+        코스 공유하기
+      </button>
+      <button
+        type="button"
+        onClick={handleRoute}
+        disabled={!canRoute}
+        className="h-14 rounded-2xl bg-naver text-base font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+      >
+        네이버 지도로 경로 보기
+      </button>
+      <p className="text-center text-xs text-ink-muted" aria-live="polite">
         {toast ?? (canRoute ? "모바일에선 네이버 지도 앱에서 경유지까지 도보 경로로 열려요" : "장소를 2곳 이상 담으면 경로를 볼 수 있어요")}
       </p>
     </div>

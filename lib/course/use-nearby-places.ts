@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { CategoryId } from "./categories";
-import type { LatLng, Place, RadiusMeters } from "./types";
+import type { Place, RadiusMeters, SearchOrigin } from "./types";
 
 type NearbyResult = {
   requestKey: string;
@@ -10,11 +10,11 @@ type NearbyResult = {
   error: string | null;
 };
 
-/** 슬롯 기준점 반경 내 카테고리 인기 장소 */
-export function useNearbyPlaces(origin: LatLng | null, categoryId: CategoryId | null, radius: RadiusMeters) {
+/** 기준점 반경 내 카테고리 인기 장소 */
+export function useNearbyPlaces(origin: SearchOrigin | null, categoryId: CategoryId | null, radius: RadiusMeters) {
   const [result, setResult] = useState<NearbyResult | null>(null);
 
-  const requestKey = origin && categoryId ? `${origin.lat},${origin.lng}|${categoryId}|${radius}` : "";
+  const requestKey = origin && categoryId ? `${origin.lat},${origin.lng}|${origin.area}|${categoryId}|${radius}` : "";
 
   useEffect(() => {
     if (!origin || !categoryId) return;
@@ -23,6 +23,7 @@ export function useNearbyPlaces(origin: LatLng | null, categoryId: CategoryId | 
     const params = new URLSearchParams({
       lat: String(origin.lat),
       lng: String(origin.lng),
+      area: origin.area,
       category: categoryId,
       radius: String(radius),
     });

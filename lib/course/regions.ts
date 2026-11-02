@@ -104,8 +104,8 @@ export const PROVINCES: Province[] = [
   },
 ];
 
-/** 현재 지역 선택의 검색 기준 좌표 (핫스팟 > 광역시/도 순) */
-export function resolveRegionCenter(provinceId: string, hotspotId: string | null): LatLng {
+/** 현재 지역 선택의 검색 기준점 (핫스팟 > 광역시/도 순) */
+export function resolveRegionCenter(provinceId: string, hotspotId: string | null): Hotspot | Province {
   const province = PROVINCES.find((p) => p.id === provinceId) ?? PROVINCES[0];
   const hotspot = province.hotspots.find((h) => h.id === hotspotId);
   return hotspot ?? province;

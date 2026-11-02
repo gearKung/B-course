@@ -1,17 +1,17 @@
 "use client";
 
-import { useMemo, useReducer } from "react";
+import { useCallback, useMemo, useReducer } from "react";
 import NaverMap, { type MapStop } from "@/components/map/NaverMap";
 import CourseActions from "@/components/course/CourseActions";
-import CourseTimeline from "@/components/course/CourseTimeline";
-import PlaceSearch from "@/components/course/PlaceSearch";
+import CourseBlocks from "@/components/course/CourseBlocks";
+import PlacePickerSheet from "@/components/course/PlacePickerSheet";
 import PresetPicker from "@/components/course/PresetPicker";
 import RegionPicker from "@/components/course/RegionPicker";
-import SlotRecommender from "@/components/course/SlotRecommender";
+import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import { instantiatePreset, type CoursePreset } from "@/lib/course/presets";
-import { courseReducer, initialCourseState, resolveSlotOrigin } from "@/lib/course/reducer";
+import { courseReducer, filledStops, initialCourseState, resolvePickerOrigin } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
-import type { CourseState } from "@/lib/course/types";
+import type { CourseState, PickerTarget, SearchOrigin } from "@/lib/course/types";
 import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 
 type Props = {
@@ -19,37 +19,56 @@ type Props = {
   sharedCourse: Pick<CourseState, "title" | "stops" | "anchorKey"> | null;
 };
 
-function Section({ step, title, children }: { step: number; title: string; children: React.ReactNode }) {
+function Card({ title, aside, children, id }: { title: string; aside?: React.ReactNode; children: React.ReactNode; id?: string }) {
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-100 text-[11px] font-bold text-rose-600 dark:bg-rose-950 dark:text-rose-400">
-          {step}
-        </span>
-        {title}
-      </h2>
+    <section id={id} className="flex flex-col gap-5 rounded-card bg-white p-5 shadow-card">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-bold text-ink">{title}</h2>
+        {aside}
+      </div>
       {children}
     </section>
   );
+}
+
+function pickerTitle(target: PickerTarget, stopCount: number) {
+  if (target.type === "replace") return "장소 고르기";
+  if (stopCount === 0) return "첫 장소 담기";
+  if (target.index === 0) return "맨 앞에 장소 추가";
+  if (target.index >= stopCount) return "마지막에 장소 추가";
+  return `${target.index}번과 ${target.index + 1}번 사이에 추가`;
 }
 
 export default function CourseBuilder({ sharedCourse }: Props) {
   const [state, dispatch] = useReducer(courseReducer, sharedCourse, (shared) =>
     shared ? courseReducer(initialCourseState, { type: "load", course: shared }) : initialCourseState,
   );
-  const { stops, anchorKey, activeSlotKey, radius, region } = state;
+  const { stops, anchorKey, picker, radius, region } = state;
 
   const regionCenter = resolveRegionCenter(region.provinceId, region.hotspotId);
-  const activeSlot = stops.find((s) => s.key === activeSlotKey) ?? null;
-  const slotOrigin = activeSlot ? resolveSlotOrigin(stops, activeSlot.key) : null;
 
-  const nearby = useNearbyPlaces(slotOrigin, activeSlot?.categoryId ?? null, radius);
+  // 피커 기준점: 인접한 코스 장소, 없으면 선택한 지역 중심
+  const originPlace = picker ? resolvePickerOrigin(stops, picker.target) : null;
+  const origin: SearchOrigin | null = picker
+    ? originPlace
+      ? { lat: originPlace.lat, lng: originPlace.lng, name: originPlace.name, area: originPlace.address }
+      : { lat: regionCenter.lat, lng: regionCenter.lng, name: regionCenter.name, area: regionCenter.name }
+    : null;
+
+  const nearby = useNearbyPlaces(origin, picker?.categoryId ?? null, radius);
   const usedIds = useMemo(() => new Set(stops.flatMap((s) => (s.place ? [s.place.id] : []))), [stops]);
 
   const mapStops: MapStop[] = useMemo(
     () => stops.flatMap((s, i) => (s.place ? [{ key: s.key, order: i + 1, place: s.place, isAnchor: s.key === anchorKey }] : [])),
     [stops, anchorKey],
   );
+
+  const totalDistance = useMemo(() => {
+    const places = filledStops(stops).map((s) => s.place);
+    return places.slice(1).reduce((sum, p, i) => sum + distanceMeters(places[i], p), 0);
+  }, [stops]);
+
+  const closePicker = useCallback(() => dispatch({ type: "closePicker" }), []);
 
   function loadPreset(preset: CoursePreset) {
     if (stops.length > 0 && !window.confirm("지금 만들던 코스를 템플릿으로 바꿀까요?")) return;
@@ -60,67 +79,70 @@ export default function CourseBuilder({ sharedCourse }: Props) {
   const hasCourse = stops.length > 0;
 
   return (
-    <div className="grid w-full gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="flex flex-col gap-8">
-        <Section step={1} title="어디서 만나요?">
-          <RegionPicker value={region} onChange={(r) => dispatch({ type: "setRegion", region: r })} />
-        </Section>
+    <div className="flex w-full flex-col gap-5">
+      <Card title="어디서 만나요?">
+        <RegionPicker value={region} onChange={(r) => dispatch({ type: "setRegion", region: r })} />
+      </Card>
 
-        <Section step={2} title={anchorKey ? "메인 장소 변경" : "가고 싶은 메인 장소를 먼저 정해요"}>
-          <PlaceSearch
-            center={regionCenter}
-            actionLabel={anchorKey ? "변경" : "메인으로"}
-            onSelect={(place) => dispatch({ type: "setAnchor", place })}
-          />
-          {!hasCourse && (
-            <div className="flex flex-col gap-2 pt-2">
-              <p className="text-xs font-medium text-zinc-500">또는 연말 템플릿으로 바로 시작</p>
-              <PresetPicker onSelect={loadPreset} />
+      <Card
+        title="데이트 코스"
+        aside={
+          hasCourse && (
+            <div className="flex items-center gap-3">
+              <span className="rounded-full bg-surface px-3 py-1 text-xs font-semibold text-ink-sub">
+                {stops.length}곳{totalDistance > 0 && ` · 총 ${formatDistance(totalDistance)}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => window.confirm("코스를 처음부터 다시 만들까요?") && dispatch({ type: "reset" })}
+                className="text-xs font-medium text-ink-muted hover:text-ink-sub"
+              >
+                초기화
+              </button>
             </div>
-          )}
-        </Section>
+          )
+        }
+      >
+        <CourseBlocks state={state} dispatch={dispatch} />
+      </Card>
 
-        {hasCourse && (
-          <Section step={3} title="앞뒤 코스를 채워요">
-            <CourseTimeline
-              state={state}
-              dispatch={dispatch}
-              renderRecommender={(stop) => (
-                <SlotRecommender
-                  categoryId={stop.categoryId}
-                  radius={radius}
-                  originName={slotOrigin?.name ?? null}
-                  places={nearby.places}
-                  loading={nearby.loading}
-                  error={nearby.error}
-                  usedIds={usedIds}
-                  onCategoryChange={(categoryId) => dispatch({ type: "setSlotCategory", key: stop.key, categoryId })}
-                  onRadiusChange={(r) => dispatch({ type: "setRadius", radius: r })}
-                  onPick={(place) => dispatch({ type: "fillSlot", key: stop.key, place })}
-                />
-              )}
-            />
-            <button
-              type="button"
-              onClick={() => window.confirm("코스를 처음부터 다시 만들까요?") && dispatch({ type: "reset" })}
-              className="self-center text-xs text-zinc-400 underline-offset-2 hover:text-zinc-600 hover:underline"
-            >
-              처음부터 다시 만들기
-            </button>
-          </Section>
-        )}
+      {!hasCourse && (
+        <Card id="templates" title="연말 템플릿으로 바로 시작">
+          <PresetPicker onSelect={loadPreset} />
+        </Card>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="overflow-hidden rounded-card bg-white shadow-card">
+          <NaverMap
+            stops={mapStops}
+            focusedKey={state.focusedKey}
+            onFocus={(key) => dispatch({ type: "focusStop", key })}
+            center={regionCenter}
+          />
+        </section>
+        <Card title="코스 공유">
+          <CourseActions state={state} onTitleChange={(title) => dispatch({ type: "setTitle", title })} />
+        </Card>
       </div>
 
-      <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
-        <NaverMap
-          stops={mapStops}
-          focusedKey={state.focusedKey}
-          onFocus={(key) => dispatch({ type: "focusStop", key })}
-          candidates={nearby.places.filter((p) => !usedIds.has(p.id))}
-          onCandidateClick={(place) => activeSlot && dispatch({ type: "fillSlot", key: activeSlot.key, place })}
+      {picker && origin && (
+        <PlacePickerSheet
+          key={JSON.stringify(picker.target)}
+          title={pickerTitle(picker.target, stops.length)}
+          origin={origin}
+          categoryId={picker.categoryId}
+          radius={radius}
+          nearby={nearby}
+          usedIds={usedIds}
+          mapStops={mapStops}
+          defaultTab={originPlace ? "nearby" : "search"}
+          onCategoryChange={(categoryId) => dispatch({ type: "setPickerCategory", categoryId })}
+          onRadiusChange={(r) => dispatch({ type: "setRadius", radius: r })}
+          onPick={(place) => dispatch({ type: "pickPlace", place })}
+          onClose={closePicker}
         />
-        {hasCourse && <CourseActions state={state} onTitleChange={(title) => dispatch({ type: "setTitle", title })} />}
-      </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Place } from "@/lib/course/types";
+import type { LatLng, Place } from "@/lib/course/types";
 
 export type MapStop = {
   key: string;
@@ -17,11 +17,16 @@ type Props = {
   /** 현재 열린 슬롯의 추천 후보 (작은 마커로 표시) */
   candidates?: Place[];
   onCandidateClick?: (place: Place) => void;
+  /** 장소가 없을 때 보여줄 중심 (지역 선택 등) */
+  center?: LatLng;
+  /** 컨테이너 높이/모서리 등 */
+  className?: string;
 };
 
 const SCRIPT_ID = "naver-maps-sdk";
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 };
-const ROSE = "#e11d48";
+const BRAND = "#3182F6";
+const INK = "#191F28";
 
 let sdkPromise: Promise<void> | null = null;
 
@@ -51,21 +56,21 @@ function escapeHtml(text: string) {
 
 function numberMarkerHtml(order: number, isAnchor: boolean, focused: boolean) {
   const size = isAnchor ? 34 : 28;
-  const bg = isAnchor ? "#18181b" : ROSE;
-  const ring = focused ? "box-shadow:0 0 0 4px rgba(225,29,72,.35);" : "box-shadow:0 2px 6px rgba(0,0,0,.3);";
-  return `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bg};color:#fff;border:2px solid #fff;${ring}display:flex;align-items:center;justify-content:center;font:700 13px/1 system-ui,sans-serif;cursor:pointer">${isAnchor ? "★" : order}</div>`;
+  const bg = isAnchor ? INK : BRAND;
+  const ring = focused ? "box-shadow:0 0 0 5px rgba(49,130,246,.3);" : "box-shadow:0 2px 8px rgba(0,0,0,.2);";
+  return `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bg};color:#fff;border:2.5px solid #fff;${ring}display:flex;align-items:center;justify-content:center;font:700 13px/1 Pretendard,system-ui,sans-serif;cursor:pointer">${order}</div>`;
 }
 
 function infoWindowHtml(stop: MapStop) {
   const { place } = stop;
-  return `<div style="padding:10px 12px;max-width:220px;font:12px/1.4 system-ui,sans-serif;color:#18181b">
-    <div style="font-size:11px;font-weight:600;color:${ROSE}">${stop.isAnchor ? "★ 메인 장소" : `${stop.order}번째 코스`}</div>
-    <div style="font-size:14px;font-weight:700;margin:2px 0">${escapeHtml(place.name)}</div>
-    <div style="color:#71717a">${escapeHtml(place.address)}</div>
+  return `<div style="padding:12px 14px;max-width:240px;font:13px/1.45 Pretendard,system-ui,sans-serif;color:${INK};border-radius:14px">
+    <div style="font-size:11px;font-weight:700;color:${BRAND}">${stop.isAnchor ? "메인 장소" : `${stop.order}번째 코스`}</div>
+    <div style="font-size:15px;font-weight:700;margin:2px 0">${escapeHtml(place.name)}</div>
+    <div style="color:#8B95A1;font-size:12px">${escapeHtml(place.address)}</div>
   </div>`;
 }
 
-export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], onCandidateClick }: Props) {
+export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], onCandidateClick, center, className = "h-80 sm:h-[420px]" }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<naver.maps.Map | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +104,8 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
           content: "",
           borderWidth: 0,
           backgroundColor: "#fff",
-          pixelOffset: new maps.Point(0, -8),
+          anchorColor: "#fff",
+          pixelOffset: new maps.Point(0, -10),
         });
         setMap(instance);
       })
@@ -141,10 +147,10 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
         ? new maps.Polyline({
             map,
             path,
-            strokeColor: ROSE,
-            strokeWeight: 4,
-            strokeOpacity: 0.8,
-            strokeStyle: "shortdash",
+            strokeColor: BRAND,
+            strokeWeight: 5,
+            strokeOpacity: 0.85,
+            strokeStyle: "solid",
             strokeLineCap: "round",
             endIcon: maps.PointingIcon.OPEN_ARROW,
             endIconSize: 14,
@@ -157,6 +163,8 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
       const bounds = new maps.LatLngBounds(path[0], path[0]);
       path.forEach((p) => bounds.extend(p));
       map.fitBounds(bounds, { top: 60, right: 40, bottom: 40, left: 40 });
+    } else if (center) {
+      map.panTo(new maps.LatLng(center.lat, center.lng));
     }
 
     return () => {
@@ -167,7 +175,7 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
     };
     // stopsSignature가 stops의 지도 관련 내용을 대표한다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, stopsSignature]);
+  }, [map, stopsSignature, center?.lat, center?.lng]);
 
   // 3) 포커스된 장소로 부드럽게 이동 + 인포윈도우
   useEffect(() => {
@@ -212,7 +220,7 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
         title: place.name,
         zIndex: 50,
         icon: {
-          content: `<div title="${escapeHtml(place.name)}" style="width:14px;height:14px;border-radius:9999px;background:#fff;border:3px solid ${ROSE};box-shadow:0 1px 3px rgba(0,0,0,.3);cursor:pointer"></div>`,
+          content: `<div title="${escapeHtml(place.name)}" style="width:14px;height:14px;border-radius:9999px;background:#fff;border:3px solid ${BRAND};box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer"></div>`,
           anchor: new maps.Point(7, 7),
         },
       });
@@ -228,10 +236,10 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
   }, [map, candidatesSignature]);
 
   return (
-    <div className="relative h-72 w-full overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 sm:h-96 dark:border-zinc-800 dark:bg-zinc-900">
+    <div className={`relative w-full overflow-hidden bg-surface ${className}`}>
       <div ref={containerRef} className="h-full w-full" />
       {(error || !clientId) && (
-        <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-xs text-red-500">
+        <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-danger">
           {error ?? "NEXT_PUBLIC_NAVER_MAP_CLIENT_ID가 설정되지 않았습니다"}
         </p>
       )}

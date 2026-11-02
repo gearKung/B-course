@@ -11,11 +11,17 @@ export type Place = LatLng & {
   /** 원본 카테고리 문자열 (예: "음식점 > 카페") */
   category: string;
   address: string;
-  /** 기준점으로부터의 거리(m). 추천 목록에서만 채워짐 */
+  /** 기준점으로부터의 거리(m). 검색/추천 목록에서만 채워짐 */
   distance?: number;
 };
 
-/** 코스의 한 칸. place가 null이면 아직 장소를 고르지 않은 빈 슬롯 */
+/** 주변 추천의 기준점. area는 네이버 지역 검색어에 붙일 주소/지역명 */
+export type SearchOrigin = LatLng & {
+  name: string;
+  area: string;
+};
+
+/** 코스의 한 칸. place가 null이면 아직 장소를 고르지 않은 빈 슬롯(템플릿/공유 링크에서 생성) */
 export type CourseStop = {
   key: string;
   place: Place | null;
@@ -30,6 +36,14 @@ export type RegionSelection = {
 
 export type RadiusMeters = 1000 | 2000 | 3000;
 
+/** 장소 피커가 열린 이유: index 위치에 새로 삽입 / 기존 stop의 장소를 고르거나 교체 */
+export type PickerTarget = { type: "insert"; index: number } | { type: "replace"; key: string };
+
+export type PickerState = {
+  target: PickerTarget;
+  categoryId: CategoryId | null;
+};
+
 export type CourseState = {
   title: string;
   region: RegionSelection;
@@ -37,8 +51,8 @@ export type CourseState = {
   anchorKey: string | null;
   /** 방문 순서대로 정렬된 코스 */
   stops: CourseStop[];
-  /** 장소 추천 패널이 열려있는 슬롯 */
-  activeSlotKey: string | null;
+  /** 열려있는 장소 피커(모달/바텀시트) */
+  picker: PickerState | null;
   /** 지도에서 포커스된 stop (panTo + 인포윈도우) */
   focusedKey: string | null;
   radius: RadiusMeters;
@@ -47,15 +61,13 @@ export type CourseState = {
 export type CourseAction =
   | { type: "setTitle"; title: string }
   | { type: "setRegion"; region: RegionSelection }
-  | { type: "setAnchor"; place: Place }
-  | { type: "addSlot"; position: "before" | "after" }
+  | { type: "openPicker"; target: PickerTarget }
+  | { type: "closePicker" }
+  | { type: "setPickerCategory"; categoryId: CategoryId }
+  | { type: "pickPlace"; place: Place }
   | { type: "removeStop"; key: string }
   | { type: "moveStop"; from: number; to: number }
-  | { type: "fillSlot"; key: string; place: Place }
-  | { type: "clearSlot"; key: string }
-  | { type: "setSlotCategory"; key: string; categoryId: CategoryId }
   | { type: "setMemo"; key: string; memo: string }
-  | { type: "openSlot"; key: string | null }
   | { type: "focusStop"; key: string | null }
   | { type: "setRadius"; radius: RadiusMeters }
   | { type: "load"; course: Pick<CourseState, "title" | "stops" | "anchorKey"> }

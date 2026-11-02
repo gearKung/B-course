@@ -1,11 +1,13 @@
+# B - Course
 
 ## 환경 변수 (`.env.local`)
 
 ```bash
 # 네이버 클라우드 플랫폼 > Maps > Application의 Client ID (Web 서비스 URL에 http://localhost:3000 등록)
 NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=...
-# 장소 검색/주변 추천용 카카오 로컬 REST API 키 (서버 전용)
-KAKAO_REST_API_KEY=...
+# 장소 검색/주변 추천용 네이버 개발자센터 "검색" API 애플리케이션 키 (서버 전용, developers.naver.com)
+NAVER_SEARCH_CLIENT_ID=...
+NAVER_SEARCH_CLIENT_SECRET=...
 # 배포 도메인 (sitemap.xml / robots.txt / rss.xml / canonical 링크에 사용)
 NEXT_PUBLIC_SITE_URL=https://your-domain.com
 ```
@@ -28,7 +30,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+폰트는 [Pretendard](https://github.com/orioncactus/pretendard)를 CDN(`app/globals.css`)으로 불러옵니다.
 
 ## Learn More
 

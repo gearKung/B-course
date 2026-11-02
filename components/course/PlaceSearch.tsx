@@ -1,22 +1,33 @@
 "use client";
 
 import { useState } from "react";
+import { SearchIcon } from "@/components/ui/icons";
+import { formatDistance } from "@/lib/course/geo";
 import type { LatLng, Place } from "@/lib/course/types";
 
 type Props = {
-  /** 검색 결과를 이 좌표 주변 우선으로 정렬 */
-  center: LatLng;
+  /** 결과에 이 좌표로부터의 거리를 표시 */
+  center: LatLng | null;
   placeholder?: string;
   actionLabel: string;
+  /** 이미 코스에 담긴 장소 id */
+  usedIds: Set<string>;
   onSelect: (place: Place) => void;
+  /** 검색 결과가 바뀔 때 (지도 후보 마커 표시용) */
+  onResults?: (places: Place[]) => void;
 };
 
-/** 키워드로 장소를 찾아 메인 장소(앵커)로 등록 */
-export default function PlaceSearch({ center, placeholder, actionLabel, onSelect }: Props) {
+/** 키워드로 장소를 찾아 코스에 담기 (네이버 지역 검색) */
+export default function PlaceSearch({ center, placeholder, actionLabel, usedIds, onSelect, onResults }: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Place[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function updateResults(places: Place[] | null) {
+    setResults(places);
+    onResults?.(places ?? []);
+  }
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -25,11 +36,15 @@ export default function PlaceSearch({ center, placeholder, actionLabel, onSelect
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ q: query.trim(), lat: String(center.lat), lng: String(center.lng) });
+      const params = new URLSearchParams({ q: query.trim() });
+      if (center) {
+        params.set("lat", String(center.lat));
+        params.set("lng", String(center.lng));
+      }
       const res = await fetch(`/api/places/search?${params}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "장소를 검색하지 못했습니다");
-      setResults(data.places);
+      updateResults(data.places);
     } catch (err) {
       setError(err instanceof Error ? err.message : "장소를 검색하지 못했습니다");
     } finally {
@@ -37,49 +52,53 @@ export default function PlaceSearch({ center, placeholder, actionLabel, onSelect
     }
   }
 
-  function handleSelect(place: Place) {
-    onSelect(place);
-    setResults(null);
-    setQuery("");
-  }
-
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <form onSubmit={handleSearch} className="flex gap-2">
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={placeholder ?? "예: 더현대 서울, 성수동, 남산타워"}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-rose-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-        />
+        <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl bg-surface px-4 ring-brand focus-within:bg-white focus-within:ring-2">
+          <SearchIcon className="h-5 w-5 shrink-0 text-ink-muted" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={placeholder ?? "예: 더현대 서울, 성수동 카페, 남산타워"}
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-muted"
+          />
+        </label>
         <button
           type="submit"
           disabled={loading}
-          className="shrink-0 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+          className="h-12 shrink-0 rounded-2xl bg-brand px-5 text-[15px] font-semibold text-white transition-colors hover:bg-brand-strong disabled:opacity-50"
         >
           {loading ? "검색 중" : "검색"}
         </button>
       </form>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       {results && (
-        <ul className="flex max-h-72 flex-col divide-y divide-zinc-100 overflow-y-auto rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
-          {results.length === 0 && <li className="p-3 text-center text-xs text-zinc-500">검색 결과가 없어요</li>}
-          {results.map((place) => (
-            <li key={place.id} className="flex items-center justify-between gap-3 p-3">
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{place.name}</span>
-                <span className="truncate text-xs text-zinc-500 dark:text-zinc-400">{place.address}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleSelect(place)}
-                className="shrink-0 rounded-full bg-rose-500 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-600"
-              >
-                {actionLabel}
-              </button>
-            </li>
-          ))}
+        <ul className="flex flex-col divide-y divide-line-soft">
+          {results.length === 0 && <li className="py-8 text-center text-sm text-ink-muted">검색 결과가 없어요</li>}
+          {results.map((place) => {
+            const used = usedIds.has(place.id);
+            return (
+              <li key={place.id} className="flex items-center justify-between gap-3 py-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate text-[15px] font-semibold text-ink">{place.name}</span>
+                  <span className="truncate text-[13px] text-ink-muted">
+                    {place.distance !== undefined && <b className="font-semibold text-brand">{formatDistance(place.distance)} · </b>}
+                    {place.address}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={used}
+                  onClick={() => onSelect(place)}
+                  className="h-9 shrink-0 rounded-xl bg-brand-soft px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand hover:text-white disabled:bg-surface disabled:text-ink-muted"
+                >
+                  {used ? "담김" : actionLabel}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
