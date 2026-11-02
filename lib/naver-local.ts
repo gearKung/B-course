@@ -3,7 +3,8 @@ import { distanceMeters } from "@/lib/course/geo";
 import type { LatLng, Place } from "@/lib/course/types";
 
 /**
- * 네이버 검색 API(지역) — https://developers.naver.com/docs/serviceapi/search/local/local.md
+ * [선택] 주변 추천용 네이버 검색 API(지역) — https://developers.naver.com/docs/serviceapi/search/local/local.md
+ * 키가 없으면 isNearbySearchEnabled()가 false라 호출되지 않는다.
  * mapx/mapy는 WGS84 경위도 × 10^7 정수 문자열이다.
  */
 type NaverLocalItem = {
@@ -95,11 +96,9 @@ export function areaHints(area: string): string[] {
   return hints.length > 0 ? [...new Set(hints)] : tokens.slice(0, 1);
 }
 
-/** 키워드 검색. center가 있으면 각 결과에 거리를 채운다 (지역 검색은 좌표 바이어스를 지원하지 않음) */
-export async function searchPlaces(query: string, center?: LatLng) {
-  const results = await Promise.all(SORTS.map((sort) => naverLocal(query, sort)));
-  const places = dedupe(results.flat());
-  return center ? places.map((p) => ({ ...p, distance: distanceMeters(center, p) })) : places;
+/** 주변 추천은 선택 기능: 검색 API 키가 있을 때만 켠다 (장소 검색 자체는 지도 SDK Geocoder로 동작) */
+export function isNearbySearchEnabled() {
+  return Boolean(process.env.NAVER_SEARCH_CLIENT_ID && process.env.NAVER_SEARCH_CLIENT_SECRET);
 }
 
 /** "지역 힌트 + 키워드"로 검색한 뒤 기준점 반경 안의 장소만 가까운 순으로 */

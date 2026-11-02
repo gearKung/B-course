@@ -3,11 +3,13 @@
 ## 환경 변수 (`.env.local`)
 
 ```bash
-# 네이버 클라우드 플랫폼 > Maps > Application의 Client ID (Web 서비스 URL에 http://localhost:3000 등록)
+# [필수] 네이버 클라우드 플랫폼 > Maps > Application의 Client ID
+#   - Web 서비스 URL에 http://localhost:3000, 배포 도메인 등록
+#   - 서비스 선택에서 Dynamic Map + Geocoding 체크 (장소/주소 검색은 지도 SDK Geocoder로 동작)
 NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=...
-# 장소 검색/주변 추천용 네이버 개발자센터 "검색" API 애플리케이션 키 (서버 전용, developers.naver.com)
-NAVER_SEARCH_CLIENT_ID=...
-NAVER_SEARCH_CLIENT_SECRET=...
+# [선택] 주변 추천(카테고리·반경) 기능용 네이버 개발자센터 "검색" API 키. 없으면 주변 추천 탭이 숨겨짐
+# NAVER_SEARCH_CLIENT_ID=...
+# NAVER_SEARCH_CLIENT_SECRET=...
 # 배포 도메인 (sitemap.xml / robots.txt / rss.xml / canonical 링크에 사용)
 NEXT_PUBLIC_SITE_URL=https://your-domain.com
 ```

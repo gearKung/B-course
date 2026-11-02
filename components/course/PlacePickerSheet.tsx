@@ -18,7 +18,9 @@ type Props = {
   nearby: { places: Place[]; loading: boolean; error: string | null };
   usedIds: Set<string>;
   mapStops: MapStop[];
-  /** 코스가 비어있어 기준 장소가 없으면 직접 검색 탭으로 시작 */
+  /** 주변 추천(네이버 검색 API) 사용 가능 여부. 꺼져 있으면 주소 검색만 보여준다 */
+  nearbyEnabled: boolean;
+  /** 코스가 비어있어 기준 장소가 없으면 주소 검색 탭으로 시작 */
   defaultTab: Tab;
   onCategoryChange: (id: CategoryId) => void;
   onRadiusChange: (radius: RadiusMeters) => void;
@@ -28,7 +30,7 @@ type Props = {
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "nearby", label: "주변 추천" },
-  { id: "search", label: "직접 검색" },
+  { id: "search", label: "주소 검색" },
 ];
 
 /** 장소 추가/교체 피커. 모바일은 바텀시트, md 이상은 중앙 모달 */
@@ -40,13 +42,15 @@ export default function PlacePickerSheet({
   nearby,
   usedIds,
   mapStops,
+  nearbyEnabled,
   defaultTab,
   onCategoryChange,
   onRadiusChange,
   onPick,
   onClose,
 }: Props) {
-  const [tab, setTab] = useState<Tab>(defaultTab);
+  const [selectedTab, setTab] = useState<Tab>(defaultTab);
+  const tab = nearbyEnabled ? selectedTab : "search";
   const [searchResults, setSearchResults] = useState<Place[]>([]);
 
   // ESC로 닫기 + 배경 스크롤 잠금
@@ -77,7 +81,7 @@ export default function PlacePickerSheet({
           </button>
         </header>
 
-        <div className="shrink-0 px-5 pt-4">
+        <div className={`shrink-0 px-5 pt-4 ${nearbyEnabled ? "" : "hidden"}`}>
           <div role="tablist" className="grid grid-cols-2 rounded-2xl bg-surface p-1">
             {TABS.map((t) => (
               <button

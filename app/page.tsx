@@ -1,5 +1,6 @@
 import CourseBuilder from "@/components/course/CourseBuilder";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
+import { isNearbySearchEnabled } from "@/lib/naver-local";
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   const encoded = (await searchParams)[SHARE_PARAM];
@@ -29,7 +30,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         </p>
       </div>
 
-      <CourseBuilder sharedCourse={sharedCourse} />
+      <CourseBuilder sharedCourse={sharedCourse} nearbyEnabled={isNearbySearchEnabled()} />
     </main>
   );
 }

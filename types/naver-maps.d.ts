@@ -105,6 +105,47 @@ declare namespace naver.maps {
   enum PointingIcon {
     OPEN_ARROW = 1,
   }
+
+  /** Geocoder 서브모듈 (maps.js?submodules=geocoder) */
+  namespace Service {
+    enum Status {
+      OK = 200,
+      ERROR = 500,
+    }
+
+    type AddressElement = {
+      types: string[];
+      longName: string;
+      shortName: string;
+      code: string;
+    };
+
+    type Address = {
+      roadAddress: string;
+      jibunAddress: string;
+      englishAddress: string;
+      addressElements: AddressElement[];
+      /** 경도 */
+      x: string;
+      /** 위도 */
+      y: string;
+      distance: number;
+    };
+
+    type GeocodeResponse = {
+      v2: {
+        status: { code: number; name: string; message: string };
+        meta: { totalCount: number; page: number; count: number };
+        addresses: Address[];
+        errorMessage: string;
+      };
+    };
+
+    function geocode(
+      options: { query: string; coordinate?: string; page?: number; count?: number },
+      callback: (status: Status, response: GeocodeResponse) => void,
+    ): void;
+  }
 }
 
 interface Window {

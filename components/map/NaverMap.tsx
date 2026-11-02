@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { LatLng, Place } from "@/lib/course/types";
+import { loadNaverSdk } from "@/lib/naver-sdk";
 
 export type MapStop = {
   key: string;
@@ -23,32 +24,9 @@ type Props = {
   className?: string;
 };
 
-const SCRIPT_ID = "naver-maps-sdk";
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 };
 const BRAND = "#3182F6";
 const INK = "#191F28";
-
-let sdkPromise: Promise<void> | null = null;
-
-function loadNaverSdk(clientId: string) {
-  if (window.naver?.maps) return Promise.resolve();
-  if (sdkPromise) return sdkPromise;
-
-  sdkPromise = new Promise<void>((resolve, reject) => {
-    window.navermap_authFailure = () => reject(new Error("네이버 지도 인증 실패: Client ID와 서비스 URL 등록을 확인하세요"));
-
-    const script = document.createElement("script");
-    script.id = SCRIPT_ID;
-    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${clientId}`;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      sdkPromise = null;
-      reject(new Error("네이버 지도 SDK 로드 실패"));
-    };
-    document.head.appendChild(script);
-  });
-  return sdkPromise;
-}
 
 function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
