@@ -13,6 +13,23 @@ export type Place = LatLng & {
   address: string;
   /** 기준점으로부터의 거리(m). 검색/추천 목록에서만 채워짐 */
   distance?: number;
+  /** 홈페이지 등 대표 링크. 키워드 검색 결과에서만 채워짐 */
+  link?: string;
+};
+
+export type PlacePhoto = {
+  thumbnail: string;
+  /** 원본 이미지 URL (외부 사이트라 로드 실패 시 thumbnail로 대체) */
+  url: string;
+};
+
+export type PlaceReview = {
+  title: string;
+  snippet: string;
+  url: string;
+  author: string;
+  /** YYYY.MM.DD */
+  date: string;
 };
 
 /** 주변 추천의 기준점. area는 네이버 지역 검색어에 붙일 주소/지역명 */
@@ -64,7 +81,7 @@ export type CourseAction =
   | { type: "openPicker"; target: PickerTarget }
   | { type: "closePicker" }
   | { type: "setPickerCategory"; categoryId: CategoryId }
-  | { type: "pickPlace"; place: Place }
+  | { type: "pickPlace"; place: Place; categoryId: CategoryId | null }
   | { type: "removeStop"; key: string }
   | { type: "moveStop"; from: number; to: number }
   | { type: "setMemo"; key: string; memo: string }

@@ -58,3 +58,11 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
 }
+
+/* 칩/사진 가로 스크롤은 스크롤바 없이 (터치·휠·드래그로 이동) */
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}

@@ -22,6 +22,8 @@ type Props = {
   center?: LatLng;
   /** 컨테이너 높이/모서리 등 */
   className?: string;
+  /** 작은 지도(모달 등)용 작은 확대/축소 버튼 */
+  compact?: boolean;
 };
 
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 };
@@ -48,7 +50,7 @@ function infoWindowHtml(stop: MapStop) {
   </div>`;
 }
 
-export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], onCandidateClick, center, className = "h-80 sm:h-[420px]" }: Props) {
+export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], onCandidateClick, center, className = "h-80 sm:h-[420px]", compact = false }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<naver.maps.Map | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +77,7 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
           center: new maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
           zoom: 14,
           zoomControl: true,
-          zoomControlOptions: { position: maps.Position.TOP_RIGHT },
+          zoomControlOptions: { position: maps.Position.TOP_RIGHT, style: compact ? maps.ZoomControlStyle.SMALL : maps.ZoomControlStyle.LARGE },
           mapDataControl: false,
         });
         infoWindowRef.current = new maps.InfoWindow({
@@ -94,7 +96,7 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
       infoWindowRef.current?.close();
       instance?.destroy();
     };
-  }, [clientId]);
+  }, [clientId, compact]);
 
   // 2) 번호 마커 + 경로 폴리라인. 장소/순서가 바뀔 때만 다시 그린다 (메모 수정 등에는 반응하지 않음)
   const stopsSignature = stops.map((s) => `${s.key}:${s.order}:${s.isAnchor}:${s.place.lat},${s.place.lng}`).join("|");
@@ -205,6 +207,8 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
       listeners.push(maps.Event.addListener(marker, "click", () => handleCandidateClick(place)));
       return marker;
     });
+    // 후보가 하나뿐이면(상세 보기) 그 장소로 이동
+    if (markers.length === 1) map.panTo(markers[0].getPosition(), { duration: 300, easing: "easeOutCubic" });
 
     return () => {
       maps.Event.removeListener(listeners);
@@ -214,7 +218,8 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
   }, [map, candidatesSignature]);
 
   return (
-    <div className={`relative w-full overflow-hidden bg-surface ${className}`}>
+    // isolate: 지도 SDK 컨트롤의 높은 z-index가 헤더/모달 위로 새어 나오지 않도록 쌓임 맥락을 가둔다
+    <div className={`relative isolate w-full overflow-hidden bg-surface ${className}`}>
       <div ref={containerRef} className="h-full w-full" />
       {(error || !clientId) && (
         <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-danger">

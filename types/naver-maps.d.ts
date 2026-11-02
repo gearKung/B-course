@@ -25,7 +25,7 @@ declare namespace naver.maps {
     zoom?: number;
     minZoom?: number;
     zoomControl?: boolean;
-    zoomControlOptions?: { position: Position };
+    zoomControlOptions?: { position: Position; style?: ZoomControlStyle };
     mapDataControl?: boolean;
     scaleControl?: boolean;
   }
@@ -100,6 +100,11 @@ declare namespace naver.maps {
   enum Position {
     TOP_RIGHT = 3,
     RIGHT_CENTER = 6,
+  }
+
+  enum ZoomControlStyle {
+    LARGE = 1,
+    SMALL = 2,
   }
 
   enum PointingIcon {

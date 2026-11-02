@@ -1,3 +1,4 @@
+import { inferCategoryId, SUGGESTION_ORDER, type CategoryId } from "./categories";
 import type { CourseAction, CourseState, CourseStop, Place, PickerTarget } from "./types";
 
 let keySeq = 0;
@@ -33,9 +34,9 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
 
     case "openPicker": {
       const { target } = action;
-      // 기존 stop을 교체할 땐 그 stop의 카테고리로 바로 추천을 띄운다
-      const categoryId = target.type === "replace" ? (state.stops.find((s) => s.key === target.key)?.categoryId ?? null) : null;
-      return { ...state, picker: { target, categoryId } };
+      // 피커를 열자마자 추천이 보이도록 카테고리를 미리 고른다 (교체면 그 stop의 카테고리 우선)
+      const own = target.type === "replace" ? state.stops.find((s) => s.key === target.key)?.categoryId : null;
+      return { ...state, picker: { target, categoryId: own ?? suggestCategory(state.stops, target) } };
     }
 
     case "closePicker":
@@ -46,11 +47,11 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
 
     case "pickPlace": {
       if (!state.picker) return state;
-      const { target, categoryId } = state.picker;
+      const { target } = state.picker;
+      const { categoryId } = action;
 
       if (target.type === "replace") {
-        const patch: Partial<CourseStop> = categoryId ? { place: action.place, categoryId } : { place: action.place };
-        return { ...updateStop(state, target.key, patch), picker: null, focusedKey: target.key };
+        return { ...updateStop(state, target.key, { place: action.place, categoryId }), picker: null, focusedKey: target.key };
       }
 
       // 삽입: 코스의 첫 장소는 자동으로 메인 장소(앵커)가 된다
@@ -97,6 +98,18 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
     case "reset":
       return { ...initialCourseState, region: state.region, radius: state.radius };
   }
+}
+
+function stopCategory(stop: CourseStop | undefined): CategoryId | null {
+  return stop?.categoryId ?? inferCategoryId(stop?.place?.category);
+}
+
+/** 피커 위치의 앞뒤 장소와 겹치지 않는 카테고리를 우선순위대로 추천 */
+export function suggestCategory(stops: CourseStop[], target: PickerTarget): CategoryId {
+  const index = target.type === "insert" ? target.index : stops.findIndex((s) => s.key === target.key);
+  const neighbors = target.type === "insert" ? [stops[index - 1], stops[index]] : [stops[index - 1], stops[index + 1]];
+  const taken = new Set(neighbors.map(stopCategory));
+  return SUGGESTION_ORDER.find((c) => !taken.has(c)) ?? SUGGESTION_ORDER[0];
 }
 
 /** 장소가 채워진 stop만, 방문 순서대로 */

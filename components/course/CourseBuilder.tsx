@@ -142,7 +142,7 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled }: Prop
           defaultTab={originPlace ? "nearby" : "search"}
           onCategoryChange={(categoryId) => dispatch({ type: "setPickerCategory", categoryId })}
           onRadiusChange={(r) => dispatch({ type: "setRadius", radius: r })}
-          onPick={(place) => dispatch({ type: "pickPlace", place })}
+          onPick={(place, categoryId) => dispatch({ type: "pickPlace", place, categoryId })}
           onClose={closePicker}
         />
       )}

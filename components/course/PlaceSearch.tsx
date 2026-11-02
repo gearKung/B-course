@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import PlaceThumb from "@/components/course/PlaceThumb";
 import { SearchIcon } from "@/components/ui/icons";
 import { geocodePlaces, type GeocodedPlace } from "@/lib/course/geocode";
 import { formatDistance } from "@/lib/course/geo";
@@ -15,6 +16,8 @@ type Props = {
   /** 이미 코스에 담긴 장소 id */
   usedIds: Set<string>;
   onSelect: (place: Place) => void;
+  /** 키워드 검색 결과를 탭하면 사진/리뷰 상세 */
+  onOpenDetail: (place: Place) => void;
   /** 검색 결과가 바뀔 때 (지도 후보 마커 표시용) */
   onResults?: (places: Place[]) => void;
 };
@@ -35,12 +38,12 @@ async function searchKeyword(query: string, origin: SearchOrigin | null): Promis
   return (data.places as Place[]).map((p) => ({ ...p, buildingName: null, kind: "place" }));
 }
 
-function toPlace({ id, name, category, address, lat, lng }: Result): Place {
-  return { id, name, category, address, lat, lng };
+function toPlace({ id, name, category, address, lat, lng, distance, link }: Result): Place {
+  return { id, name, category, address, lat, lng, distance, link };
 }
 
 /** 상호명 키워드 검색 → 결과가 없으면 주소(Geocoder) 검색으로 대체 */
-export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedIds, onSelect, onResults }: Props) {
+export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedIds, onSelect, onOpenDetail, onResults }: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Result[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -127,13 +130,21 @@ export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedI
             return (
               <li key={place.id} className="flex flex-col gap-3 py-3">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-[15px] font-semibold text-ink">{title}</span>
-                    <span className="truncate text-[13px] text-ink-muted">
-                      {place.distance !== undefined && <b className="font-semibold text-brand">{formatDistance(place.distance)} · </b>}
-                      {detail}
+                  <button
+                    type="button"
+                    disabled={place.kind !== "place"}
+                    onClick={() => onOpenDetail(toPlace(place))}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
+                  >
+                    {place.kind === "place" && <PlaceThumb place={place} className="h-14 w-14" />}
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate text-[15px] font-semibold text-ink">{title}</span>
+                      <span className="truncate text-[13px] text-ink-muted">
+                        {place.distance !== undefined && <b className="font-semibold text-brand">{formatDistance(place.distance)} · </b>}
+                        {detail}
+                      </span>
                     </span>
-                  </div>
+                  </button>
                   {!isNaming && (
                     <button
                       type="button"

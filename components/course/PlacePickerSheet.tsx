@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import NaverMap, { type MapStop } from "@/components/map/NaverMap";
+import PlaceDetail from "@/components/course/PlaceDetail";
 import PlaceSearch from "@/components/course/PlaceSearch";
 import SlotRecommender from "@/components/course/SlotRecommender";
 import { CloseIcon } from "@/components/ui/icons";
-import type { CategoryId } from "@/lib/course/categories";
+import { inferCategoryId, type CategoryId } from "@/lib/course/categories";
 import type { Place, RadiusMeters, SearchOrigin } from "@/lib/course/types";
 
 type Tab = "nearby" | "search";
@@ -24,7 +25,7 @@ type Props = {
   defaultTab: Tab;
   onCategoryChange: (id: CategoryId) => void;
   onRadiusChange: (radius: RadiusMeters) => void;
-  onPick: (place: Place) => void;
+  onPick: (place: Place, categoryId: CategoryId | null) => void;
   onClose: () => void;
 };
 
@@ -52,23 +53,37 @@ export default function PlacePickerSheet({
   const [selectedTab, setTab] = useState<Tab>(defaultTab);
   const tab = naverSearchEnabled ? selectedTab : "search";
   const [searchResults, setSearchResults] = useState<Place[]>([]);
+  /** 사진/리뷰 상세를 보고 있는 장소 */
+  const [detail, setDetail] = useState<Place | null>(null);
 
-  // ESC로 닫기 + 배경 스크롤 잠금
+  // 배경 스크롤 잠금
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, []);
 
-  const candidates = (tab === "nearby" ? nearby.places : searchResults).filter((p) => !usedIds.has(p.id));
+  // ESC: 상세가 열려 있으면 목록으로, 아니면 닫기
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (detail) setDetail(null);
+      else onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detail, onClose]);
+
+  // 추천에서 고르면 그 카테고리, 검색에서 고르면 업종으로 추정
+  const pick = (place: Place) => onPick(place, tab === "nearby" ? categoryId : inferCategoryId(place.category));
+
+  const listed = tab === "nearby" ? nearby.places : searchResults;
+  const candidates = detail ? [detail] : listed.filter((p) => !usedIds.has(p.id));
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[100] flex items-end justify-center md:items-center md:p-6">
       <button type="button" aria-label="닫기" onClick={onClose} className="absolute inset-0 animate-fade-in bg-black/40" />
 
       <div className="relative flex max-h-[92dvh] w-full animate-sheet-up flex-col overflow-hidden rounded-t-[28px] bg-white shadow-2xl md:max-h-[86dvh] md:max-w-xl md:rounded-[24px]">
@@ -89,7 +104,10 @@ export default function PlacePickerSheet({
                 type="button"
                 role="tab"
                 aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
+                onClick={() => {
+                  setTab(t.id);
+                  setDetail(null);
+                }}
                 className={`h-10 rounded-xl text-sm font-semibold transition-all ${
                   tab === t.id ? "bg-white text-ink shadow-sm" : "text-ink-muted hover:text-ink-sub"
                 }`}
@@ -102,31 +120,48 @@ export default function PlacePickerSheet({
 
         <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-8 pt-4">
           <NaverMap
+            compact
             className="mb-5 h-44 rounded-2xl md:h-52"
             stops={mapStops}
             focusedKey={null}
             onFocus={() => {}}
             center={origin}
             candidates={candidates}
-            onCandidateClick={onPick}
+            onCandidateClick={naverSearchEnabled ? setDetail : pick}
           />
 
-          {tab === "nearby" ? (
-            <SlotRecommender
-              categoryId={categoryId}
-              radius={radius}
-              originName={origin.name}
-              places={nearby.places}
-              loading={nearby.loading}
-              error={nearby.error}
-              usedIds={usedIds}
-              onCategoryChange={onCategoryChange}
-              onRadiusChange={onRadiusChange}
-              onPick={onPick}
-            />
-          ) : (
-            <PlaceSearch origin={origin} keywordEnabled={naverSearchEnabled} actionLabel="담기" usedIds={usedIds} onSelect={onPick} onResults={setSearchResults} />
+          {detail && (
+            <PlaceDetail place={detail} used={usedIds.has(detail.id)} actionLabel="코스에 담기" onBack={() => setDetail(null)} onPick={() => pick(detail)} />
           )}
+
+          {/* 상세를 보는 동안에도 검색어/결과가 유지되도록 목록은 숨기기만 한다 */}
+          <div className={detail ? "hidden" : ""}>
+            {tab === "nearby" ? (
+              <SlotRecommender
+                categoryId={categoryId}
+                radius={radius}
+                originName={origin.name}
+                places={nearby.places}
+                loading={nearby.loading}
+                error={nearby.error}
+                usedIds={usedIds}
+                onCategoryChange={onCategoryChange}
+                onRadiusChange={onRadiusChange}
+                onPick={pick}
+                onOpenDetail={setDetail}
+              />
+            ) : (
+              <PlaceSearch
+                origin={origin}
+                keywordEnabled={naverSearchEnabled}
+                actionLabel="담기"
+                usedIds={usedIds}
+                onSelect={pick}
+                onOpenDetail={setDetail}
+                onResults={setSearchResults}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>

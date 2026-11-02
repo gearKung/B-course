@@ -1,9 +1,11 @@
 import "server-only";
 import { distanceMeters } from "@/lib/course/geo";
-import type { LatLng, Place } from "@/lib/course/types";
+import type { LatLng, Place, PlacePhoto, PlaceReview } from "@/lib/course/types";
 
 /**
- * 키워드 장소 검색/주변 추천용 NAVER API HUB 지역 검색 — https://api.ncloud-docs.com/docs/naver-api-hub-search-local
+ * NAVER API HUB 검색 API — https://api.ncloud-docs.com/docs/naver-api-hub-overview
+ *   지역(/search/v1/local): 키워드 장소 검색/주변 추천
+ *   이미지(/search/v1/image), 블로그(/search/v1/blog): 장소 사진/리뷰
  * (개발자센터 openapi.naver.com 검색 API에서 이관됨. 개발자센터 키는 HUB에서 사용할 수 없다)
  * 키가 없으면 isNaverSearchEnabled()가 false라 호출되지 않는다.
  */
@@ -17,43 +19,59 @@ type NaverLocalItem = {
   mapy: string;
 };
 
+type NaverImageItem = {
+  title: string;
+  link: string;
+  thumbnail: string;
+};
+
+type NaverBlogItem = {
+  title: string;
+  link: string;
+  description: string;
+  bloggername: string;
+  postdate: string;
+};
+
 /** random: 정확도순, comment: 리뷰 많은 순(=인기) */
 type Sort = "random" | "comment";
 
-const ENDPOINT = "https://naverapihub.apigw.ntruss.com/search/v1/local";
+const HUB_URL = "https://naverapihub.apigw.ntruss.com/search/v1";
 /** 지역 검색은 한 번에 최대 5건만 돌려주므로 정렬/검색어를 바꿔 여러 번 호출해 합친다 */
 const DISPLAY = "5";
 const SORTS: Sort[] = ["random", "comment"];
 
 const STATUS_MESSAGES: Record<number, string> = {
-  401: "NAVER API HUB 인증 실패: Client ID/Secret과 Application에 지역 검색 API가 등록됐는지 확인하세요",
+  401: "NAVER API HUB 인증 실패: Client ID/Secret과 Application에 사용할 API(지역/이미지/블로그)가 등록됐는지 확인하세요",
   429: "오늘 검색 호출 한도를 초과했어요. 내일 다시 시도해주세요",
 };
 
-async function naverLocal(query: string, sort: Sort): Promise<Place[]> {
+async function hubGet<T>(api: "local" | "image" | "blog", params: Record<string, string>, revalidate: number): Promise<T[]> {
   const clientId = process.env.NAVER_API_HUB_CLIENT_ID;
   const clientSecret = process.env.NAVER_API_HUB_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
     throw new Error("NAVER_API_HUB_CLIENT_ID / NAVER_API_HUB_CLIENT_SECRET가 설정되지 않았습니다");
   }
 
-  const url = new URL(ENDPOINT);
-  url.searchParams.set("query", query);
-  url.searchParams.set("display", DISPLAY);
-  url.searchParams.set("sort", sort);
-  url.searchParams.set("format", "json");
+  const url = new URL(`${HUB_URL}/${api}`);
+  for (const [k, v] of Object.entries({ ...params, format: "json" })) url.searchParams.set(k, v);
 
   const res = await fetch(url, {
     headers: { "X-NCP-APIGW-API-KEY-ID": clientId, "X-NCP-APIGW-API-KEY": clientSecret },
-    next: { revalidate: 60 * 60 },
+    next: { revalidate },
   });
 
   if (!res.ok) {
-    throw new Error(STATUS_MESSAGES[res.status] ?? `네이버 지역 검색 오류 (${res.status})`);
+    throw new Error(STATUS_MESSAGES[res.status] ?? `네이버 검색 오류 (${res.status})`);
   }
 
-  const data = (await res.json()) as { items?: NaverLocalItem[] };
-  return (data.items ?? []).map(toPlace).filter((p) => p.lat !== 0 && Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  const data = (await res.json()) as { items?: T[] };
+  return data.items ?? [];
+}
+
+async function naverLocal(query: string, sort: Sort): Promise<Place[]> {
+  const items = await hubGet<NaverLocalItem>("local", { query, display: DISPLAY, sort }, 60 * 60);
+  return items.map(toPlace).filter((p) => p.lat !== 0 && Number.isFinite(p.lat) && Number.isFinite(p.lng));
 }
 
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
@@ -88,6 +106,7 @@ function toPlace(item: NaverLocalItem): Place {
     address: item.roadAddress || item.address,
     lat: toDegrees(item.mapy),
     lng: toDegrees(item.mapx),
+    link: item.link || undefined,
   };
 }
 
@@ -111,7 +130,7 @@ export function areaHints(area: string): string[] {
   return hints.length > 0 ? [...new Set(hints)] : tokens.slice(0, 1);
 }
 
-/** 검색 API 키가 있을 때만 키워드 검색/주변 추천을 켠다 (없으면 지도 SDK Geocoder 주소 검색만 동작) */
+/** 검색 API 키가 있을 때만 키워드 검색/주변 추천/사진·리뷰를 켠다 (없으면 지도 SDK Geocoder 주소 검색만 동작) */
 export function isNaverSearchEnabled() {
   return Boolean(process.env.NAVER_API_HUB_CLIENT_ID && process.env.NAVER_API_HUB_CLIENT_SECRET);
 }
@@ -143,4 +162,28 @@ export async function searchNearby(keyword: string, { center, area, radius }: { 
     .map((p) => ({ ...p, distance: distanceMeters(center, p) }))
     .filter((p) => p.distance <= radius)
     .sort((a, b) => a.distance - b.distance);
+}
+
+/** 같은 이름의 다른 지점과 섞이지 않도록 "장소명 + 동네"로 검색한다 */
+function placeQuery(name: string, address: string) {
+  const hint = areaHints(address)[0];
+  return hint && !name.includes(hint) ? `${name} ${hint}` : name;
+}
+
+/** 장소 사진 (이미지 검색 상위 결과). 하루 캐시 */
+export async function searchPlacePhotos(name: string, address: string): Promise<PlacePhoto[]> {
+  const items = await hubGet<NaverImageItem>("image", { query: placeQuery(name, address), display: "6", sort: "sim" }, 60 * 60 * 24);
+  return items.map((i) => ({ thumbnail: i.thumbnail, url: i.link }));
+}
+
+/** 장소 블로그 리뷰 (블로그 검색 상위 결과). 하루 캐시 */
+export async function searchPlaceReviews(name: string, address: string): Promise<PlaceReview[]> {
+  const items = await hubGet<NaverBlogItem>("blog", { query: placeQuery(name, address), display: "3", sort: "sim" }, 60 * 60 * 24);
+  return items.map((i) => ({
+    title: cleanText(i.title),
+    snippet: cleanText(i.description),
+    url: i.link,
+    author: i.bloggername,
+    date: i.postdate.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3"),
+  }));
 }
