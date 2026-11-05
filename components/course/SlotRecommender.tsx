@@ -2,10 +2,10 @@
 
 import PlaceThumb from "@/components/course/PlaceThumb";
 import { CATEGORIES, type CategoryId } from "@/lib/course/categories";
-import { formatDistance, walkMinutes } from "@/lib/course/geo";
+import { formatDistance, formatTravel } from "@/lib/course/geo";
 import type { Place, RadiusMeters } from "@/lib/course/types";
 
-const RADIUS_OPTIONS: RadiusMeters[] = [1000, 2000, 3000];
+const RADIUS_OPTIONS: RadiusMeters[] = [1000, 3000, 5000, 10000];
 
 type Props = {
   categoryId: CategoryId | null;
@@ -106,7 +106,7 @@ export default function SlotRecommender({
                       <span className="truncate text-[13px] text-ink-muted">{place.category.split(" > ").slice(-1)[0]}</span>
                       {place.distance !== undefined && (
                         <span className="text-xs text-ink-muted">
-                          <b className="font-semibold text-brand">{formatDistance(place.distance)}</b> · 도보 {walkMinutes(place.distance)}분
+                          <b className="font-semibold text-brand">{formatDistance(place.distance)}</b> · {formatTravel(place.distance, true)}
                         </span>
                       )}
                     </span>

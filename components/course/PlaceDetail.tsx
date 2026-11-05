@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronLeftIcon } from "@/components/ui/icons";
-import { formatDistance, walkMinutes } from "@/lib/course/geo";
+import { formatDistance, formatTravel } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import type { Place, PlacePhoto } from "@/lib/course/types";
 import { usePlacePhotos, usePlaceReviews } from "@/lib/course/use-place-info";
@@ -58,7 +58,7 @@ export default function PlaceDetail({ place, used, actionLabel, onBack, onPick }
         <p className="text-sm text-ink-sub">{place.address}</p>
         {place.distance !== undefined && (
           <p className="text-sm text-ink-muted">
-            <b className="font-semibold text-brand">{formatDistance(place.distance)}</b> · 도보 약 {walkMinutes(place.distance)}분
+            <b className="font-semibold text-brand">{formatDistance(place.distance)}</b> · {formatTravel(place.distance)}
           </p>
         )}
       </div>

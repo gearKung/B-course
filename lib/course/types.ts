@@ -51,7 +51,8 @@ export type RegionSelection = {
   hotspotId: string | null;
 };
 
-export type RadiusMeters = 1000 | 2000 | 3000;
+/** 지방·여행지는 장소 간 거리가 멀어 5km·10km까지 둔다 */
+export type RadiusMeters = 1000 | 3000 | 5000 | 10000;
 
 /** 장소 피커가 열린 이유: index 위치에 새로 삽입 / 기존 stop의 장소를 고르거나 교체 */
 export type PickerTarget = { type: "insert"; index: number } | { type: "replace"; key: string };

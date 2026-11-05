@@ -14,7 +14,7 @@ export const initialCourseState: CourseState = {
   stops: [],
   picker: null,
   focusedKey: null,
-  radius: 2000,
+  radius: 3000,
 };
 
 function updateStop(state: CourseState, key: string, patch: Partial<CourseStop>): CourseState {

@@ -14,7 +14,8 @@ export default function RegionPicker({ value, onChange }: Props) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+      {/* 모바일은 가로 스크롤, 데스크톱은 줄바꿈 */}
+      <div className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
         {PROVINCES.map((p) => (
           <button
             key={p.id}

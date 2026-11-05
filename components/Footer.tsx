@@ -14,7 +14,7 @@ export default function Footer() {
         <div className="flex flex-col gap-3">
           <Logo />
           <p className="max-w-xs text-sm leading-6 text-ink-muted">
-            가고 싶은 곳 하나만 정하면, 앞뒤 코스는 주변에서 골라 완성하는 약속 코스 빌더
+            데이트·약속·여행 코스를 한 번에 정하는 코스 빌더
           </p>
         </div>
 

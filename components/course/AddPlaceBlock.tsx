@@ -1,5 +1,5 @@
 import { PlusIcon } from "@/components/ui/icons";
-import { formatDistance, walkMinutes } from "@/lib/course/geo";
+import { estimateTravel, formatDistance, formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 
 type EdgeProps = {
   label: string;
@@ -37,7 +37,7 @@ type InserterProps = {
   label: string;
 };
 
-/** 카드 사이사이의 작은 + 버튼. 이동 거리/도보 시간을 함께 보여준다 */
+/** 카드 사이사이의 작은 + 버튼. 이동 거리와 수단별 예상 시간을 함께 보여준다 */
 export function InsertBetween({ distance, onClick, label }: InserterProps) {
   return (
     <div className="flex items-center gap-3 py-2 pl-[22px] md:shrink-0 md:flex-col md:justify-center md:gap-2 md:px-1 md:py-0">
@@ -52,9 +52,14 @@ export function InsertBetween({ distance, onClick, label }: InserterProps) {
         <PlusIcon className="h-4 w-4" />
       </button>
       {distance !== null && (
-        <span className="text-xs font-medium text-ink-muted md:text-center md:text-[11px] md:leading-4">
-          {formatDistance(distance)}
-          <span className="md:block"> · 도보 {walkMinutes(distance)}분</span>
+        // 모바일: 한 줄로 "1.8km · 🚶 29분 · 🚇 15분 · 🚗 12분" / 데스크톱: 세로로 한 수단씩
+        <span className="flex flex-wrap gap-x-2 text-xs font-medium text-ink-muted md:flex-col md:items-center md:whitespace-nowrap md:text-[11px] md:leading-4">
+          <span className="font-semibold text-ink-sub">{formatDistance(distance)}</span>
+          {estimateTravel(distance).map(({ mode, minutes }) => (
+            <span key={mode} title={TRAVEL_LABELS[mode].label}>
+              {TRAVEL_LABELS[mode].icon} {formatMinutes(minutes)}
+            </span>
+          ))}
         </span>
       )}
       <span aria-hidden="true" className="hidden h-6 w-px border-l-2 border-dotted border-line md:block" />

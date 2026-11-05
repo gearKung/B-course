@@ -6,7 +6,7 @@ function escapeXml(text: string) {
   return text.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
 }
 
-/** 연말 시즌 템플릿 코스를 RSS 항목으로 노출 (각 링크는 바로 열리는 공유 URL) */
+/** 추천 템플릿 코스를 RSS 항목으로 노출 (각 링크는 바로 열리는 공유 URL) */
 export function GET() {
   const now = new Date().toUTCString();
 
@@ -18,7 +18,7 @@ export function GET() {
       <link>${escapeXml(link)}</link>
       <guid isPermaLink="false">${SITE_URL}/#preset-${preset.id}</guid>
       <description>${escapeXml(`${preset.description} (${places.join(" → ")})`)}</description>
-      <category>연말 코스</category>
+      <category>추천 코스</category>
     </item>`;
   }).join("\n");
 

@@ -5,15 +5,17 @@ export function naverPlaceSearchUrl(place: Pick<Place, "name">) {
   return `https://map.naver.com/p/search/${encodeURIComponent(place.name)}`;
 }
 
+export type RouteMode = "walk" | "transit" | "car";
+
 /**
  * 네이버 지도 앱 길찾기 (URL Scheme).
- * 경유지(v1~v5)는 도보/자동차/자전거 길찾기에서만 지원되므로, 근거리 코스에 맞게 도보를 기본으로 한다.
+ * 경유지(v1~v5)는 도보/자동차/자전거 길찾기에서만 지원되어, 대중교통은 출발지→도착지만 연다.
  */
-export function naverAppRouteUrl(places: Place[], appname: string, mode: "walk" | "car" = "walk") {
+export function naverAppRouteUrl(places: Place[], appname: string, mode: RouteMode = "walk") {
   if (places.length < 2) return null;
   const start = places[0];
   const goal = places[places.length - 1];
-  const waypoints = places.slice(1, -1).slice(0, 5);
+  const waypoints = mode === "transit" ? [] : places.slice(1, -1).slice(0, 5);
 
   const params = new URLSearchParams({
     slat: String(start.lat),
@@ -30,7 +32,7 @@ export function naverAppRouteUrl(places: Place[], appname: string, mode: "walk" 
   });
   params.set("appname", appname);
 
-  return `nmap://route/${mode}?${params.toString()}`;
+  return `nmap://route/${mode === "transit" ? "public" : mode}?${params.toString()}`;
 }
 
 /** WGS84 → EPSG:3857 (네이버 지도 웹 URL이 사용하는 좌표계) */
@@ -41,7 +43,7 @@ function toWebMercator({ lat, lng }: Pick<Place, "lat" | "lng">) {
 }
 
 /** 네이버 지도 웹 길찾기 (데스크톱 fallback). 웹 URL은 출발지/도착지만 지정한다 */
-export function naverWebRouteUrl(places: Place[], mode: "walk" | "car" = "walk") {
+export function naverWebRouteUrl(places: Place[], mode: RouteMode = "walk") {
   if (places.length < 2) return null;
   const point = (p: Place) => `${toWebMercator(p)},${encodeURIComponent(p.name)},,`;
   return `https://map.naver.com/p/directions/${point(places[0])}/${point(places[places.length - 1])}/-/${mode}`;

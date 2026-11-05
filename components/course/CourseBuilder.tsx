@@ -109,7 +109,7 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled }: Prop
       </Card>
 
       {!hasCourse && (
-        <Card id="templates" title="연말 템플릿으로 바로 시작">
+        <Card id="templates" title="추천 코스로 바로 시작">
           <PresetPicker onSelect={loadPreset} />
         </Card>
       )}
