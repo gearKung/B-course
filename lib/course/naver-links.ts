@@ -15,7 +15,7 @@ export function naverAppRouteUrl(places: Place[], appname: string, mode: RouteMo
   if (places.length < 2) return null;
   const start = places[0];
   const goal = places[places.length - 1];
-  const waypoints = mode === "transit" ? [] : places.slice(1, -1).slice(0, 5);
+  const waypoints = mode === "transit" ? [] : places.slice(1, -1).slice(0, MAX_WAYPOINTS);
 
   const params = new URLSearchParams({
     slat: String(start.lat),
@@ -42,9 +42,17 @@ function toWebMercator({ lat, lng }: Pick<Place, "lat" | "lng">) {
   return `${x.toFixed(4)},${y.toFixed(4)}`;
 }
 
-/** 네이버 지도 웹 길찾기 (데스크톱 fallback). 웹 URL은 출발지/도착지만 지정한다 */
+/** 네이버 길찾기 경유지 최대 개수 (앱 v1~v5, 웹 동일) */
+export const MAX_WAYPOINTS = 5;
+
+/**
+ * 네이버 지도 웹 길찾기 (데스크톱 fallback).
+ * 경로: /p/directions/{출발}/{도착}/{경유지1:경유지2:...|-}/{수단}. 대중교통은 경유지를 지원하지 않는다.
+ */
 export function naverWebRouteUrl(places: Place[], mode: RouteMode = "walk") {
   if (places.length < 2) return null;
   const point = (p: Place) => `${toWebMercator(p)},${encodeURIComponent(p.name)},,`;
-  return `https://map.naver.com/p/directions/${point(places[0])}/${point(places[places.length - 1])}/-/${mode}`;
+  const waypoints = mode === "transit" ? [] : places.slice(1, -1).slice(0, MAX_WAYPOINTS);
+  const via = waypoints.length > 0 ? waypoints.map(point).join(":") : "-";
+  return `https://map.naver.com/p/directions/${point(places[0])}/${point(places[places.length - 1])}/${via}/${mode}`;
 }

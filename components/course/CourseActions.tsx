@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { distanceMeters, TRAVEL_LABELS } from "@/lib/course/geo";
-import { naverAppRouteUrl, naverWebRouteUrl, type RouteMode } from "@/lib/course/naver-links";
+import { distanceMeters } from "@/lib/course/geo";
+import { MAX_WAYPOINTS, naverAppRouteUrl, naverWebRouteUrl, type RouteMode } from "@/lib/course/naver-links";
 import { filledStops } from "@/lib/course/reducer";
 import { buildShareUrl } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
@@ -17,20 +17,20 @@ type Props = {
 
 const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-const ROUTE_MODES: RouteMode[] = ["walk", "transit", "car"];
-/** 모든 구간이 이 거리 이하면 길찾기 기본값을 도보로 */
+/** 모든 구간이 이 거리 이하면 도보, 아니면 자차로 길찾기를 연다 (이동 수단은 네이버 지도에서 바꿀 수 있음) */
 const WALKABLE_LEG_METERS = 1200;
 
-/** 카카오톡 공유 + 링크 공유 + 네이버 지도 길찾기(도보/대중교통/자차) */
+/** 카카오톡 공유 + 링크 공유 + 네이버 지도 길찾기 */
 export default function CourseActions({ state, siteUrl, onTitleChange }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [kakao, setKakao] = useState<KakaoSdk | null>(null);
   const places = filledStops(state.stops).map((s) => s.place);
   const canRoute = places.length >= 2;
 
+  // 대중교통은 경유지를 지원하지 않아 중간 장소가 빠지므로, 경유지가 유지되는 도보/자차로만 연다
   const longestLeg = places.slice(1).reduce((max, p, i) => Math.max(max, distanceMeters(places[i], p)), 0);
-  const [pickedMode, setRouteMode] = useState<RouteMode | null>(null);
-  const routeMode = pickedMode ?? (longestLeg <= WALKABLE_LEG_METERS ? "walk" : "transit");
+  const routeMode: RouteMode = longestLeg <= WALKABLE_LEG_METERS ? "walk" : "car";
+  const droppedWaypoints = Math.max(0, places.length - 2 - MAX_WAYPOINTS);
 
   // 클릭 즉시 공유 팝업을 띄울 수 있도록 SDK를 미리 로드
   useEffect(() => {
@@ -104,11 +104,9 @@ export default function CourseActions({ state, siteUrl, onTitleChange }: Props) 
 
   const routeHint = !canRoute
     ? "장소를 2곳 이상 담으면 경로를 볼 수 있어요"
-    : routeMode === "transit"
-      ? places.length > 2
-        ? "대중교통은 경유지를 지원하지 않아 처음→마지막 장소 경로로 열려요"
-        : "네이버 지도에서 대중교통 경로로 열려요"
-      : `모바일에선 네이버 지도 앱에서 경유지까지 ${TRAVEL_LABELS[routeMode].label} 경로로 열려요`;
+    : droppedWaypoints > 0
+      ? `네이버 지도는 경유지를 ${MAX_WAYPOINTS}곳까지만 지원해 뒤쪽 ${droppedWaypoints}곳은 경로에서 빠져요`
+      : "모든 장소를 경유하는 경로로 열려요. 이동 수단은 네이버 지도에서 바꿀 수 있어요";
 
   return (
     <div className="flex flex-col gap-3">
@@ -144,32 +142,14 @@ export default function CourseActions({ state, siteUrl, onTitleChange }: Props) 
         {KAKAO_JS_KEY ? "링크 복사 · 다른 앱으로 공유" : "코스 공유하기"}
       </button>
 
-      <div className="mt-2 flex flex-col gap-2">
-        <div role="radiogroup" aria-label="길찾기 이동 수단" className="grid grid-cols-3 rounded-2xl bg-surface p-1">
-          {ROUTE_MODES.map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={routeMode === mode}
-              onClick={() => setRouteMode(mode)}
-              className={`h-9 rounded-xl text-sm font-semibold transition-all ${
-                routeMode === mode ? "bg-white text-ink shadow-sm" : "text-ink-muted hover:text-ink-sub"
-              }`}
-            >
-              {TRAVEL_LABELS[mode].icon} {TRAVEL_LABELS[mode].label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={handleRoute}
-          disabled={!canRoute}
-          className="h-14 rounded-2xl bg-naver text-base font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-        >
-          네이버 지도로 경로 보기
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={handleRoute}
+        disabled={!canRoute}
+        className="h-14 rounded-2xl bg-naver text-base font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+      >
+        네이버 지도로 경로 보기
+      </button>
       <p className="text-center text-xs text-ink-muted" aria-live="polite">
         {toast ?? routeHint}
       </p>
