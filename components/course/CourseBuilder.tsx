@@ -19,6 +19,8 @@ type Props = {
   sharedCourse: Pick<CourseState, "title" | "stops" | "anchorKey"> | null;
   /** 서버에 네이버 검색 API 키가 있을 때만 키워드 검색/주변 추천을 켠다 */
   naverSearchEnabled: boolean;
+  /** 공유 링크에 쓸 대표 주소 (배포: https://www.bcourse.co.kr) */
+  siteUrl: string;
 };
 
 function Card({ title, aside, children, id }: { title: string; aside?: React.ReactNode; children: React.ReactNode; id?: string }) {
@@ -41,7 +43,7 @@ function pickerTitle(target: PickerTarget, stopCount: number) {
   return `${target.index}번과 ${target.index + 1}번 사이에 추가`;
 }
 
-export default function CourseBuilder({ sharedCourse, naverSearchEnabled }: Props) {
+export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUrl }: Props) {
   const [state, dispatch] = useReducer(courseReducer, sharedCourse, (shared) =>
     shared ? courseReducer(initialCourseState, { type: "load", course: shared }) : initialCourseState,
   );
@@ -124,7 +126,7 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled }: Prop
           />
         </section>
         <Card title="코스 공유">
-          <CourseActions state={state} onTitleChange={(title) => dispatch({ type: "setTitle", title })} />
+          <CourseActions state={state} siteUrl={siteUrl} onTitleChange={(title) => dispatch({ type: "setTitle", title })} />
         </Card>
       </div>
 

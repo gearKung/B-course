@@ -1,6 +1,7 @@
 import CourseBuilder from "@/components/course/CourseBuilder";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import { isNaverSearchEnabled } from "@/lib/naver-local";
+import { SITE_URL } from "@/lib/site";
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   const encoded = (await searchParams)[SHARE_PARAM];
@@ -23,14 +24,20 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             </>
           )}
         </h1>
-        <p className="max-w-lg text-base leading-7 text-ink-sub">
-          {sharedCourse
-            ? "그대로 가거나, 장소를 바꿔서 다시 공유해요."
-            : "데이트, 친구 약속, 주말 여행까지. 가고 싶은 곳 하나만 정하면 그 앞뒤로 갈 곳을 주변에서 골라 코스를 완성해요."}
+        <p className="max-w-2xl text-base leading-7 text-ink-sub">
+          {sharedCourse ? (
+            "그대로 가거나, 장소를 바꿔서 다시 공유해요."
+          ) : (
+            <>
+              데이트, 친구 약속, 주말 여행까지. 가고 싶은 곳 하나만 정하면
+              <br />
+              그 앞뒤로 갈 곳을 주변에서 골라 코스를 완성해요.
+            </>
+          )}
         </p>
       </div>
 
-      <CourseBuilder sharedCourse={sharedCourse} naverSearchEnabled={isNaverSearchEnabled()} />
+      <CourseBuilder sharedCourse={sharedCourse} naverSearchEnabled={isNaverSearchEnabled()} siteUrl={SITE_URL} />
     </main>
   );
 }

@@ -10,6 +10,8 @@ import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-shar
 
 type Props = {
   state: CourseState;
+  /** 공유 링크의 주소. 접속 중인 주소(localhost, 미리보기 도메인 등)가 아니라 대표 도메인을 쓴다 */
+  siteUrl: string;
   onTitleChange: (title: string) => void;
 };
 
@@ -20,7 +22,7 @@ const ROUTE_MODES: RouteMode[] = ["walk", "transit", "car"];
 const WALKABLE_LEG_METERS = 1200;
 
 /** 카카오톡 공유 + 링크 공유 + 네이버 지도 길찾기(도보/대중교통/자차) */
-export default function CourseActions({ state, onTitleChange }: Props) {
+export default function CourseActions({ state, siteUrl, onTitleChange }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [kakao, setKakao] = useState<KakaoSdk | null>(null);
   const places = filledStops(state.stops).map((s) => s.place);
@@ -48,7 +50,7 @@ export default function CourseActions({ state, onTitleChange }: Props) {
   }
 
   function shareContent() {
-    const url = buildShareUrl(window.location.origin, state);
+    const url = buildShareUrl(siteUrl, state);
     const title = state.title || `${places[0]?.name ?? ""} 코스`;
     const text = `${title}\n${places.map((p, i) => `${i + 1}. ${p.name}`).join("\n")}`;
     return { url, title, text };
