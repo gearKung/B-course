@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useReducer } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import NaverMap, { type MapStop } from "@/components/map/NaverMap";
 import CourseActions from "@/components/course/CourseActions";
 import CourseBlocks from "@/components/course/CourseBlocks";
@@ -8,11 +8,15 @@ import PlacePickerSheet from "@/components/course/PlacePickerSheet";
 import PopularPlaces from "@/components/course/PopularPlaces";
 import PresetPicker from "@/components/course/PresetPicker";
 import RegionPicker from "@/components/course/RegionPicker";
+import SavedCourses from "@/components/course/SavedCourses";
+import Sheet from "@/components/ui/Sheet";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import { instantiatePreset, type CoursePreset } from "@/lib/course/presets";
 import { courseReducer, filledStops, initialCourseState, resolvePickerOrigin } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
-import type { CourseState, PickerTarget, SearchOrigin } from "@/lib/course/types";
+import { encodeCourse } from "@/lib/course/share";
+import { listSaved, loadDraft, loadSaved, removeSaved, saveDraft, upsertSaved, type SavedCourseEntry } from "@/lib/course/storage";
+import type { CourseAction, CourseState, PickerTarget, SearchOrigin } from "@/lib/course/types";
 import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 
 type Props = {
@@ -24,10 +28,13 @@ type Props = {
   siteUrl: string;
 };
 
+/** 코스 내용을 바꾸지 않는 액션 (피커 열기·지도 포커스 등). 이것만 일어났을 땐 자동 저장하지 않는다 */
+const VIEW_ONLY_ACTIONS = new Set<CourseAction["type"]>(["openPicker", "closePicker", "setPickerCategory", "setRadius", "focusStop"]);
+
 function Card({ title, aside, children, id }: { title: string; aside?: React.ReactNode; children: React.ReactNode; id?: string }) {
   return (
     <section id={id} className="flex scroll-mt-24 flex-col gap-5 rounded-card bg-white p-5 shadow-card">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="text-lg font-bold text-ink">{title}</h2>
         {aside}
       </div>
@@ -53,7 +60,99 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
   const [state, dispatch] = useReducer(courseReducer, sharedCourse, (shared) =>
     shared ? courseReducer(initialCourseState, { type: "load", course: shared }) : initialCourseState,
   );
-  const { stops, anchorKey, picker, radius, region } = state;
+  const { stops, anchorKey, picker, radius, region, title } = state;
+
+  /* ---------- 저장: 만들던 코스 자동 저장 + 내 코스 ---------- */
+
+  // 사용자가 코스를 실제로 바꾼 뒤에만 자동 저장한다.
+  // (공유 링크를 열어보기만 했는데 내가 만들던 코스가 덮어써지지 않도록)
+  const dirty = useRef(false);
+  /** 지금 코스가 "내 코스"의 어느 항목인지, 그리고 마지막으로 저장/불러온 시점의 내용 */
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [savedData, setSavedData] = useState<string | null>(null);
+  const [savedList, setSavedList] = useState<SavedCourseEntry[]>([]);
+  const [savedSheetOpen, setSavedSheetOpen] = useState(false);
+  const [restoredDraft, setRestoredDraft] = useState(false);
+
+  const act = useCallback((action: CourseAction) => {
+    if (!VIEW_ONLY_ACTIONS.has(action.type)) {
+      dirty.current = true;
+      setRestoredDraft(false);
+    }
+    dispatch(action);
+  }, []);
+
+  // 브라우저 저장소는 서버 렌더링 때 읽을 수 없으므로 화면이 뜬 뒤 한 번 불러온다.
+  // (첫 렌더에서 바로 읽으면 서버/브라우저 화면이 달라져 hydration 오류가 나므로 effect에서 setState가 필요)
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const list = listSaved();
+    setSavedList(list);
+    if (sharedCourse) return;
+    const draft = loadDraft();
+    if (!draft) return;
+    dispatch({ type: "setRegion", region: draft.region });
+    dispatch({ type: "load", course: draft.course });
+    setSavedId(draft.savedId);
+    setSavedData(list.find((e) => e.id === draft.savedId)?.data ?? null);
+    setRestoredDraft(true);
+    // 첫 렌더 직후 한 번만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    if (dirty.current) saveDraft({ title, stops, anchorKey }, region, savedId);
+  }, [title, stops, anchorKey, region, savedId]);
+
+  const currentData = useMemo(() => encodeCourse({ title, stops, anchorKey }), [title, stops, anchorKey]);
+  const upToDate = savedId !== null && currentData === savedData;
+
+  function saveCourse() {
+    const id = upsertSaved({ title, stops, anchorKey }, region, savedId);
+    if (!id) {
+      window.alert("이 브라우저에 저장할 수 없어요. 시크릿 모드이거나 저장 공간이 가득 찼을 수 있어요. 링크 복사로 보관해주세요.");
+      return;
+    }
+    dirty.current = true;
+    setSavedId(id);
+    setSavedData(currentData);
+    setSavedList(listSaved());
+  }
+
+  function openSavedCourse(id: string) {
+    if (id === savedId) return;
+    if (stops.length > 0 && !upToDate && !window.confirm("지금 만들던 코스는 저장되지 않았어요. 불러온 코스로 바꿀까요?")) return;
+    const restored = loadSaved(id);
+    if (!restored) {
+      window.alert("코스를 불러오지 못했어요. 저장 데이터가 손상됐을 수 있어요.");
+      return;
+    }
+    dirty.current = true;
+    dispatch({ type: "setRegion", region: restored.region });
+    dispatch({ type: "load", course: restored.course });
+    setSavedId(id);
+    setSavedData(encodeCourse(restored.course));
+    setRestoredDraft(false);
+    setSavedSheetOpen(false);
+  }
+
+  function deleteSavedCourse(id: string) {
+    removeSaved(id);
+    if (id === savedId) {
+      setSavedId(null);
+      setSavedData(null);
+    }
+    setSavedList(listSaved());
+  }
+
+  function resetCourse() {
+    act({ type: "reset" });
+    setSavedId(null);
+    setSavedData(null);
+  }
+
+  /* ---------- 코스 편집 ---------- */
 
   const regionCenter = resolveRegionCenter(region.provinceId, region.hotspotId);
 
@@ -86,38 +185,66 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
 
   function loadPreset(preset: CoursePreset) {
     if (stops.length > 0 && !window.confirm("지금 만들던 코스를 템플릿으로 바꿀까요?")) return;
-    dispatch({ type: "setRegion", region: { provinceId: preset.provinceId, hotspotId: null } });
-    dispatch({ type: "load", course: instantiatePreset(preset) });
+    act({ type: "setRegion", region: { provinceId: preset.provinceId, hotspotId: null } });
+    act({ type: "load", course: instantiatePreset(preset) });
+    setSavedId(null);
+    setSavedData(null);
   }
 
   const hasCourse = stops.length > 0;
+  const textButton = "text-xs font-semibold transition-colors";
 
   return (
     <div className="flex w-full flex-col gap-5">
       <Card title="어디서 만나요?">
-        <RegionPicker value={region} onChange={(r) => dispatch({ type: "setRegion", region: r })} />
+        <RegionPicker value={region} onChange={(r) => act({ type: "setRegion", region: r })} />
       </Card>
 
       <Card
         title="데이트 코스"
         aside={
-          hasCourse && (
-            <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3">
+            {hasCourse && (
               <span className="rounded-full bg-surface px-3 py-1 text-xs font-semibold text-ink-sub">
                 {stops.length}곳{totalDistance > 0 && ` · 총 ${formatDistance(totalDistance)}`}
               </span>
-              <button
-                type="button"
-                onClick={() => window.confirm("코스를 처음부터 다시 만들까요?") && dispatch({ type: "reset" })}
-                className="text-xs font-medium text-ink-muted hover:text-ink-sub"
-              >
-                초기화
+            )}
+            {savedList.length > 0 && (
+              <button type="button" onClick={() => setSavedSheetOpen(true)} className={`${textButton} text-ink-sub hover:text-ink`}>
+                내 코스 {savedList.length}
               </button>
-            </div>
-          )
+            )}
+            {hasCourse && (
+              <>
+                <button
+                  type="button"
+                  onClick={saveCourse}
+                  disabled={upToDate}
+                  className={`${textButton} rounded-full bg-brand-soft px-3 py-1 text-brand hover:bg-brand hover:text-white disabled:bg-transparent disabled:px-0 disabled:text-ink-muted`}
+                >
+                  {upToDate ? "저장됨 ✓" : savedId ? "변경 저장" : "저장"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.confirm("코스를 처음부터 다시 만들까요?") && resetCourse()}
+                  className={`${textButton} font-medium text-ink-muted hover:text-ink-sub`}
+                >
+                  초기화
+                </button>
+              </>
+            )}
+          </div>
         }
       >
-        <CourseBlocks state={state} dispatch={dispatch} />
+        {restoredDraft && (
+          <p className="-mt-2 flex flex-wrap items-center gap-x-2 rounded-xl bg-surface-soft px-3 py-2 text-[13px] text-ink-sub" role="status">
+            지난번에 만들던 코스를 이어서 보여드려요.
+            <button type="button" onClick={resetCourse} className="font-semibold text-brand hover:underline">
+              새로 만들기
+            </button>
+          </p>
+        )}
+        <CourseBlocks state={state} dispatch={act} />
       </Card>
 
       {/* 지역 → 코스 → 인기 장소 순: 인기 장소에서 담으면 바로 위 코스에 쌓인다 */}
@@ -125,8 +252,14 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
         <PopularPlaces
           region={{ ...regionCenter, provinceId: region.provinceId, isHotspot: region.hotspotId !== null }}
           usedIds={usedIds}
-          onAdd={(place, categoryId) => dispatch({ type: "appendPlace", place, categoryId })}
+          onAdd={(place, categoryId) => act({ type: "appendPlace", place, categoryId })}
         />
+      )}
+
+      {!hasCourse && savedList.length > 0 && (
+        <Card id="saved" title="내가 저장한 코스">
+          <SavedCourses entries={savedList} currentId={savedId} onLoad={openSavedCourse} onRemove={deleteSavedCourse} />
+        </Card>
       )}
 
       {!hasCourse && (
@@ -137,15 +270,10 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className="overflow-hidden rounded-card bg-white shadow-card">
-          <NaverMap
-            stops={mapStops}
-            focusedKey={state.focusedKey}
-            onFocus={(key) => dispatch({ type: "focusStop", key })}
-            center={regionCenter}
-          />
+          <NaverMap stops={mapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
         </section>
         <Card id="share" title="코스 공유">
-          <CourseActions state={state} siteUrl={siteUrl} onTitleChange={(title) => dispatch({ type: "setTitle", title })} />
+          <CourseActions state={state} siteUrl={siteUrl} onTitleChange={(t) => act({ type: "setTitle", title: t })} />
         </Card>
       </div>
 
@@ -162,11 +290,18 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
           mapStops={mapStops}
           naverSearchEnabled={naverSearchEnabled}
           defaultTab="nearby"
-          onCategoryChange={(categoryId) => dispatch({ type: "setPickerCategory", categoryId })}
-          onRadiusChange={(r) => dispatch({ type: "setRadius", radius: r })}
-          onPick={(place, categoryId) => dispatch({ type: "pickPlace", place, categoryId })}
+          onCategoryChange={(categoryId) => act({ type: "setPickerCategory", categoryId })}
+          onRadiusChange={(r) => act({ type: "setRadius", radius: r })}
+          onPick={(place, categoryId) => act({ type: "pickPlace", place, categoryId })}
           onClose={closePicker}
         />
+      )}
+
+      {savedSheetOpen && (
+        <Sheet title="내 코스" onClose={() => setSavedSheetOpen(false)}>
+          <p className="mb-4 text-[13px] text-ink-muted">이 브라우저에만 저장돼요. 다른 기기에서 보려면 링크로 공유하세요.</p>
+          <SavedCourses entries={savedList} currentId={savedId} onLoad={openSavedCourse} onRemove={deleteSavedCourse} />
+        </Sheet>
       )}
     </div>
   );
