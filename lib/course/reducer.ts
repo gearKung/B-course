@@ -1,5 +1,5 @@
 import { inferCategoryId, SUGGESTION_ORDER, type CategoryId } from "./categories";
-import type { CourseAction, CourseState, CourseStop, Place, PickerTarget } from "./types";
+import { MAX_ALTERNATES, type CourseAction, type CourseState, type CourseStop, type Place, type PickerTarget } from "./types";
 
 let keySeq = 0;
 export function newStopKey() {
@@ -35,7 +35,9 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
     case "openPicker": {
       const { target } = action;
       // 피커를 열자마자 추천이 보이도록 카테고리를 미리 고른다 (교체면 그 stop의 카테고리 우선)
-      const own = target.type === "replace" ? state.stops.find((s) => s.key === target.key)?.categoryId : null;
+      // (Plan B 후보는 같은 종류의 장소여야 하므로 업종으로라도 추정)
+      const stop = target.type !== "insert" ? state.stops.find((s) => s.key === target.key) : undefined;
+      const own = target.type === "alternate" ? stopCategory(stop) : stop?.categoryId;
       return { ...state, picker: { target, categoryId: own ?? suggestCategory(state.stops, target) } };
     }
 
@@ -52,6 +54,15 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
 
       if (target.type === "replace") {
         return { ...updateStop(state, target.key, { place: action.place, categoryId }), picker: null, focusedKey: target.key };
+      }
+
+      if (target.type === "alternate") {
+        const stop = state.stops.find((s) => s.key === target.key);
+        if (!stop) return { ...state, picker: null };
+        const current = stop.alternates ?? [];
+        const duplicate = stop.place?.id === action.place.id || current.some((p) => p.id === action.place.id);
+        const alternates = duplicate ? current : [...current, action.place].slice(0, MAX_ALTERNATES);
+        return { ...updateStop(state, target.key, { alternates }), picker: null, focusedKey: target.key };
       }
 
       // 삽입: 코스의 첫 장소는 자동으로 메인 장소(앵커)가 된다
@@ -74,7 +85,7 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
         ...state,
         stops,
         anchorKey,
-        picker: state.picker?.target.type === "replace" && state.picker.target.key === action.key ? null : state.picker,
+        picker: state.picker && state.picker.target.type !== "insert" && state.picker.target.key === action.key ? null : state.picker,
         focusedKey: state.focusedKey === action.key ? null : state.focusedKey,
       };
     }
@@ -90,6 +101,22 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
 
     case "setMemo":
       return updateStop(state, action.key, { memo: action.memo });
+
+    case "useAlternate": {
+      const stop = state.stops.find((s) => s.key === action.key);
+      const next = stop?.alternates?.find((p) => p.id === action.placeId);
+      if (!stop || !next) return state;
+      // 원래 장소는 맨 앞 후보로 내려가서, 다시 되돌리기 쉽게 한다
+      const rest = (stop.alternates ?? []).filter((p) => p.id !== action.placeId);
+      const alternates = stop.place ? [stop.place, ...rest] : rest;
+      return { ...updateStop(state, action.key, { place: next, alternates }), focusedKey: action.key };
+    }
+
+    case "removeAlternate": {
+      const stop = state.stops.find((s) => s.key === action.key);
+      if (!stop) return state;
+      return updateStop(state, action.key, { alternates: (stop.alternates ?? []).filter((p) => p.id !== action.placeId) });
+    }
 
     case "focusStop":
       return { ...state, focusedKey: action.key };
@@ -135,6 +162,8 @@ export function resolvePickerOrigin(stops: CourseStop[], target: PickerTarget): 
   } else {
     index = stops.findIndex((s) => s.key === target.key);
     if (index === -1) return null;
+    // Plan B는 원래 가려던 곳 근처에서 찾는다 (줄 서다 바로 옮겨 갈 수 있게)
+    if (target.type === "alternate" && stops[index].place) return stops[index].place;
   }
   for (let d = 1; d < places.length; d++) {
     const prev = places[index - d];

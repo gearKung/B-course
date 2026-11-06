@@ -66,6 +66,9 @@ export default function CourseBlocks({ state, dispatch }: Props) {
                 onMove={(delta) => dispatch({ type: "moveStop", from: i, to: i + delta })}
                 onRemove={() => dispatch({ type: "removeStop", key: stop.key })}
                 onMemoChange={(memo) => dispatch({ type: "setMemo", key: stop.key, memo })}
+                onAddAlternate={() => dispatch({ type: "openPicker", target: { type: "alternate", key: stop.key } })}
+                onUseAlternate={(placeId) => dispatch({ type: "useAlternate", key: stop.key, placeId })}
+                onRemoveAlternate={(placeId) => dispatch({ type: "removeAlternate", key: stop.key, placeId })}
                 dragHandleProps={{
                   draggable: true,
                   onDragStart: (e) => {

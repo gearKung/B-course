@@ -46,7 +46,11 @@ export type CourseStop = {
   place: Place | null;
   categoryId: CategoryId | null;
   memo: string;
+  /** Plan B 후보: 웨이팅·만석이거나 아직 못 정했을 때 바로 바꿔 갈 곳 (최대 MAX_ALTERNATES) */
+  alternates?: Place[];
 };
+
+export const MAX_ALTERNATES = 3;
 
 export type RegionSelection = {
   provinceId: string;
@@ -56,8 +60,11 @@ export type RegionSelection = {
 /** 지방·여행지는 장소 간 거리가 멀어 5km·10km까지 둔다 */
 export type RadiusMeters = 1000 | 3000 | 5000 | 10000;
 
-/** 장소 피커가 열린 이유: index 위치에 새로 삽입 / 기존 stop의 장소를 고르거나 교체 */
-export type PickerTarget = { type: "insert"; index: number } | { type: "replace"; key: string };
+/** 장소 피커가 열린 이유: index 위치에 새로 삽입 / 기존 stop의 장소를 고르거나 교체 / 기존 stop에 Plan B 후보 추가 */
+export type PickerTarget =
+  | { type: "insert"; index: number }
+  | { type: "replace"; key: string }
+  | { type: "alternate"; key: string };
 
 export type PickerState = {
   target: PickerTarget;
@@ -90,6 +97,9 @@ export type CourseAction =
   | { type: "removeStop"; key: string }
   | { type: "moveStop"; from: number; to: number }
   | { type: "setMemo"; key: string; memo: string }
+  /** Plan B 후보로 바꿔 가기: 후보가 메인이 되고, 원래 장소는 후보로 내려간다 */
+  | { type: "useAlternate"; key: string; placeId: string }
+  | { type: "removeAlternate"; key: string; placeId: string }
   | { type: "focusStop"; key: string | null }
   | { type: "setRadius"; radius: RadiusMeters }
   | { type: "load"; course: Pick<CourseState, "title" | "stops" | "anchorKey"> }

@@ -13,6 +13,8 @@ type Tab = "nearby" | "search";
 
 type Props = {
   title: string;
+  /** 고르기 버튼 문구 ("코스에 담기" / "Plan B로 저장") */
+  actionLabel: string;
   origin: SearchOrigin;
   categoryId: CategoryId | null;
   radius: RadiusMeters;
@@ -37,6 +39,7 @@ const TABS: { id: Tab; label: string }[] = [
 /** 장소 추가/교체 피커. 모바일은 바텀시트, md 이상은 중앙 모달 */
 export default function PlacePickerSheet({
   title,
+  actionLabel,
   origin,
   categoryId,
   radius,
@@ -110,7 +113,7 @@ export default function PlacePickerSheet({
 
       <div>
         {detail && (
-          <PlaceDetail place={detail} used={usedIds.has(detail.id)} actionLabel="코스에 담기" onBack={() => setDetail(null)} onPick={() => pick(detail)} />
+          <PlaceDetail place={detail} used={usedIds.has(detail.id)} actionLabel={actionLabel} onBack={() => setDetail(null)} onPick={() => pick(detail)} />
         )}
 
         {/* 상세를 보는 동안에도 검색어/결과가 유지되도록 목록은 숨기기만 한다 */}
@@ -133,7 +136,7 @@ export default function PlacePickerSheet({
             <PlaceSearch
               origin={origin}
               keywordEnabled={naverSearchEnabled}
-              actionLabel="담기"
+              actionLabel={actionLabel === "코스에 담기" ? "담기" : "저장"}
               usedIds={usedIds}
               onSelect={pick}
               onOpenDetail={setDetail}

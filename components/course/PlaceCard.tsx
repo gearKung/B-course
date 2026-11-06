@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronLeftIcon, ChevronRightIcon, GripIcon, SwapIcon, TrashIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, GripIcon, PlusIcon, SwapIcon, TrashIcon } from "@/components/ui/icons";
 import { getCategory } from "@/lib/course/categories";
-import type { CourseStop } from "@/lib/course/types";
+import { distanceMeters, formatDistance, walkMinutes } from "@/lib/course/geo";
+import { MAX_ALTERNATES, type CourseStop, type Place } from "@/lib/course/types";
 
 type Props = {
   stop: CourseStop;
@@ -19,6 +20,10 @@ type Props = {
   onMove: (delta: -1 | 1) => void;
   onRemove: () => void;
   onMemoChange: (memo: string) => void;
+  /** Plan B 후보 추가(피커 열기) / 후보로 바꿔 가기 / 후보 삭제 */
+  onAddAlternate: () => void;
+  onUseAlternate: (placeId: string) => void;
+  onRemoveAlternate: (placeId: string) => void;
   dragHandleProps: React.HTMLAttributes<HTMLSpanElement> & { draggable: boolean };
   dropZoneProps: React.HTMLAttributes<HTMLElement>;
 };
@@ -41,6 +46,9 @@ export default function PlaceCard({
   onMove,
   onRemove,
   onMemoChange,
+  onAddAlternate,
+  onUseAlternate,
+  onRemoveAlternate,
   dragHandleProps,
   dropZoneProps,
 }: Props) {
@@ -99,6 +107,16 @@ export default function PlaceCard({
         </div>
       )}
 
+      {stop.place && (
+        <PlanB
+          main={stop.place}
+          alternates={stop.alternates ?? []}
+          onAdd={onAddAlternate}
+          onUse={onUseAlternate}
+          onRemove={onRemoveAlternate}
+        />
+      )}
+
       <div className="mt-auto flex items-center gap-2">
         {stop.place ? (
           <>
@@ -124,5 +142,91 @@ export default function PlaceCard({
         )}
       </div>
     </article>
+  );
+}
+
+/** 원래 장소에서 후보까지: "120m · 도보 2분" (멀면 거리만) */
+function distanceLabel(from: Place, to: Place) {
+  const m = distanceMeters(from, to);
+  return m <= 1000 ? `${formatDistance(m)} · 도보 ${walkMinutes(m)}분` : formatDistance(m);
+}
+
+/**
+ * Plan B 후보 목록. 웨이팅이 길거나 만석일 때, 혹은 아직 못 정했을 때
+ * 저장해 둔 후보를 눌러 바로 메인 장소와 바꾼다 (원래 장소는 후보로 내려가 되돌릴 수 있다)
+ */
+function PlanB({
+  main,
+  alternates,
+  onAdd,
+  onUse,
+  onRemove,
+}: {
+  main: Place;
+  alternates: Place[];
+  onAdd: () => void;
+  onUse: (placeId: string) => void;
+  onRemove: (placeId: string) => void;
+}) {
+  const canAdd = alternates.length < MAX_ALTERNATES;
+
+  if (alternates.length === 0) {
+    return (
+      <button
+        type="button"
+        onClick={onAdd}
+        className="flex items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-left text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand"
+      >
+        <PlusIcon className="h-4 w-4 shrink-0" />
+        <span className="flex min-w-0 flex-col">
+          <span className="text-[13px] font-semibold">Plan B 후보 저장</span>
+          <span className="truncate text-[11px]">웨이팅·만석이면 바로 갈 곳</span>
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl bg-surface-soft p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-bold text-ink-sub">
+          Plan B <span className="font-medium text-ink-muted">{alternates.length}/{MAX_ALTERNATES}</span>
+        </span>
+        {canAdd && (
+          <button type="button" onClick={onAdd} className="flex items-center gap-0.5 text-xs font-semibold text-brand hover:underline">
+            <PlusIcon className="h-3.5 w-3.5" /> 후보 추가
+          </button>
+        )}
+      </div>
+      <ul className="flex flex-col gap-1.5">
+        {alternates.map((alt, i) => (
+          <li key={alt.id} className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-2">
+            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-surface text-[10px] font-bold text-ink-sub">
+              {String.fromCharCode(66 + i)}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-[13px] font-semibold text-ink">{alt.name}</span>
+              <span className="truncate text-[11px] text-ink-muted">{distanceLabel(main, alt)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onUse(alt.id)}
+              title={`${main.name} 대신 ${alt.name}(으)로 바꾸기`}
+              className="h-7 shrink-0 rounded-lg bg-brand-soft px-2 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
+            >
+              여기로
+            </button>
+            <button
+              type="button"
+              onClick={() => onRemove(alt.id)}
+              aria-label={`${alt.name} 후보 삭제`}
+              className="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-danger"
+            >
+              <CloseIcon className="h-3.5 w-3.5" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -36,7 +36,12 @@ function Card({ title, aside, children, id }: { title: string; aside?: React.Rea
   );
 }
 
-function pickerTitle(target: PickerTarget, stopCount: number) {
+function pickerTitle(target: PickerTarget, stops: CourseState["stops"]) {
+  const stopCount = stops.length;
+  if (target.type === "alternate") {
+    const name = stops.find((s) => s.key === target.key)?.place?.name;
+    return name ? `${name} 대신 갈 Plan B` : "Plan B 후보 고르기";
+  }
   if (target.type === "replace") return "장소 고르기";
   if (stopCount === 0) return "첫 장소 담기";
   if (target.index === 0) return "맨 앞에 장소 추가";
@@ -61,7 +66,11 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
     : null;
 
   const nearby = useNearbyPlaces(naverSearchEnabled ? origin : null, picker?.categoryId ?? null, radius);
-  const usedIds = useMemo(() => new Set(stops.flatMap((s) => (s.place ? [s.place.id] : []))), [stops]);
+  // 코스 장소 + Plan B 후보 (후보로 저장한 곳이 추천 목록에 또 뜨지 않도록)
+  const usedIds = useMemo(
+    () => new Set(stops.flatMap((s) => [...(s.place ? [s.place.id] : []), ...(s.alternates ?? []).map((p) => p.id)])),
+    [stops],
+  );
 
   const mapStops: MapStop[] = useMemo(
     () => stops.flatMap((s, i) => (s.place ? [{ key: s.key, order: i + 1, place: s.place, isAnchor: s.key === anchorKey }] : [])),
@@ -143,7 +152,8 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
       {picker && origin && (
         <PlacePickerSheet
           key={JSON.stringify(picker.target)}
-          title={pickerTitle(picker.target, stops.length)}
+          title={pickerTitle(picker.target, stops)}
+          actionLabel={picker.target.type === "alternate" ? "Plan B로 저장" : "코스에 담기"}
           origin={origin}
           categoryId={picker.categoryId}
           radius={radius}

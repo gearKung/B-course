@@ -1,16 +1,18 @@
 import { isCategoryId } from "./categories";
 import { newStopKey } from "./reducer";
-import type { CourseState, CourseStop } from "./types";
+import { MAX_ALTERNATES, type CourseState, type CourseStop, type Place } from "./types";
 
 /**
  * 코스 ⇄ URL 파라미터(`?c=`) 인코딩.
  * DB 없이 링크만으로 코스를 복원할 수 있도록 장소 정보를 압축된 튜플 배열로 담아 base64url로 인코딩한다.
  *
  * v1 포맷: { v: 1, t: 제목, a: 앵커 index, s: StopTuple[] }
- *   채워진 stop: [id, name, lat, lng, categoryId, memo, category, address]
+ *   채워진 stop: [id, name, lat, lng, categoryId, memo, category, address, PlanB[]?]
  *   빈 슬롯:     [null, categoryId, memo]
+ *   PlanB 후보:  [id, name, lat, lng, category, address]  (후보가 없으면 9번째 칸 생략 → 예전 링크와 호환)
  */
-type FilledTuple = [string, string, number, number, string, string, string, string];
+type AltTuple = [string, string, number, number, string, string];
+type FilledTuple = [string, string, number, number, string, string, string, string] | [string, string, number, number, string, string, string, string, AltTuple[]];
 type EmptyTuple = [null, string, string];
 type Payload = { v: 1; t: string; a: number; s: (FilledTuple | EmptyTuple)[] };
 
@@ -37,11 +39,14 @@ export function encodeCourse(course: SharedCourse): string {
     v: 1,
     t: course.title,
     a: course.stops.findIndex((s) => s.key === course.anchorKey),
-    s: course.stops.map((s) =>
-      s.place
-        ? [s.place.id, s.place.name, round6(s.place.lat), round6(s.place.lng), s.categoryId ?? "", s.memo, s.place.category, s.place.address]
-        : [null, s.categoryId ?? "", s.memo],
-    ),
+    s: course.stops.map((s): FilledTuple | EmptyTuple => {
+      if (!s.place) return [null, s.categoryId ?? "", s.memo];
+      const { id, name, lat, lng, category, address } = s.place;
+      const alts = (s.alternates ?? []).map((p): AltTuple => [p.id, p.name, round6(p.lat), round6(p.lng), p.category, p.address]);
+      return alts.length
+        ? [id, name, round6(lat), round6(lng), s.categoryId ?? "", s.memo, category, address, alts]
+        : [id, name, round6(lat), round6(lng), s.categoryId ?? "", s.memo, category, address];
+    }),
   };
   return toBase64Url(JSON.stringify(payload));
 }
@@ -57,13 +62,26 @@ export function decodeCourse(encoded: string): SharedCourse | null {
         const [, categoryId, memo] = tuple;
         return { key: newStopKey(), place: null, categoryId: isCategoryId(categoryId) ? categoryId : null, memo: String(memo ?? "") };
       }
-      const [id, name, lat, lng, categoryId, memo, category, address] = tuple;
+      const [id, name, lat, lng, categoryId, memo, category, address, alts] = tuple;
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error("invalid coords");
+      // 후보는 하나가 깨져도 코스 전체를 버리지 않고 그 후보만 건너뛴다
+      const alternates: Place[] = (Array.isArray(alts) ? alts : [])
+        .slice(0, MAX_ALTERNATES)
+        .filter((a): a is AltTuple => Array.isArray(a) && Number.isFinite(a[2]) && Number.isFinite(a[3]))
+        .map(([aid, aname, alat, alng, acategory, aaddress]) => ({
+          id: String(aid),
+          name: String(aname),
+          lat: alat,
+          lng: alng,
+          category: String(acategory ?? ""),
+          address: String(aaddress ?? ""),
+        }));
       return {
         key: newStopKey(),
         place: { id: String(id), name: String(name), lat, lng, category: String(category ?? ""), address: String(address ?? "") },
         categoryId: isCategoryId(categoryId) ? categoryId : null,
         memo: String(memo ?? ""),
+        ...(alternates.length ? { alternates } : {}),
       };
     });
 

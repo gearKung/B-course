@@ -52,7 +52,12 @@ export default function CourseActions({ state, siteUrl, onTitleChange }: Props) 
   function shareContent() {
     const url = buildShareUrl(siteUrl, state);
     const title = state.title || `${places[0]?.name ?? ""} 코스`;
-    const text = `${title}\n${places.map((p, i) => `${i + 1}. ${p.name}`).join("\n")}`;
+    // "2. 카페 어니언 (Plan B: 카페 레이어드, 블루보틀)"
+    const lines = filledStops(state.stops).map(({ place, alternates }, i) => {
+      const planB = alternates?.length ? ` (Plan B: ${alternates.map((a) => a.name).join(", ")})` : "";
+      return `${i + 1}. ${place.name}${planB}`;
+    });
+    const text = `${title}\n${lines.join("\n")}`;
     return { url, title, text };
   }
 
