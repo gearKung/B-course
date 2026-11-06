@@ -1,6 +1,6 @@
 import type { CategoryId } from "./categories";
 import { newStopKey } from "./reducer";
-import type { CourseState, Place } from "./types";
+import type { CourseSnapshot, Place } from "./types";
 
 /**
  * 원클릭 시즌 템플릿.
@@ -98,7 +98,7 @@ export const PRESETS: CoursePreset[] = [
   },
 ];
 
-export function instantiatePreset(preset: CoursePreset): Pick<CourseState, "title" | "stops" | "anchorKey"> {
+export function instantiatePreset(preset: CoursePreset): CourseSnapshot {
   let anchorKey: string | null = null;
   const stops = preset.stops.map((p) => {
     const key = newStopKey();

@@ -72,8 +72,11 @@ async function hubGet<T>(api: "local" | "image" | "blog", params: Record<string,
   return data.items ?? [];
 }
 
-async function naverLocal(query: string, sort: Sort): Promise<Place[]> {
-  const items = await hubGet<NaverLocalItem>("local", { query, display: DISPLAY, sort }, 60 * 60);
+/** 검색 결과 기본 캐시 시간(초). 지역 안내 페이지처럼 하루 단위로 갱신하는 곳은 더 길게 넘긴다 */
+const DEFAULT_REVALIDATE = 60 * 60;
+
+async function naverLocal(query: string, sort: Sort, revalidate = DEFAULT_REVALIDATE): Promise<Place[]> {
+  const items = await hubGet<NaverLocalItem>("local", { query, display: DISPLAY, sort }, revalidate);
   return items.map(toPlace).filter((p) => p.lat !== 0 && Number.isFinite(p.lat) && Number.isFinite(p.lng));
 }
 
@@ -143,11 +146,11 @@ const CONCURRENCY = 4;
  */
 type QueryJob = { query: string; sort: Sort };
 
-async function runQueries<J extends QueryJob>(jobs: J[]): Promise<{ job: J; sort: Sort; places: Place[] }[]> {
+async function runQueries<J extends QueryJob>(jobs: J[], revalidate = DEFAULT_REVALIDATE): Promise<{ job: J; sort: Sort; places: Place[] }[]> {
   const results: PromiseSettledResult<Place[]>[] = [];
   for (let i = 0; i < jobs.length; i += CONCURRENCY) {
     const batch = jobs.slice(i, i + CONCURRENCY);
-    results.push(...(await Promise.allSettled(batch.map(({ query, sort }) => naverLocal(query, sort)))));
+    results.push(...(await Promise.allSettled(batch.map(({ query, sort }) => naverLocal(query, sort, revalidate)))));
   }
   const ok = results.flatMap((r, i) => (r.status === "fulfilled" ? [{ job: jobs[i], sort: jobs[i].sort, places: r.value }] : []));
   if (ok.length === 0 && results[0]?.status === "rejected") throw results[0].reason;
@@ -245,8 +248,8 @@ export async function searchNearby(category: Category, query: AreaQuery) {
  * 지역 인기 장소: 리뷰 많은 순(sort=comment) 결과를 순위대로 번갈아 합친 뒤 정확도순으로 보충한다.
  * 네이버가 "인기 장소 목록"을 따로 주지 않아 블로그·카페 리뷰 수(누적)를 인기 지표로 쓴다.
  */
-export async function searchPopular(category: Category, query: AreaQuery, limit = 12) {
-  const lists = await runQueries(queryJobs(areaQueries(category.keywords, query.area)));
+export async function searchPopular(category: Category, query: AreaQuery, limit = 12, revalidate = DEFAULT_REVALIDATE) {
+  const lists = await runQueries(queryJobs(areaQueries(category.keywords, query.area)), revalidate);
   const bySort = (sort: Sort) => lists.filter((l) => l.sort === sort).map((l) => l.places);
   const ranked = dedupe([...interleave(bySort("comment")), ...interleave(bySort("random"))]);
   const relevant = ranked.filter((p) => isRelevantPlace(p.category, category.id));
@@ -261,7 +264,13 @@ const MAX_PER_MENU_TREND = 3;
  * 브랜드(match)는 매장 이름에 브랜드명이 있어야, 메뉴 유행은 해당 업종이어야 통과.
  * 트렌드별로 가까운 곳을 고른 뒤 트렌드끼리 번갈아 섞어 한 브랜드가 목록을 차지하지 않게 한다.
  */
-export async function searchTrending(trends: Trend[], query: AreaQuery, limit = 12) {
+/** "🔥 소금빵 맛집 · 검색 +80%" — 데이터랩 증가율이 20% 이상일 때만 붙인다 */
+function trendBadge(trend: Trend & { growth?: number | null }) {
+  const growth = trend.growth ?? 0;
+  return growth >= 1.2 ? `🔥 ${trend.label} · 검색 +${Math.round((growth - 1) * 100)}%` : `🔥 ${trend.label}`;
+}
+
+export async function searchTrending(trends: (Trend & { growth?: number | null })[], query: AreaQuery, limit = 12) {
   const hint = areaHints(query.area)[0];
   // 트렌드마다 "지역 + 키워드"와 "키워드"(전국 대표 매장 중 이 지역에 있는 곳) 두 번 검색
   const jobs = trends.flatMap((t) => [...(hint ? [`${hint} ${t.keyword}`] : []), t.keyword].map((q) => ({ query: q, sort: "random" as const, trend: t })));
@@ -272,7 +281,7 @@ export async function searchTrending(trends: Trend[], query: AreaQuery, limit = 
       .filter((p) => isRelevantPlace(p.category))
       .filter((p) => (trend.match ? normalize(p.name).includes(normalize(trend.match)) : isRelevantPlace(p.category, trend.categoryId)));
     const nearest = limitPerBrand(withinArea(candidates, query).sort((a, b) => a.distance - b.distance));
-    return nearest.slice(0, trend.match ? 1 : MAX_PER_MENU_TREND).map((p) => ({ ...p, badge: `🔥 ${trend.label}` }));
+    return nearest.slice(0, trend.match ? 1 : MAX_PER_MENU_TREND).map((p) => ({ ...p, badge: trendBadge(trend) }));
   });
 
   return limitPerBrand(interleave(perTrend)).slice(0, limit);

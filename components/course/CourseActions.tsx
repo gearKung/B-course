@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { distanceMeters } from "@/lib/course/geo";
 import { MAX_WAYPOINTS, naverAppRouteUrl, naverWebRouteUrl, type RouteMode } from "@/lib/course/naver-links";
 import { filledStops } from "@/lib/course/reducer";
+import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { buildShareUrl } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
 import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-share";
@@ -52,10 +53,12 @@ export default function CourseActions({ state, siteUrl, onTitleChange }: Props) 
   function shareContent() {
     const url = buildShareUrl(siteUrl, state);
     const title = state.title || `${places[0]?.name ?? ""} 코스`;
-    // "2. 카페 어니언 (Plan B: 카페 레이어드, 블루보틀)"
+    // "15:00 2. 카페 어니언 (Plan B: 카페 레이어드, 블루보틀)" — 시간표를 짰을 때만 시각을 붙인다
+    const schedule = state.startTime ? buildSchedule(state.stops, state.startTime, state.travelPref) : null;
     const lines = filledStops(state.stops).map(({ place, alternates }, i) => {
       const planB = alternates?.length ? ` (Plan B: ${alternates.map((a) => a.name).join(", ")})` : "";
-      return `${i + 1}. ${place.name}${planB}`;
+      const time = schedule?.items[i] ? `${formatClock(schedule.items[i].arrive).text} ` : "";
+      return `${time}${i + 1}. ${place.name}${planB}`;
     });
     const text = `${title}\n${lines.join("\n")}`;
     return { url, title, text };

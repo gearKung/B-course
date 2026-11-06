@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { cachedJson, cleanParam, guardRequest, parseKoreanLatLng } from "@/lib/api-guard";
 import { getCategory } from "@/lib/course/categories";
 import { PROVINCES } from "@/lib/course/regions";
-import { TRENDS } from "@/lib/course/trends";
 import { searchPopular, searchTrending } from "@/lib/naver-local";
+import { getRankedTrends } from "@/lib/trend-ranking";
 
 /** 세부 권역(홍대·연남)은 5km, 시·도 전체(서울, 강원)는 30km 안에서 찾는다 */
 const RADIUS_OPTIONS = [5000, 30000];
@@ -38,7 +38,8 @@ export async function GET(req: NextRequest) {
   };
 
   try {
-    const places = category ? await searchPopular(category, query) : await searchTrending(TRENDS, query);
+    // 요즘 뜨는 곳: 트렌드 후보 중 최근 네이버 검색량이 많이 오른 순 (lib/trend-ranking.ts)
+    const places = category ? await searchPopular(category, query) : await searchTrending(await getRankedTrends(), query);
     return cachedJson({ places }, 60 * 60);
   } catch (err) {
     const message = err instanceof Error ? err.message : "인기 장소를 불러오지 못했습니다";

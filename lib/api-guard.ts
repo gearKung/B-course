@@ -20,7 +20,8 @@ export type Endpoint = "search" | "nearby" | "popular" | "photos" | "reviews";
 const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
   search: { perMinute: 30, cost: 4 },
   nearby: { perMinute: 30, cost: 6 },
-  popular: { perMinute: 30, cost: 8 },
+  // 요즘 뜨는 곳: 트렌드 6개 × 지역 검색 2회
+  popular: { perMinute: 30, cost: 12 },
   // 인기 장소 카드·추천 목록 썸네일마다 1번씩 불러서 넉넉하게
   photos: { perMinute: 150, cost: 1 },
   reviews: { perMinute: 30, cost: 1 },

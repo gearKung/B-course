@@ -3,6 +3,7 @@
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, GripIcon, PlusIcon, SwapIcon, TrashIcon } from "@/components/ui/icons";
 import { getCategory } from "@/lib/course/categories";
 import { distanceMeters, formatDistance, walkMinutes } from "@/lib/course/geo";
+import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import { MAX_ALTERNATES, type CourseStop, type Place } from "@/lib/course/types";
 
 type Props = {
@@ -95,11 +96,16 @@ export default function PlaceCard({
       </header>
 
       {stop.place ? (
-        <button type="button" onClick={onFocus} className="flex min-w-0 flex-col gap-1 text-left">
-          <span className="truncate text-xs font-semibold text-brand">{categoryLabel}</span>
-          <span className="line-clamp-2 text-[17px] font-bold leading-snug text-ink">{stop.place.name}</span>
-          <span className="truncate text-[13px] text-ink-muted">{stop.place.address}</span>
-        </button>
+        <div className="flex min-w-0 flex-col gap-2">
+          <button type="button" onClick={onFocus} className="flex min-w-0 flex-col gap-1 text-left">
+            <span className="truncate text-xs font-semibold text-brand">{categoryLabel}</span>
+            <span className="line-clamp-2 text-[17px] font-bold leading-snug text-ink">{stop.place.name}</span>
+            <span className="truncate text-[13px] text-ink-muted">{stop.place.address}</span>
+          </button>
+          <NaverPlaceLink place={stop.place} className="w-fit text-xs font-semibold text-naver hover:underline">
+            영업·웨이팅 확인 ↗
+          </NaverPlaceLink>
+        </div>
       ) : (
         <div className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-ink-muted">{categoryLabel}</span>
@@ -142,6 +148,21 @@ export default function PlaceCard({
         )}
       </div>
     </article>
+  );
+}
+
+/** 네이버 지도 장소 페이지(영업 중·라스트오더·리뷰)를 새 탭으로 연다 */
+function NaverPlaceLink({ place, className, children }: { place: Place; className?: string; children: React.ReactNode }) {
+  return (
+    <a
+      href={naverPlaceSearchUrl(place)}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`${place.name} 네이버 지도에서 보기`}
+      className={className}
+    >
+      {children}
+    </a>
   );
 }
 
@@ -200,30 +221,39 @@ function PlanB({
       </div>
       <ul className="flex flex-col gap-1.5">
         {alternates.map((alt, i) => (
-          <li key={alt.id} className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-2">
-            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-surface text-[10px] font-bold text-ink-sub">
-              {String.fromCharCode(66 + i)}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[13px] font-semibold text-ink">{alt.name}</span>
+          // 1줄: [B] 이름 ↗ (네이버 지도) ×   2줄: 거리 · 도보 시간   [여기로]
+          <li key={alt.id} className="flex flex-col gap-1.5 rounded-xl bg-white px-2.5 py-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-surface text-[10px] font-bold text-ink-sub">
+                {String.fromCharCode(66 + i)}
+              </span>
+              {/* 이름을 누르면 네이버 지도에서 만석·영업 여부를 바로 확인 */}
+              <NaverPlaceLink
+                place={alt}
+                className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink hover:text-naver hover:underline"
+              >
+                {alt.name} <span className="text-[11px] text-naver">↗</span>
+              </NaverPlaceLink>
+              <button
+                type="button"
+                onClick={() => onRemove(alt.id)}
+                aria-label={`${alt.name} 후보 삭제`}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-danger"
+              >
+                <CloseIcon className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2 pl-7">
               <span className="truncate text-[11px] text-ink-muted">{distanceLabel(main, alt)}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => onUse(alt.id)}
-              title={`${main.name} 대신 ${alt.name}(으)로 바꾸기`}
-              className="h-7 shrink-0 rounded-lg bg-brand-soft px-2 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
-            >
-              여기로
-            </button>
-            <button
-              type="button"
-              onClick={() => onRemove(alt.id)}
-              aria-label={`${alt.name} 후보 삭제`}
-              className="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-danger"
-            >
-              <CloseIcon className="h-3.5 w-3.5" />
-            </button>
+              <button
+                type="button"
+                onClick={() => onUse(alt.id)}
+                title={`${main.name} 대신 ${alt.name}(으)로 바꾸기`}
+                className="h-7 shrink-0 rounded-lg bg-brand-soft px-2.5 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
+              >
+                여기로
+              </button>
+            </div>
           </li>
         ))}
       </ul>

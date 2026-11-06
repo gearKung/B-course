@@ -15,13 +15,14 @@ export default function Header() {
         <nav aria-label="바로가기" className="flex items-center gap-1">
           {/* 인기 장소 섹션은 검색 API 키가 있을 때만 렌더링된다 */}
           {isNaverSearchEnabled() && (
-            <a href="#popular" className={`${navLink} bg-brand-soft text-brand hover:bg-brand hover:text-white`}>
+            // "/#…": 지역 가이드 같은 다른 페이지에서 눌러도 홈의 해당 섹션으로 간다
+            <Link href="/#popular" className={`${navLink} bg-brand-soft text-brand hover:bg-brand hover:text-white`}>
               🔥 인기 장소
-            </a>
+            </Link>
           )}
-          <a href="#share" className={`${navLink} text-ink-sub hover:bg-surface`}>
+          <Link href="/#share" className={`${navLink} text-ink-sub hover:bg-surface`}>
             코스 공유
-          </a>
+          </Link>
         </nav>
       </div>
     </header>

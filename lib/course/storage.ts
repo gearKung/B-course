@@ -1,5 +1,5 @@
 import { decodeCourse, encodeCourse } from "./share";
-import type { CourseState, RegionSelection } from "./types";
+import type { CourseSnapshot, RegionSelection } from "./types";
 
 /**
  * 브라우저 저장소(localStorage)에 코스를 보관한다. 서버/DB 없이 이 기기·브라우저에만 남는다.
@@ -11,7 +11,7 @@ const DRAFT_KEY = "bcourse:draft:v1";
 const SAVED_KEY = "bcourse:saved:v1";
 export const MAX_SAVED = 30;
 
-type CourseBody = Pick<CourseState, "title" | "stops" | "anchorKey">;
+type CourseBody = CourseSnapshot;
 
 type StoredCourse = { data: string; region: RegionSelection; savedAt: number };
 export type SavedCourseEntry = StoredCourse & { id: string; title: string; placeNames: string[] };

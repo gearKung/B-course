@@ -27,7 +27,7 @@ const TABS: { id: Tab; label: string }[] = [{ id: "trend", label: "🔥 요즘 �
 
 /** 탭별 추천 기준 안내 */
 const CRITERIA: Record<"trend" | "category", string> = {
-  trend: "요즘 SNS·기사에서 화제인 브랜드와 메뉴(웨이팅·오픈런 맛집 등)를 이 지역 근처에서 찾았어요.",
+  trend: "화제인 브랜드·메뉴 중 최근 1주 네이버 검색량이 많이 늘어난 순으로, 이 지역 근처 매장을 찾았어요.",
   category: "네이버 블로그·카페 리뷰가 많은 순이에요. 편의점·병원·미용실 같은 생활 업종은 빼고 보여줘요.",
 };
 

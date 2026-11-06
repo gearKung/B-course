@@ -1,4 +1,5 @@
 import { inferCategoryId, SUGGESTION_ORDER, type CategoryId } from "./categories";
+import { clampStay, isValidTime } from "./schedule";
 import { MAX_ALTERNATES, type CourseAction, type CourseState, type CourseStop, type Place, type PickerTarget } from "./types";
 
 let keySeq = 0;
@@ -15,6 +16,8 @@ export const initialCourseState: CourseState = {
   picker: null,
   focusedKey: null,
   radius: 3000,
+  startTime: null,
+  travelPref: "transit",
 };
 
 function updateStop(state: CourseState, key: string, patch: Partial<CourseStop>): CourseState {
@@ -124,8 +127,29 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
     case "setRadius":
       return { ...state, radius: action.radius };
 
-    case "load":
-      return { ...state, ...action.course, picker: null, focusedKey: action.course.anchorKey };
+    case "setStartTime":
+      return { ...state, startTime: action.time === null || isValidTime(action.time) ? action.time : state.startTime };
+
+    case "setTravelPref":
+      return { ...state, travelPref: action.pref };
+
+    case "setStay":
+      return updateStop(state, action.key, { stayMinutes: clampStay(action.minutes) });
+
+    case "load": {
+      const { title, stops, anchorKey, startTime, travelPref } = action.course;
+      return {
+        ...state,
+        title,
+        stops,
+        anchorKey,
+        // 시간표가 없는 코스(템플릿, 예전 링크)를 불러오면 이전 코스의 시간표가 남지 않게 초기화
+        startTime: isValidTime(startTime) ? startTime : null,
+        travelPref: travelPref ?? "transit",
+        picker: null,
+        focusedKey: anchorKey,
+      };
+    }
 
     case "reset":
       return { ...initialCourseState, region: state.region, radius: state.radius };

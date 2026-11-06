@@ -9,6 +9,7 @@ import PopularPlaces from "@/components/course/PopularPlaces";
 import PresetPicker from "@/components/course/PresetPicker";
 import RegionPicker from "@/components/course/RegionPicker";
 import SavedCourses from "@/components/course/SavedCourses";
+import ScheduleCard from "@/components/course/ScheduleCard";
 import Sheet from "@/components/ui/Sheet";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import { instantiatePreset, type CoursePreset } from "@/lib/course/presets";
@@ -16,12 +17,14 @@ import { courseReducer, filledStops, initialCourseState, resolvePickerOrigin } f
 import { resolveRegionCenter } from "@/lib/course/regions";
 import { encodeCourse } from "@/lib/course/share";
 import { listSaved, loadDraft, loadSaved, removeSaved, saveDraft, upsertSaved, type SavedCourseEntry } from "@/lib/course/storage";
-import type { CourseAction, CourseState, PickerTarget, SearchOrigin } from "@/lib/course/types";
+import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, RegionSelection, SearchOrigin } from "@/lib/course/types";
 import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 
 type Props = {
   /** 공유 링크(?c=)로 진입한 경우 복원된 코스 */
-  sharedCourse: Pick<CourseState, "title" | "stops" | "anchorKey"> | null;
+  sharedCourse: CourseSnapshot | null;
+  /** ?region=seoul.seongsu 로 들어오면 그 지역을 골라 둔 채 시작 (지역 가이드 페이지에서 진입) */
+  initialRegion?: RegionSelection | null;
   /** 서버에 네이버 검색 API 키가 있을 때만 키워드 검색/주변 추천을 켠다 */
   naverSearchEnabled: boolean;
   /** 공유 링크에 쓸 대표 주소 (배포: https://www.bcourse.co.kr) */
@@ -56,11 +59,14 @@ function pickerTitle(target: PickerTarget, stops: CourseState["stops"]) {
   return `${target.index}번과 ${target.index + 1}번 사이에 추가`;
 }
 
-export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUrl }: Props) {
-  const [state, dispatch] = useReducer(courseReducer, sharedCourse, (shared) =>
-    shared ? courseReducer(initialCourseState, { type: "load", course: shared }) : initialCourseState,
-  );
-  const { stops, anchorKey, picker, radius, region, title } = state;
+export default function CourseBuilder({ sharedCourse, initialRegion, naverSearchEnabled, siteUrl }: Props) {
+  const [state, dispatch] = useReducer(courseReducer, sharedCourse, (shared) => {
+    const base = initialRegion ? { ...initialCourseState, region: initialRegion } : initialCourseState;
+    return shared ? courseReducer(base, { type: "load", course: shared }) : base;
+  });
+  const { stops, anchorKey, picker, radius, region, title, startTime, travelPref } = state;
+  /** 저장·공유 단위로 묶은 코스 내용 */
+  const snapshot = useMemo(() => ({ title, stops, anchorKey, startTime, travelPref }), [title, stops, anchorKey, startTime, travelPref]);
 
   /* ---------- 저장: 만들던 코스 자동 저장 + 내 코스 ---------- */
 
@@ -91,7 +97,8 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
     if (sharedCourse) return;
     const draft = loadDraft();
     if (!draft) return;
-    dispatch({ type: "setRegion", region: draft.region });
+    // 지역 가이드에서 특정 지역을 골라 들어왔으면 만들던 코스는 이어 가되 지역은 그쪽으로
+    dispatch({ type: "setRegion", region: initialRegion ?? draft.region });
     dispatch({ type: "load", course: draft.course });
     setSavedId(draft.savedId);
     setSavedData(list.find((e) => e.id === draft.savedId)?.data ?? null);
@@ -102,14 +109,14 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
-    if (dirty.current) saveDraft({ title, stops, anchorKey }, region, savedId);
-  }, [title, stops, anchorKey, region, savedId]);
+    if (dirty.current) saveDraft(snapshot, region, savedId);
+  }, [snapshot, region, savedId]);
 
-  const currentData = useMemo(() => encodeCourse({ title, stops, anchorKey }), [title, stops, anchorKey]);
+  const currentData = useMemo(() => encodeCourse(snapshot), [snapshot]);
   const upToDate = savedId !== null && currentData === savedData;
 
   function saveCourse() {
-    const id = upsertSaved({ title, stops, anchorKey }, region, savedId);
+    const id = upsertSaved(snapshot, region, savedId);
     if (!id) {
       window.alert("이 브라우저에 저장할 수 없어요. 시크릿 모드이거나 저장 공간이 가득 찼을 수 있어요. 링크 복사로 보관해주세요.");
       return;
@@ -246,6 +253,18 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
         )}
         <CourseBlocks state={state} dispatch={act} />
       </Card>
+
+      {/* 장소가 2곳 이상 채워지면 시간표를 짤 수 있다 */}
+      {filledStops(stops).length >= 2 && (
+        <ScheduleCard
+          stops={stops}
+          startTime={startTime}
+          travelPref={travelPref}
+          onStartTimeChange={(time) => act({ type: "setStartTime", time })}
+          onTravelPrefChange={(pref) => act({ type: "setTravelPref", pref })}
+          onStayChange={(key, minutes) => act({ type: "setStay", key, minutes })}
+        />
+      )}
 
       {/* 지역 → 코스 → 인기 장소 순: 인기 장소에서 담으면 바로 위 코스에 쌓인다 */}
       {naverSearchEnabled && (

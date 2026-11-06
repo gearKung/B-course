@@ -1,11 +1,23 @@
 import CourseBuilder from "@/components/course/CourseBuilder";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
+import type { RegionSelection } from "@/lib/course/types";
+import { findRegion } from "@/lib/region-guide";
 import { isNaverSearchEnabled } from "@/lib/naver-local";
 import { SITE_URL } from "@/lib/site";
 
+/** ?region=seoul.seongsu (지역 가이드 페이지의 "코스 만들기") → 그 지역을 골라 둔 채 시작 */
+function parseRegion(value: string | string[] | undefined): RegionSelection | null {
+  if (typeof value !== "string") return null;
+  const [provinceId, hotspotId] = value.split(".");
+  const ref = findRegion(provinceId, hotspotId);
+  return ref ? { provinceId: ref.province.id, hotspotId: ref.hotspot?.id ?? null } : null;
+}
+
 export default async function Home({ searchParams }: PageProps<"/">) {
-  const encoded = (await searchParams)[SHARE_PARAM];
+  const params = await searchParams;
+  const encoded = params[SHARE_PARAM];
   const sharedCourse = typeof encoded === "string" ? decodeCourse(encoded) : null;
+  const initialRegion = parseRegion(params.region);
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pt-8 sm:px-6 sm:pt-12">
@@ -37,7 +49,12 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         </p>
       </div>
 
-      <CourseBuilder sharedCourse={sharedCourse} naverSearchEnabled={isNaverSearchEnabled()} siteUrl={SITE_URL} />
+      <CourseBuilder
+        sharedCourse={sharedCourse}
+        initialRegion={initialRegion}
+        naverSearchEnabled={isNaverSearchEnabled()}
+        siteUrl={SITE_URL}
+      />
     </main>
   );
 }

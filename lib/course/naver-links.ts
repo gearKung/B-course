@@ -1,8 +1,15 @@
 import type { Place } from "./types";
 
-/** 네이버 지도에서 장소 검색 결과 열기 */
-export function naverPlaceSearchUrl(place: Pick<Place, "name">) {
-  return `https://map.naver.com/p/search/${encodeURIComponent(place.name)}`;
+/**
+ * 네이버 지도에서 장소 열기 (영업 여부·라스트오더·웨이팅·리뷰 확인용).
+ * 이름만 검색하면 같은 이름의 다른 지점이 섞이므로 주소의 시·군·구를 앞에 붙인다.
+ * 예: "성동구 카페 어니언 성수" → 장소 상세가 바로 열림 (2026-11-06 확인)
+ */
+export function naverPlaceSearchUrl(place: Pick<Place, "name"> & { address?: string }) {
+  const district = place.address?.trim().split(/\s+/)[1];
+  const useDistrict = district && /(시|군|구)$/.test(district) && !place.name.includes(district);
+  const query = useDistrict ? `${district} ${place.name}` : place.name;
+  return `https://map.naver.com/p/search/${encodeURIComponent(query)}`;
 }
 
 export type RouteMode = "walk" | "transit" | "car";

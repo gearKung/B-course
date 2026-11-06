@@ -1,23 +1,42 @@
 import type { CategoryId } from "./categories";
 
 /**
- * "🔥 요즘 뜨는" 탭에 쓰는 트렌드 목록 (운영자가 직접 관리).
- * 네이버는 "지금 사람이 몰리는 곳" 목록을 API로 주지 않아서, 유행하는 브랜드·메뉴를 여기 적어두면
- * 선택한 지역 근처에서 해당 매장을 찾아 보여준다. 위에 있을수록 먼저 노출된다.
+ * "🔥 요즘 뜨는" 탭의 트렌드 후보 (운영자가 관리).
+ *
+ * 네이버는 "지금 뜨는 키워드" 목록을 API로 주지 않는다. 그래서 후보는 여기 적어 두고,
+ * 매일 네이버 데이터랩 검색어 트렌드로 각 후보의 최근 1주 검색량이 직전 3주보다 얼마나 늘었는지 계산해
+ * 많이 오른 순으로 TRENDING_SLOTS개만 보여준다 (lib/trend-ranking.ts).
+ * 데이터랩을 못 쓰는 동안에는 이 목록 순서대로 보여준다.
  *
  * - keyword: 네이버 지역 검색어 ("성수 한정선"처럼 지역명과 함께 검색)
+ * - searchTerms: 데이터랩에서 검색량을 합산할 검색어들 (없으면 keyword). 줄임말·정식 명칭을 함께 적으면 정확해진다
  * - match: 매장 이름에 꼭 들어가야 하는 브랜드명. 없으면 categoryId 업종이면 통과 (메뉴 유행처럼 여러 가게가 파는 경우)
+ *
+ * 새 유행이 보이면 후보에 추가만 하면 된다. 검색량이 안 오르는 후보는 자동으로 뒤로 밀린다.
  */
 export type Trend = {
   keyword: string;
   label: string;
+  searchTerms?: string[];
   match?: string;
   categoryId: CategoryId;
 };
+
+/** 순위 계산 결과. growth: 최근 1주 ÷ 직전 3주 평균 검색량 (1.5 = 50% 증가). 계산 못 했으면 null */
+export type RankedTrend = Trend & { growth: number | null };
+
+/** "요즘 뜨는" 탭에 한 번에 싣는 트렌드 수 (트렌드 1개당 지역 검색 2회) */
+export const TRENDING_SLOTS = 6;
 
 export const TRENDS: Trend[] = [
   { keyword: "한정선", label: "과일 찹쌀떡 오픈런", match: "한정선", categoryId: "cafe" },
   { keyword: "고디바", label: "고디바 디저트", match: "고디바", categoryId: "cafe" },
   { keyword: "버터떡", label: "버터떡 맛집", categoryId: "cafe" },
-  { keyword: "두쫀쿠", label: "두바이 쫀득 쿠키", categoryId: "cafe" },
+  { keyword: "두쫀쿠", label: "두바이 쫀득 쿠키", searchTerms: ["두쫀쿠", "두바이쫀득쿠키"], categoryId: "cafe" },
+  { keyword: "소금빵", label: "소금빵 맛집", categoryId: "cafe" },
+  { keyword: "베이글", label: "베이글 맛집", categoryId: "cafe" },
+  { keyword: "빙수", label: "빙수 맛집", categoryId: "cafe" },
+  { keyword: "딸기뷔페", label: "딸기 뷔페", searchTerms: ["딸기뷔페", "딸기 뷔페"], categoryId: "food" },
+  { keyword: "마라탕", label: "마라탕 맛집", categoryId: "food" },
+  { keyword: "오마카세", label: "오마카세", categoryId: "food" },
 ];

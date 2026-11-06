@@ -1,6 +1,7 @@
 import { isCategoryId } from "./categories";
 import { newStopKey } from "./reducer";
-import { MAX_ALTERNATES, type CourseState, type CourseStop, type Place } from "./types";
+import { clampStay, isValidTime } from "./schedule";
+import { MAX_ALTERNATES, type CourseSnapshot, type CourseStop, type Place } from "./types";
 
 /**
  * 코스 ⇄ URL 파라미터(`?c=`) 인코딩.
@@ -10,15 +11,17 @@ import { MAX_ALTERNATES, type CourseState, type CourseStop, type Place } from ".
  *   채워진 stop: [id, name, lat, lng, categoryId, memo, category, address, PlanB[]?]
  *   빈 슬롯:     [null, categoryId, memo]
  *   PlanB 후보:  [id, name, lat, lng, category, address]  (후보가 없으면 9번째 칸 생략 → 예전 링크와 호환)
+ * 시간표(선택, 정했을 때만 포함 → 예전 링크와 호환):
+ *   h: 시작 시각 "HH:MM", m: "car"(자차일 때만), d: stop별 머무는 시간(분, 0=기본값)
  */
 type AltTuple = [string, string, number, number, string, string];
 type FilledTuple = [string, string, number, number, string, string, string, string] | [string, string, number, number, string, string, string, string, AltTuple[]];
 type EmptyTuple = [null, string, string];
-type Payload = { v: 1; t: string; a: number; s: (FilledTuple | EmptyTuple)[] };
+type Payload = { v: 1; t: string; a: number; s: (FilledTuple | EmptyTuple)[]; h?: string; m?: "car"; d?: number[] };
 
 export const SHARE_PARAM = "c";
 
-type SharedCourse = Pick<CourseState, "title" | "stops" | "anchorKey">;
+type SharedCourse = CourseSnapshot;
 
 function toBase64Url(text: string) {
   const bytes = new TextEncoder().encode(text);
@@ -48,6 +51,10 @@ export function encodeCourse(course: SharedCourse): string {
         : [id, name, round6(lat), round6(lng), s.categoryId ?? "", s.memo, category, address];
     }),
   };
+  if (course.startTime) payload.h = course.startTime;
+  if (course.travelPref === "car") payload.m = "car";
+  const stays = course.stops.map((s) => s.stayMinutes ?? 0);
+  if (stays.some(Boolean)) payload.d = stays;
   return toBase64Url(JSON.stringify(payload));
 }
 
@@ -85,7 +92,21 @@ export function decodeCourse(encoded: string): SharedCourse | null {
       };
     });
 
-    return { title: String(payload.t ?? ""), stops, anchorKey: stops[payload.a]?.key ?? null };
+    // 머무는 시간: stop 순서와 같은 배열. 0·잘못된 값은 기본값 사용
+    if (Array.isArray(payload.d)) {
+      stops.forEach((stop, i) => {
+        const minutes = Number(payload.d![i]);
+        if (Number.isFinite(minutes) && minutes > 0) stop.stayMinutes = clampStay(minutes);
+      });
+    }
+
+    return {
+      title: String(payload.t ?? ""),
+      stops,
+      anchorKey: stops[payload.a]?.key ?? null,
+      startTime: isValidTime(payload.h) ? payload.h : null,
+      travelPref: payload.m === "car" ? "car" : "transit",
+    };
   } catch {
     return null;
   }

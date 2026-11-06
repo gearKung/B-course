@@ -1,0 +1,224 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
+import { PROVINCES } from "@/lib/course/regions";
+import {
+  findRegion,
+  getGuideSections,
+  regionFullName,
+  regionName,
+  regionPath,
+  regionStartPath,
+  type GuideSection,
+  type RegionRef,
+} from "@/lib/region-guide";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+
+/** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한 곳") */
+const SECTION_LABEL: Record<string, string> = {
+  food: "맛집",
+  cafe: "카페",
+  tour: "가볼만한 곳",
+};
+
+function sectionTitle(name: string, section: GuideSection) {
+  return `${name} ${SECTION_LABEL[section.category.id] ?? section.category.label}`;
+}
+
+/** "서울 성동구 아차산로9길 8" → "성동구 아차산로9길" */
+function shortAddress(address: string) {
+  return address.split(" ").slice(1, 3).join(" ");
+}
+
+export function resolveRegionOrNotFound(provinceId: string, hotspotId?: string) {
+  const ref = findRegion(provinceId, hotspotId);
+  if (!ref) notFound();
+  return ref;
+}
+
+export function regionMetadata(ref: RegionRef): Metadata {
+  const full = regionFullName(ref);
+  const name = regionName(ref);
+  const title = `${full} 데이트 코스 · 가볼만한 곳 추천`;
+  const description = `${full}에서 데이트·친구 약속 장소를 찾는다면? 리뷰 많은 ${name} 맛집, 카페, 가볼만한 곳을 모았어요. 마음에 드는 곳을 골라 동선과 시간표까지 한 번에 짜 보세요.`;
+  const path = regionPath(ref);
+  return {
+    title,
+    description,
+    // 레이아웃의 canonical("/")을 그대로 두면 지역 페이지가 홈의 중복으로 취급된다
+    alternates: { canonical: path },
+    openGraph: { type: "website", locale: "ko_KR", siteName: SITE_NAME, title, description, url: path },
+    twitter: { card: "summary", title, description },
+  };
+}
+
+function jsonLd(ref: RegionRef, sections: GuideSection[]) {
+  const name = regionName(ref);
+  const crumbs = [
+    { name: SITE_NAME, url: SITE_URL },
+    { name: ref.province.name, url: `${SITE_URL}/area/${ref.province.id}` },
+    ...(ref.hotspot ? [{ name: ref.hotspot.name, url: `${SITE_URL}${regionPath(ref)}` }] : []),
+  ];
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.url })),
+    },
+    ...sections
+      .filter((s) => s.places.length > 0)
+      .map((section) => ({
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        name: `${sectionTitle(name, section)} 인기 순위`,
+        itemListOrder: "https://schema.org/ItemListOrderDescending",
+        itemListElement: section.places.map((place, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          item: { "@type": "LocalBusiness", name: place.name, address: place.address },
+        })),
+      })),
+  ];
+}
+
+const chip =
+  "inline-flex h-9 items-center rounded-full bg-white px-3.5 text-sm font-semibold text-ink-sub shadow-sm transition-colors hover:bg-brand-soft hover:text-brand";
+
+/** 지역 안내 페이지 본문 (서버 컴포넌트) */
+export default async function RegionGuide({ region }: { region: RegionRef }) {
+  const sections = await getGuideSections(region);
+  const name = regionName(region);
+  const full = regionFullName(region);
+  const { province, hotspot } = region;
+  // 시·도 페이지: 세부 지역 / 세부 지역 페이지: 같은 시·도의 다른 동네
+  const nearbySpots = province.hotspots.filter((h) => h.id !== hotspot?.id);
+
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pt-8 sm:px-6 sm:pt-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(region, sections)).replace(/</g, "\\u003c") }}
+      />
+
+      <nav aria-label="현재 위치" className="text-sm text-ink-muted">
+        <ol className="flex flex-wrap items-center gap-1.5">
+          <li>
+            <Link href="/" className="hover:text-brand">
+              홈
+            </Link>
+          </li>
+          <li aria-hidden="true">›</li>
+          <li>{hotspot ? <Link href={`/area/${province.id}`} className="hover:text-brand">{province.name}</Link> : province.name}</li>
+          {hotspot && (
+            <>
+              <li aria-hidden="true">›</li>
+              <li className="text-ink-sub">{hotspot.name}</li>
+            </>
+          )}
+        </ol>
+      </nav>
+
+      <header className="flex flex-col gap-4">
+        <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">지역별 코스 가이드</span>
+        <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
+          {full} 데이트 코스
+          <br />
+          가볼만한 곳 추천
+        </h1>
+        <p className="max-w-2xl text-base leading-7 text-ink-sub">
+          {full}에서 데이트나 친구 약속 장소를 찾고 있다면, 네이버 리뷰가 많은 {name} 맛집·카페·가볼만한 곳부터 살펴보세요. 마음에 드는
+          곳을 골라 앞뒤 코스와 시간표까지 한 번에 짤 수 있어요.
+        </p>
+        <Link
+          href={regionStartPath(region)}
+          className="flex h-14 w-full items-center justify-center rounded-2xl bg-brand text-base font-bold text-white transition-colors hover:bg-brand-strong sm:w-fit sm:px-8"
+        >
+          {name}에서 코스 만들기 →
+        </Link>
+      </header>
+
+      {nearbySpots.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-bold text-ink">{hotspot ? `${province.name}의 다른 동네` : `${province.name} 세부 지역`}</h2>
+          <ul className="flex flex-wrap gap-2">
+            {nearbySpots.map((h) => (
+              <li key={h.id}>
+                <Link href={`/area/${province.id}/${h.id}`} className={chip}>
+                  {h.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {sections.length === 0 ? (
+        <p className="rounded-card bg-white p-5 text-sm text-ink-muted shadow-card">장소 정보를 불러오지 못했어요. 잠시 후 다시 확인해주세요.</p>
+      ) : (
+        sections.map((section) => (
+          <section key={section.category.id} className="flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-lg font-bold text-ink">
+                {section.category.emoji} {sectionTitle(name, section)} 인기 순위
+              </h2>
+              <p className="text-[13px] text-ink-muted">네이버 블로그·카페 리뷰가 많은 순이에요.</p>
+            </div>
+            {section.places.length === 0 ? (
+              <p className="py-4 text-sm text-ink-muted">아직 찾은 장소가 없어요.</p>
+            ) : (
+              <ol className="grid gap-2 sm:grid-cols-2">
+                {section.places.map((place, i) => (
+                  <li key={place.id}>
+                    <a
+                      href={naverPlaceSearchUrl(place)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-3 rounded-2xl bg-surface-soft p-3 transition-colors hover:bg-brand-soft/60"
+                    >
+                      <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-ink/80 px-1.5 text-xs font-bold text-white">
+                        {i + 1}
+                      </span>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-[15px] font-bold text-ink">{place.name}</span>
+                        <span className="truncate text-xs text-ink-muted">
+                          {place.category.split(" > ").slice(-1)[0]} · {shortAddress(place.address)}
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        ))
+      )}
+
+      <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
+        <h2 className="text-lg font-bold text-ink">{name} 코스, 이렇게 짜 보세요</h2>
+        <ol className="flex list-decimal flex-col gap-2 pl-5 text-[15px] leading-7 text-ink-sub">
+          <li>꼭 가고 싶은 곳 하나를 메인으로 정해요. 위 순위에서 골라도 좋아요.</li>
+          <li>메인 장소 앞뒤로 근처 카페·식당을 붙이면 이동이 짧아져요. 1km 안이면 걸어서 갈 수 있어요.</li>
+          <li>웨이팅이 긴 곳은 Plan B 후보를 2~3곳 저장해 두면 바로 옮겨 갈 수 있어요.</li>
+          <li>시작 시간을 정하면 머무는 시간과 이동 시간을 더해 시간표가 완성돼요. 링크나 카카오톡으로 공유하세요.</li>
+        </ol>
+        <Link href={regionStartPath(region)} className="mt-1 w-fit text-sm font-bold text-brand hover:underline">
+          {name}에서 코스 만들기 →
+        </Link>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-base font-bold text-ink">다른 지역 코스 가이드</h2>
+        <ul className="flex flex-wrap gap-2">
+          {PROVINCES.filter((p) => p.id !== province.id).map((p) => (
+            <li key={p.id}>
+              <Link href={`/area/${p.id}`} className={chip}>
+                {p.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </main>
+  );
+}

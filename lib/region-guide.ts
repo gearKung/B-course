@@ -1,0 +1,74 @@
+import "server-only";
+import { getCategory, type Category, type CategoryId } from "@/lib/course/categories";
+import { PROVINCES, type Hotspot, type Province } from "@/lib/course/regions";
+import type { Place } from "@/lib/course/types";
+import { isNaverSearchEnabled, searchPopular } from "@/lib/naver-local";
+
+/**
+ * 지역 안내 페이지(/area/서울, /area/서울/성수)의 데이터.
+ * 검색 노출(SEO)과 애드센스 심사를 위해 지역마다 실제 장소 목록이 담긴 페이지를 만든다.
+ */
+
+/** 페이지에 싣는 카테고리 (페이지당 네이버 호출 수를 줄이려고 3개만) */
+const GUIDE_CATEGORIES: CategoryId[] = ["food", "cafe", "tour"];
+const PLACES_PER_SECTION = 8;
+
+/** 페이지 갱신 주기와 같게: 하루 한 번만 네이버를 다시 부른다 (route의 revalidate와 맞출 것) */
+export const GUIDE_REVALIDATE = 86400;
+
+export type RegionRef = { province: Province; hotspot: Hotspot | null };
+export type GuideSection = { category: Category; places: Place[] };
+
+export function findRegion(provinceId: string, hotspotId?: string): RegionRef | null {
+  const province = PROVINCES.find((p) => p.id === provinceId);
+  if (!province) return null;
+  if (!hotspotId) return { province, hotspot: null };
+  const hotspot = province.hotspots.find((h) => h.id === hotspotId);
+  return hotspot ? { province, hotspot } : null;
+}
+
+/** "성수·서울숲" / "서울" */
+export function regionName({ province, hotspot }: RegionRef) {
+  return hotspot?.name ?? province.name;
+}
+
+/** "서울 성수·서울숲" — 제목·설명용 (핫스팟 이름에 시·도가 없으니 앞에 붙인다) */
+export function regionFullName({ province, hotspot }: RegionRef) {
+  return hotspot ? `${province.name} ${hotspot.name}` : province.name;
+}
+
+export function regionPath({ province, hotspot }: RegionRef) {
+  return hotspot ? `/area/${province.id}/${hotspot.id}` : `/area/${province.id}`;
+}
+
+/** 홈에서 이 지역을 미리 골라 둔 채로 코스 만들기 시작 */
+export function regionStartPath({ province, hotspot }: RegionRef) {
+  return `/?region=${province.id}${hotspot ? `.${hotspot.id}` : ""}`;
+}
+
+/**
+ * 카테고리별 리뷰 많은 순 인기 장소. 일부 카테고리가 실패하면 빈 목록으로 두고,
+ * 전부 실패하면 오류를 던져 이전에 만들어 둔 페이지를 계속 보여주게 한다 (ISR).
+ */
+export async function getGuideSections(ref: RegionRef): Promise<GuideSection[]> {
+  if (!isNaverSearchEnabled()) return [];
+  const center = ref.hotspot ?? ref.province;
+  const query = {
+    center: { lat: center.lat, lng: center.lng },
+    area: regionName(ref),
+    radius: ref.hotspot ? 5000 : 30000,
+    provinceId: ref.province.id,
+  };
+
+  const categories = GUIDE_CATEGORIES.map((id) => getCategory(id)!);
+  const results = await Promise.allSettled(
+    categories.map((category) => searchPopular(category, query, PLACES_PER_SECTION, GUIDE_REVALIDATE)),
+  );
+  if (results.every((r) => r.status === "rejected")) {
+    throw (results[0] as PromiseRejectedResult).reason;
+  }
+  return categories.map((category, i) => {
+    const r = results[i];
+    return { category, places: r.status === "fulfilled" ? r.value : [] };
+  });
+}

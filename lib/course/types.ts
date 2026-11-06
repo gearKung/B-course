@@ -48,7 +48,12 @@ export type CourseStop = {
   memo: string;
   /** Plan B 후보: 웨이팅·만석이거나 아직 못 정했을 때 바로 바꿔 갈 곳 (최대 MAX_ALTERNATES) */
   alternates?: Place[];
+  /** 시간표에서 머무는 시간(분). 없으면 카테고리 기본값 (lib/course/schedule.ts) */
+  stayMinutes?: number;
 };
+
+/** 시간표의 장소 간 이동 수단. 가까운 구간은 걷는 게 더 빠르면 자동으로 도보로 계산한다 */
+export type TravelPref = "transit" | "car";
 
 export const MAX_ALTERNATES = 3;
 
@@ -83,6 +88,15 @@ export type CourseState = {
   /** 지도에서 포커스된 stop (panTo + 인포윈도우) */
   focusedKey: string | null;
   radius: RadiusMeters;
+  /** 약속 시작 시각 "HH:MM". null이면 시간표를 아직 안 짠 상태 */
+  startTime: string | null;
+  travelPref: TravelPref;
+};
+
+/** 저장·공유·불러오기 단위가 되는 코스 내용 (지역·피커 같은 화면 상태 제외) */
+export type CourseSnapshot = Pick<CourseState, "title" | "stops" | "anchorKey"> & {
+  startTime?: string | null;
+  travelPref?: TravelPref;
 };
 
 export type CourseAction =
@@ -102,5 +116,8 @@ export type CourseAction =
   | { type: "removeAlternate"; key: string; placeId: string }
   | { type: "focusStop"; key: string | null }
   | { type: "setRadius"; radius: RadiusMeters }
-  | { type: "load"; course: Pick<CourseState, "title" | "stops" | "anchorKey"> }
+  | { type: "setStartTime"; time: string | null }
+  | { type: "setTravelPref"; pref: TravelPref }
+  | { type: "setStay"; key: string; minutes: number }
+  | { type: "load"; course: CourseSnapshot }
   | { type: "reset" };
