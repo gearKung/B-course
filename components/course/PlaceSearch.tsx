@@ -136,7 +136,7 @@ export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedI
                     onClick={() => onOpenDetail(toPlace(place))}
                     className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
                   >
-                    {place.kind === "place" && <PlaceThumb place={place} className="h-14 w-14" />}
+                    {place.kind === "place" && <PlaceThumb place={place} className="h-14 w-14 rounded-xl" />}
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span className="truncate text-[15px] font-semibold text-ink">{title}</span>
                       <span className="truncate text-[13px] text-ink-muted">

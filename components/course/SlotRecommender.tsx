@@ -39,7 +39,7 @@ export default function SlotRecommender({
 }: Props) {
   return (
     <div className="flex flex-col gap-4">
-      <div className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5">
+      <div className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
         {CATEGORIES.map((c) => (
           <button
             key={c.id}

@@ -1,7 +1,10 @@
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import { isNaverSearchEnabled } from "@/lib/naver-local";
 
-/** 상단 GNB: 스크롤해도 따라오는 반투명 화이트 바 */
+const navLink = "rounded-xl px-3 py-2 text-sm font-semibold transition-colors";
+
+/** 상단 GNB: 스크롤해도 따라오는 반투명 화이트 바. 페이지 안 주요 섹션으로 바로 이동 */
 export default function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-line-soft bg-white/85 backdrop-blur-md">
@@ -9,12 +12,17 @@ export default function Header() {
         <Link href="/" aria-label="B - Course 홈">
           <Logo />
         </Link>
-        <Link
-          href="/"
-          className="rounded-xl bg-brand-soft px-3.5 py-2 text-sm font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
-        >
-          새 코스 만들기
-        </Link>
+        <nav aria-label="바로가기" className="flex items-center gap-1">
+          {/* 인기 장소 섹션은 검색 API 키가 있을 때만 렌더링된다 */}
+          {isNaverSearchEnabled() && (
+            <a href="#popular" className={`${navLink} bg-brand-soft text-brand hover:bg-brand hover:text-white`}>
+              🔥 인기 장소
+            </a>
+          )}
+          <a href="#share" className={`${navLink} text-ink-sub hover:bg-surface`}>
+            코스 공유
+          </a>
+        </nav>
       </div>
     </header>
   );

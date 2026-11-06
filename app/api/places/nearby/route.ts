@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const safeRadius = RADIUS_OPTIONS.includes(radius) ? radius : 3000;
 
   try {
-    const places = await searchNearby(category.keyword, { center: { lat, lng }, area, radius: safeRadius });
+    const places = await searchNearby(category.keywords, { center: { lat, lng }, area, radius: safeRadius });
     return Response.json({ places });
   } catch (err) {
     const message = err instanceof Error ? err.message : "추천 장소를 불러오지 못했습니다";

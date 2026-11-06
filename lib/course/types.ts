@@ -83,6 +83,8 @@ export type CourseAction =
   | { type: "closePicker" }
   | { type: "setPickerCategory"; categoryId: CategoryId }
   | { type: "pickPlace"; place: Place; categoryId: CategoryId | null }
+  /** 피커 없이 코스 맨 끝에 바로 담기 (지역 인기 장소) */
+  | { type: "appendPlace"; place: Place; categoryId: CategoryId | null }
   | { type: "removeStop"; key: string }
   | { type: "moveStop"; from: number; to: number }
   | { type: "setMemo"; key: string; memo: string }

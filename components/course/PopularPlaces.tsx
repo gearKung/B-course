@@ -1,0 +1,127 @@
+"use client";
+
+import { useState } from "react";
+import PlaceDetail from "@/components/course/PlaceDetail";
+import PlaceThumb from "@/components/course/PlaceThumb";
+import { PlusIcon } from "@/components/ui/icons";
+import Sheet from "@/components/ui/Sheet";
+import { CATEGORIES, type CategoryId } from "@/lib/course/categories";
+import type { LatLng, Place } from "@/lib/course/types";
+import { usePopularPlaces } from "@/lib/course/use-nearby-places";
+
+type Props = {
+  region: LatLng & { name: string; isHotspot: boolean };
+  /** 이미 코스에 담긴 장소 id */
+  usedIds: Set<string>;
+  onAdd: (place: Place, categoryId: CategoryId) => void;
+};
+
+/** "서울 마포구 동교로 123" → "마포구 동교로" */
+function shortAddress(address: string) {
+  return address.split(" ").slice(1, 3).join(" ");
+}
+
+/** 선택한 지역의 카테고리별 인기 장소 (리뷰 많은 순). 카드를 누르면 사진/리뷰 상세, 버튼으로 바로 담기 */
+export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
+  const [categoryId, setCategoryId] = useState<CategoryId>("food");
+  const [detail, setDetail] = useState<Place | null>(null);
+  const { places, loading, error } = usePopularPlaces(region, categoryId);
+
+  const add = (place: Place) => onAdd(place, categoryId);
+
+  return (
+    <section id="popular" className="flex scroll-mt-24 flex-col gap-5 rounded-card bg-white p-5 shadow-card">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-bold text-ink">
+          <span className="text-brand">{region.name}</span> 인기 장소
+        </h2>
+        <p className="text-[13px] text-ink-muted">블로그·카페 리뷰가 많은 순이에요. 마음에 들면 바로 코스에 담아보세요.</p>
+      </div>
+
+      <div className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
+        {CATEGORIES.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => setCategoryId(c.id)}
+            className={`h-9 shrink-0 rounded-full px-3.5 text-sm font-semibold transition-colors ${
+              c.id === categoryId ? "bg-ink text-white" : "bg-surface text-ink-sub hover:bg-line-soft"
+            }`}
+          >
+            {c.emoji} {c.label}
+          </button>
+        ))}
+      </div>
+
+      {error && <p className="py-8 text-center text-sm text-danger">{error}</p>}
+      {!loading && !error && places.length === 0 && (
+        <p className="py-8 text-center text-sm text-ink-muted">이 지역에서 찾은 장소가 없어요. 다른 카테고리나 세부 지역을 골라보세요.</p>
+      )}
+
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {loading &&
+          Array.from({ length: 8 }, (_, i) => (
+            <li key={i} className="flex flex-col overflow-hidden rounded-2xl bg-surface-soft">
+              <span className="aspect-[4/3] animate-pulse bg-surface" />
+              <span className="m-3 h-10 animate-pulse rounded-lg bg-surface" />
+            </li>
+          ))}
+
+        {!loading &&
+          places.map((place, i) => {
+            const used = usedIds.has(place.id);
+            return (
+              <li
+                key={place.id}
+                className="group flex flex-col overflow-hidden rounded-2xl bg-surface-soft transition-all duration-200 hover:-translate-y-1 hover:bg-white hover:shadow-card-hover"
+              >
+                <button type="button" onClick={() => setDetail(place)} className="flex flex-1 flex-col text-left">
+                  <span className="relative block">
+                    <PlaceThumb place={place} cover className="aspect-[4/3] w-full" />
+                    <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-ink/80 px-1.5 text-xs font-bold text-white">
+                      {i + 1}
+                    </span>
+                  </span>
+                  <span className="flex flex-col gap-0.5 px-3 pt-3">
+                    <span className="line-clamp-1 text-[15px] font-bold text-ink">{place.name}</span>
+                    <span className="line-clamp-1 text-xs text-ink-muted">
+                      {place.category.split(" > ").slice(-1)[0]} · {shortAddress(place.address)}
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={used}
+                  onClick={() => add(place)}
+                  className="m-3 flex h-9 items-center justify-center gap-1 rounded-xl bg-white text-sm font-semibold text-brand shadow-sm transition-colors hover:bg-brand hover:text-white disabled:bg-transparent disabled:text-ink-muted disabled:shadow-none"
+                >
+                  {used ? (
+                    "코스에 담김 ✓"
+                  ) : (
+                    <>
+                      <PlusIcon className="h-4 w-4" /> 코스에 담기
+                    </>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+      </ul>
+
+      {detail && (
+        <Sheet title={detail.name} onClose={() => setDetail(null)}>
+          <PlaceDetail
+            place={detail}
+            used={usedIds.has(detail.id)}
+            actionLabel="코스에 담기"
+            onBack={() => setDetail(null)}
+            onPick={() => {
+              add(detail);
+              setDetail(null);
+            }}
+          />
+        </Sheet>
+      )}
+    </section>
+  );
+}

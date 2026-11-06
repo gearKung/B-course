@@ -5,6 +5,7 @@ import NaverMap, { type MapStop } from "@/components/map/NaverMap";
 import CourseActions from "@/components/course/CourseActions";
 import CourseBlocks from "@/components/course/CourseBlocks";
 import PlacePickerSheet from "@/components/course/PlacePickerSheet";
+import PopularPlaces from "@/components/course/PopularPlaces";
 import PresetPicker from "@/components/course/PresetPicker";
 import RegionPicker from "@/components/course/RegionPicker";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
@@ -25,7 +26,7 @@ type Props = {
 
 function Card({ title, aside, children, id }: { title: string; aside?: React.ReactNode; children: React.ReactNode; id?: string }) {
   return (
-    <section id={id} className="flex flex-col gap-5 rounded-card bg-white p-5 shadow-card">
+    <section id={id} className="flex scroll-mt-24 flex-col gap-5 rounded-card bg-white p-5 shadow-card">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-bold text-ink">{title}</h2>
         {aside}
@@ -88,6 +89,14 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
         <RegionPicker value={region} onChange={(r) => dispatch({ type: "setRegion", region: r })} />
       </Card>
 
+      {naverSearchEnabled && (
+        <PopularPlaces
+          region={{ ...regionCenter, isHotspot: region.hotspotId !== null }}
+          usedIds={usedIds}
+          onAdd={(place, categoryId) => dispatch({ type: "appendPlace", place, categoryId })}
+        />
+      )}
+
       <Card
         title="데이트 코스"
         aside={
@@ -125,7 +134,7 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
             center={regionCenter}
           />
         </section>
-        <Card title="코스 공유">
+        <Card id="share" title="코스 공유">
           <CourseActions state={state} siteUrl={siteUrl} onTitleChange={(title) => dispatch({ type: "setTitle", title })} />
         </Card>
       </div>
@@ -141,7 +150,7 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
           usedIds={usedIds}
           mapStops={mapStops}
           naverSearchEnabled={naverSearchEnabled}
-          defaultTab={originPlace ? "nearby" : "search"}
+          defaultTab="nearby"
           onCategoryChange={(categoryId) => dispatch({ type: "setPickerCategory", categoryId })}
           onRadiusChange={(r) => dispatch({ type: "setRadius", radius: r })}
           onPick={(place, categoryId) => dispatch({ type: "pickPlace", place, categoryId })}

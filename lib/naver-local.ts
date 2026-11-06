@@ -117,7 +117,7 @@ function dedupe(places: Place[]) {
 
 /**
  * 주소/지역명에서 검색어 앞에 붙일 지역 힌트를 뽑는다.
- * "서울 성동구 성수동2가 273" → ["성수동", "성동구"], "성수·서울숲" → ["성수"]
+ * "서울 성동구 성수동2가 273" → ["성수동", "성동구"], "홍대·연남" → ["홍대", "연남"]
  */
 export function areaHints(area: string): string[] {
   const tokens = area
@@ -127,7 +127,43 @@ export function areaHints(area: string): string[] {
   const local = tokens.find((t) => /^[가-힣]+(동|읍|면|로|길)$/.test(t));
   const district = tokens.find((t) => /^[가-힣]+(구|군)$/.test(t)) ?? tokens.find((t) => /^[가-힣]+시$/.test(t) && !/(특별|광역)/.test(t));
   const hints = [local, district].filter((t): t is string => Boolean(t));
-  return hints.length > 0 ? [...new Set(hints)] : tokens.slice(0, 1);
+  // 주소가 아닌 권역 이름("홍대·연남")은 각 지명을 그대로 힌트로 쓴다
+  return hints.length > 0 ? [...new Set(hints)] : tokens.slice(0, 2);
+}
+
+/** 한 번에 보내는 검색 API 요청 수 (초당 호출 제한 보호) */
+const CONCURRENCY = 4;
+
+/**
+ * 여러 (검색어, 정렬) 조합을 동시 4개씩 검색한다.
+ * 일부 검색어가 실패해도 나머지 결과는 쓰고, 전부 실패할 때만 오류를 낸다.
+ */
+type QueryJob = { query: string; sort: Sort };
+
+async function runQueries(jobs: QueryJob[]): Promise<{ sort: Sort; places: Place[] }[]> {
+  const results: PromiseSettledResult<Place[]>[] = [];
+  for (let i = 0; i < jobs.length; i += CONCURRENCY) {
+    const batch = jobs.slice(i, i + CONCURRENCY);
+    results.push(...(await Promise.allSettled(batch.map(({ query, sort }) => naverLocal(query, sort)))));
+  }
+  const ok = results.flatMap((r, i) => (r.status === "fulfilled" ? [{ sort: jobs[i].sort, places: r.value }] : []));
+  if (ok.length === 0 && results[0]?.status === "rejected") throw results[0].reason;
+  return ok;
+}
+
+/** 검색어 × 정렬(리뷰순, 정확도순) 조합 */
+function queryJobs(queries: string[]): QueryJob[] {
+  return SORTS.flatMap((sort) => queries.map((query) => ({ query, sort })));
+}
+
+/** 여러 검색 결과 목록을 1위끼리, 2위끼리… 번갈아 합쳐 한 검색어가 독식하지 않게 한다 */
+function interleave(lists: Place[][]) {
+  const merged: Place[] = [];
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  for (let rank = 0; rank < longest; rank++) {
+    for (const list of lists) if (list[rank]) merged.push(list[rank]);
+  }
+  return dedupe(merged);
 }
 
 /** 검색 API 키가 있을 때만 키워드 검색/주변 추천/사진·리뷰를 켠다 (없으면 지도 SDK Geocoder 주소 검색만 동작) */
@@ -154,14 +190,33 @@ export async function searchPlaces(query: string, origin?: { center: LatLng; are
   return [...near, ...far];
 }
 
-/** "지역 힌트 + 키워드"로 검색한 뒤 기준점 반경 안의 장소만 가까운 순으로 */
-export async function searchNearby(keyword: string, { center, area, radius }: { center: LatLng; area: string; radius: number }) {
-  const queries = areaHints(area).map((hint) => `${hint} ${keyword}`);
-  const results = await Promise.all(queries.flatMap((q) => SORTS.map((sort) => naverLocal(q, sort))));
-  return dedupe(results.flat())
+type AreaQuery = { center: LatLng; area: string; radius: number };
+
+function areaQueries(keywords: readonly string[], area: string) {
+  return areaHints(area).flatMap((hint) => keywords.map((keyword) => `${hint} ${keyword}`));
+}
+
+/** "지역 힌트 × 키워드"로 검색한 뒤 기준점 반경 안의 장소만 가까운 순으로 (장소 고르기 추천) */
+export async function searchNearby(keywords: readonly string[], { center, area, radius }: AreaQuery) {
+  const lists = await runQueries(queryJobs(areaQueries(keywords, area)));
+  return dedupe(lists.flatMap((l) => l.places))
     .map((p) => ({ ...p, distance: distanceMeters(center, p) }))
     .filter((p) => p.distance <= radius)
     .sort((a, b) => a.distance - b.distance);
+}
+
+/**
+ * 지역 인기 장소: 리뷰 많은 순(sort=comment) 결과를 순위대로 번갈아 합친 뒤 정확도순으로 보충한다.
+ * 네이버가 "인기 장소 목록"을 따로 주지 않아 블로그·카페 리뷰 수를 인기 지표로 쓴다.
+ */
+export async function searchPopular(keywords: readonly string[], { center, area, radius }: AreaQuery, limit = 12) {
+  const lists = await runQueries(queryJobs(areaQueries(keywords, area)));
+  const bySort = (sort: Sort) => lists.filter((l) => l.sort === sort).map((l) => l.places);
+  const ranked = dedupe([...interleave(bySort("comment")), ...interleave(bySort("random"))]);
+  return ranked
+    .map((p) => ({ ...p, distance: distanceMeters(center, p) }))
+    .filter((p) => p.distance <= radius)
+    .slice(0, limit);
 }
 
 /** 같은 이름의 다른 지점과 섞이지 않도록 "장소명 + 동네"로 검색한다 */

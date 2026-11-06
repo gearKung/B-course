@@ -2,36 +2,27 @@
 
 import { useEffect, useState } from "react";
 import type { CategoryId } from "./categories";
-import type { Place, RadiusMeters, SearchOrigin } from "./types";
+import type { LatLng, Place, RadiusMeters, SearchOrigin } from "./types";
 
-type NearbyResult = {
+type PlacesResult = {
   requestKey: string;
   places: Place[];
   error: string | null;
 };
 
-/** 기준점 반경 내 카테고리 인기 장소 */
-export function useNearbyPlaces(origin: SearchOrigin | null, categoryId: CategoryId | null, radius: RadiusMeters) {
-  const [result, setResult] = useState<NearbyResult | null>(null);
-
-  const requestKey = origin && categoryId ? `${origin.lat},${origin.lng}|${origin.area}|${categoryId}|${radius}` : "";
+/** GET {endpoint}?{params} → { places }. params가 null이면 요청하지 않는다 */
+function usePlacesQuery(endpoint: string, params: Record<string, string> | null, fallbackError: string) {
+  const [result, setResult] = useState<PlacesResult | null>(null);
+  const requestKey = params ? `${endpoint}?${new URLSearchParams(params)}` : "";
 
   useEffect(() => {
-    if (!origin || !categoryId) return;
+    if (!requestKey) return;
 
     const controller = new AbortController();
-    const params = new URLSearchParams({
-      lat: String(origin.lat),
-      lng: String(origin.lng),
-      area: origin.area,
-      category: categoryId,
-      radius: String(radius),
-    });
-
-    fetch(`/api/places/nearby?${params}`, { signal: controller.signal })
+    fetch(requestKey, { signal: controller.signal })
       .then(async (res) => {
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "추천 장소를 불러오지 못했습니다");
+        if (!res.ok) throw new Error(data.error ?? fallbackError);
         setResult({ requestKey, places: data.places, error: null });
       })
       .catch((err: Error) => {
@@ -40,7 +31,7 @@ export function useNearbyPlaces(origin: SearchOrigin | null, categoryId: Categor
       });
 
     return () => controller.abort();
-    // requestKey가 origin/categoryId/radius를 대표한다
+    // requestKey가 endpoint/params를 대표한다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);
 
@@ -51,4 +42,27 @@ export function useNearbyPlaces(origin: SearchOrigin | null, categoryId: Categor
     error: current?.error ?? null,
     loading: Boolean(requestKey) && !current,
   };
+}
+
+/** 기준점 반경 내 카테고리 장소 (장소 고르기 추천) */
+export function useNearbyPlaces(origin: SearchOrigin | null, categoryId: CategoryId | null, radius: RadiusMeters) {
+  const params =
+    origin && categoryId
+      ? { lat: String(origin.lat), lng: String(origin.lng), area: origin.area, category: categoryId, radius: String(radius) }
+      : null;
+  return usePlacesQuery("/api/places/nearby", params, "추천 장소를 불러오지 못했습니다");
+}
+
+/** 선택한 지역의 카테고리별 인기 장소. 세부 권역이면 5km, 시·도 전체면 30km 안에서 */
+export function usePopularPlaces(region: (LatLng & { name: string; isHotspot: boolean }) | null, categoryId: CategoryId) {
+  const params = region
+    ? {
+        lat: String(region.lat),
+        lng: String(region.lng),
+        area: region.name,
+        category: categoryId,
+        radius: String(region.isHotspot ? 5000 : 30000),
+      }
+    : null;
+  return usePlacesQuery("/api/places/popular", params, "인기 장소를 불러오지 못했습니다");
 }

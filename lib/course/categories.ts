@@ -1,19 +1,19 @@
-/** 슬롯 카테고리 정의. keyword는 네이버 지역 검색에서 "지역 힌트 + keyword"로 사용한다 */
+/** 슬롯 카테고리 정의. keywords는 네이버 지역 검색에서 "지역 힌트 + keyword"로 각각 검색해 합친다 (검색당 5건 제한이라 여러 개) */
 export const CATEGORIES = [
-  { id: "cafe", label: "카페/디저트", emoji: "☕", keyword: "카페" },
-  { id: "food", label: "식당/맛집", emoji: "🍽️", keyword: "맛집" },
-  { id: "culture", label: "문화/전시", emoji: "🎨", keyword: "전시" },
-  { id: "park", label: "공원/산책", emoji: "🌳", keyword: "공원" },
-  { id: "night", label: "야경/전망대", emoji: "🌃", keyword: "전망대" },
-  { id: "bar", label: "와인/바", emoji: "🍷", keyword: "와인바" },
-  { id: "tour", label: "관광/명소", emoji: "🏞️", keyword: "관광지" },
-  { id: "activity", label: "체험/액티비티", emoji: "🎡", keyword: "체험" },
-  { id: "stay", label: "숙소", emoji: "🏨", keyword: "숙소" },
+  { id: "cafe", label: "카페/디저트", emoji: "☕", keywords: ["카페", "디저트", "베이커리"] },
+  { id: "food", label: "식당/맛집", emoji: "🍽️", keywords: ["맛집", "식당", "레스토랑"] },
+  { id: "culture", label: "문화/전시", emoji: "🎨", keywords: ["전시", "미술관", "박물관"] },
+  { id: "park", label: "공원/산책", emoji: "🌳", keywords: ["공원", "산책로", "정원"] },
+  { id: "night", label: "야경/전망대", emoji: "🌃", keywords: ["야경", "전망대", "루프탑"] },
+  { id: "bar", label: "와인/바", emoji: "🍷", keywords: ["와인바", "칵테일바", "술집"] },
+  { id: "tour", label: "관광/명소", emoji: "🏞️", keywords: ["관광지", "명소", "가볼만한곳"] },
+  { id: "activity", label: "체험/액티비티", emoji: "🎡", keywords: ["체험", "공방", "액티비티"] },
+  { id: "stay", label: "숙소", emoji: "🏨", keywords: ["호텔", "숙소", "펜션"] },
 ] as const satisfies ReadonlyArray<{
   id: string;
   label: string;
   emoji: string;
-  keyword: string;
+  keywords: readonly string[];
 }>;
 
 export type Category = (typeof CATEGORIES)[number];

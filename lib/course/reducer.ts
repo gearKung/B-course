@@ -61,6 +61,11 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
       return { ...state, stops, anchorKey: state.anchorKey ?? stop.key, picker: null, focusedKey: stop.key };
     }
 
+    case "appendPlace": {
+      const stop: CourseStop = { key: newStopKey(), place: action.place, categoryId: action.categoryId, memo: "" };
+      return { ...state, stops: [...state.stops, stop], anchorKey: state.anchorKey ?? stop.key, focusedKey: stop.key };
+    }
+
     case "removeStop": {
       const stops = state.stops.filter((s) => s.key !== action.key);
       // 메인 장소를 지우면 남은 첫 장소가 메인을 이어받는다

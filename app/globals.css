@@ -46,6 +46,11 @@
   color-scheme: light;
 }
 
+/* 헤더 바로가기(#popular, #share)로 부드럽게 이동. 현재 주소(?c= 공유 코스)는 유지된다 */
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background: var(--color-surface);
   color: var(--color-ink);
