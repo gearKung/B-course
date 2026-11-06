@@ -54,12 +54,16 @@ export function useNearbyPlaces(origin: SearchOrigin | null, categoryId: Categor
 }
 
 /** 선택한 지역의 카테고리별 인기 장소 ("trend"면 요즘 뜨는 곳). 세부 권역이면 5km, 시·도 전체면 30km 안에서 */
-export function usePopularPlaces(region: (LatLng & { name: string; isHotspot: boolean }) | null, categoryId: CategoryId | "trend") {
+export function usePopularPlaces(
+  region: (LatLng & { name: string; provinceId: string; isHotspot: boolean }) | null,
+  categoryId: CategoryId | "trend",
+) {
   const params = region
     ? {
         lat: String(region.lat),
         lng: String(region.lng),
         area: region.name,
+        province: region.provinceId,
         category: categoryId,
         radius: String(region.isHotspot ? 5000 : 30000),
       }

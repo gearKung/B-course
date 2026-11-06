@@ -7,7 +7,7 @@ import { searchPopular, searchTrending } from "@/lib/naver-local";
 const RADIUS_OPTIONS = [5000, 30000];
 
 /**
- * GET /api/places/popular?lat=..&lng=..&area=홍대·연남&category=food&radius=5000
+ * GET /api/places/popular?lat=..&lng=..&area=홍대·연남&province=seoul&category=food&radius=5000
  * 선택한 지역의 카테고리별 인기 장소 (리뷰 많은 순). category=trend면 요즘 뜨는 곳 (lib/course/trends.ts)
  */
 export async function GET(req: NextRequest) {
@@ -23,7 +23,13 @@ export async function GET(req: NextRequest) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || !area || (!category && !isTrend)) {
     return Response.json({ error: "지역과 카테고리가 필요합니다" }, { status: 400 });
   }
-  const query = { center: { lat, lng }, area, radius: RADIUS_OPTIONS.includes(radius) ? radius : RADIUS_OPTIONS[0] };
+  const query = {
+    center: { lat, lng },
+    area,
+    radius: RADIUS_OPTIONS.includes(radius) ? radius : RADIUS_OPTIONS[0],
+    // 선택한 시·도 주소인 곳만 (경기 전체 반경이 서울까지 닿아도 서울 매장은 제외)
+    provinceId: searchParams.get("province") ?? undefined,
+  };
 
   try {
     const places = category ? await searchPopular(category, query) : await searchTrending(TRENDS, query);

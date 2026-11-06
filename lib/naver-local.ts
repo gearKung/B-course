@@ -1,6 +1,7 @@
 import "server-only";
 import { distanceMeters } from "@/lib/course/geo";
 import { isRelevantPlace, type Category } from "@/lib/course/categories";
+import { isInProvince } from "@/lib/course/regions";
 import type { Trend } from "@/lib/course/trends";
 import type { LatLng, Place, PlacePhoto, PlaceReview } from "@/lib/course/types";
 
@@ -192,15 +193,42 @@ export async function searchPlaces(query: string, origin?: { center: LatLng; are
   return [...near, ...far];
 }
 
-type AreaQuery = { center: LatLng; area: string; radius: number };
+/** provinceId가 있으면 그 시·도 주소인 곳만 남긴다 (반경이 넓은 "경기" 전체가 서울까지 잡지 않도록) */
+type AreaQuery = { center: LatLng; area: string; radius: number; provinceId?: string };
 
 function areaQueries(keywords: readonly string[], area: string) {
   return areaHints(area).flatMap((hint) => keywords.map((keyword) => `${hint} ${keyword}`));
 }
 
-/** 기준점까지 거리를 채우고 반경 밖은 버린다 */
-function withinRadius(places: Place[], { center, radius }: AreaQuery) {
-  return places.map((p) => ({ ...p, distance: distanceMeters(center, p) })).filter((p) => p.distance <= radius);
+/** 기준점까지 거리를 채우고 반경 밖·다른 시·도는 버린다 */
+function withinArea(places: Place[], { center, radius, provinceId }: AreaQuery) {
+  return places
+    .filter((p) => !provinceId || isInProvince(provinceId, p.address))
+    .map((p) => ({ ...p, distance: distanceMeters(center, p) }))
+    .filter((p) => p.distance <= radius);
+}
+
+const normalize = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+
+/**
+ * 지점명을 뗀 브랜드 키. 끝에서부터 "…점/…역/본관" 같은 지점 표기만 걷어낸다.
+ * "고디바 롯데백화점 본점" → "고디바", "스타벅스 홍대역점" → "스타벅스", "카페 어니언" → "카페어니언"
+ */
+function brandKey(name: string) {
+  const tokens = name.trim().split(/\s+/);
+  while (tokens.length > 1 && /(점|역|본관|신관|DT)$/.test(tokens[tokens.length - 1])) tokens.pop();
+  return normalize(tokens.join(""));
+}
+
+/** 같은 브랜드는 앞에 나온 max곳만 남긴다 (체인 지점이 목록을 도배하지 않도록) */
+function limitPerBrand<T extends Place>(places: T[], max = 1) {
+  const counts = new Map<string, number>();
+  return places.filter((p) => {
+    const key = brandKey(p.name);
+    const n = counts.get(key) ?? 0;
+    counts.set(key, n + 1);
+    return n < max;
+  });
 }
 
 /**
@@ -210,7 +238,7 @@ function withinRadius(places: Place[], { center, radius }: AreaQuery) {
 export async function searchNearby(category: Category, query: AreaQuery) {
   const lists = await runQueries(queryJobs(areaQueries(category.keywords, query.area)));
   const relevant = dedupe(lists.flatMap((l) => l.places)).filter((p) => isRelevantPlace(p.category, category.id));
-  return withinRadius(relevant, query).sort((a, b) => a.distance - b.distance);
+  return limitPerBrand(withinArea(relevant, query).sort((a, b) => a.distance - b.distance));
 }
 
 /**
@@ -221,38 +249,33 @@ export async function searchPopular(category: Category, query: AreaQuery, limit 
   const lists = await runQueries(queryJobs(areaQueries(category.keywords, query.area)));
   const bySort = (sort: Sort) => lists.filter((l) => l.sort === sort).map((l) => l.places);
   const ranked = dedupe([...interleave(bySort("comment")), ...interleave(bySort("random"))]);
-  return withinRadius(
-    ranked.filter((p) => isRelevantPlace(p.category, category.id)),
-    query,
-  ).slice(0, limit);
+  const relevant = ranked.filter((p) => isRelevantPlace(p.category, category.id));
+  return limitPerBrand(withinArea(relevant, query)).slice(0, limit);
 }
 
-const normalize = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+/** 메뉴 유행(버터떡 등)은 여러 가게가 파니 트렌드당 최대 3곳, 브랜드 유행은 가장 가까운 1곳 */
+const MAX_PER_MENU_TREND = 3;
 
 /**
- * 요즘 뜨는 곳: 운영자가 관리하는 트렌드 목록(lib/course/trends.ts)을 선택 지역 근처에서 찾는다.
- * 브랜드(match)는 매장 이름에 브랜드명이 있어야, 메뉴 유행은 해당 업종이어야 통과. 목록 순서 → 가까운 순.
+ * 요즘 뜨는 곳: 운영자가 관리하는 트렌드 목록(lib/course/trends.ts)을 선택 지역에서 찾는다.
+ * 브랜드(match)는 매장 이름에 브랜드명이 있어야, 메뉴 유행은 해당 업종이어야 통과.
+ * 트렌드별로 가까운 곳을 고른 뒤 트렌드끼리 번갈아 섞어 한 브랜드가 목록을 차지하지 않게 한다.
  */
 export async function searchTrending(trends: Trend[], query: AreaQuery, limit = 12) {
   const hint = areaHints(query.area)[0];
-  // 트렌드마다 "지역 + 키워드"와 "키워드"(전국 대표 매장 중 반경 안) 두 번 검색
+  // 트렌드마다 "지역 + 키워드"와 "키워드"(전국 대표 매장 중 이 지역에 있는 곳) 두 번 검색
   const jobs = trends.flatMap((t) => [...(hint ? [`${hint} ${t.keyword}`] : []), t.keyword].map((q) => ({ query: q, sort: "random" as const, trend: t })));
   const lists = await runQueries(jobs);
 
-  const seen = new Set<string>();
-  const results: (Place & { distance: number })[] = [];
-  for (const trend of trends) {
-    const candidates = lists
-      .filter((l) => l.job.trend === trend)
-      .flatMap((l) => l.places)
-      .filter((p) => !seen.has(p.id) && isRelevantPlace(p.category))
+  const perTrend = trends.map((trend) => {
+    const candidates = dedupe(lists.filter((l) => l.job.trend === trend).flatMap((l) => l.places))
+      .filter((p) => isRelevantPlace(p.category))
       .filter((p) => (trend.match ? normalize(p.name).includes(normalize(trend.match)) : isRelevantPlace(p.category, trend.categoryId)));
-    for (const p of withinRadius(candidates, query).sort((a, b) => a.distance - b.distance)) {
-      seen.add(p.id);
-      results.push({ ...p, badge: `🔥 ${trend.label}` });
-    }
-  }
-  return results.slice(0, limit);
+    const nearest = limitPerBrand(withinArea(candidates, query).sort((a, b) => a.distance - b.distance));
+    return nearest.slice(0, trend.match ? 1 : MAX_PER_MENU_TREND).map((p) => ({ ...p, badge: `🔥 ${trend.label}` }));
+  });
+
+  return limitPerBrand(interleave(perTrend)).slice(0, limit);
 }
 
 /** 같은 이름의 다른 지점과 섞이지 않도록 "장소명 + 동네"로 검색한다 */

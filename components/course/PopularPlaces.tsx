@@ -10,7 +10,7 @@ import type { LatLng, Place } from "@/lib/course/types";
 import { usePopularPlaces } from "@/lib/course/use-nearby-places";
 
 type Props = {
-  region: LatLng & { name: string; isHotspot: boolean };
+  region: LatLng & { name: string; provinceId: string; isHotspot: boolean };
   /** 이미 코스에 담긴 장소 id */
   usedIds: Set<string>;
   onAdd: (place: Place, categoryId: CategoryId | null) => void;

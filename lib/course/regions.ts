@@ -218,6 +218,32 @@ export const PROVINCES: Province[] = [
   },
 ];
 
+/** 주소 첫 단어로 시·도 판별 ("서울특별시"/"서울", "경상남도"/"경남" 등 표기 차이 포함) */
+const PROVINCE_ADDRESS: Record<string, RegExp> = {
+  seoul: /^서울/,
+  gyeonggi: /^경기/,
+  incheon: /^인천/,
+  gangwon: /^강원/,
+  busan: /^부산/,
+  jeju: /^제주/,
+  daegu: /^대구/,
+  daejeon: /^대전/,
+  gwangju: /^광주/,
+  ulsan: /^울산/,
+  sejong: /^세종/,
+  chungbuk: /^(충북|충청북)/,
+  chungnam: /^(충남|충청남)/,
+  jeonbuk: /^(전북|전라북)/,
+  jeonnam: /^(전남|전라남)/,
+  gyeongbuk: /^(경북|경상북)/,
+  gyeongnam: /^(경남|경상남)/,
+};
+
+/** 주소가 선택한 시·도에 속하는지. 모르는 시·도 id면 통과 */
+export function isInProvince(provinceId: string, address: string) {
+  return PROVINCE_ADDRESS[provinceId]?.test(address.trim()) ?? true;
+}
+
 /** 현재 지역 선택의 검색 기준점 (핫스팟 > 광역시/도 순) */
 export function resolveRegionCenter(provinceId: string, hotspotId: string | null): Hotspot | Province {
   const province = PROVINCES.find((p) => p.id === provinceId) ?? PROVINCES[0];

@@ -114,7 +114,7 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
       {/* 지역 → 코스 → 인기 장소 순: 인기 장소에서 담으면 바로 위 코스에 쌓인다 */}
       {naverSearchEnabled && (
         <PopularPlaces
-          region={{ ...regionCenter, isHotspot: region.hotspotId !== null }}
+          region={{ ...regionCenter, provinceId: region.provinceId, isHotspot: region.hotspotId !== null }}
           usedIds={usedIds}
           onAdd={(place, categoryId) => dispatch({ type: "appendPlace", place, categoryId })}
         />
