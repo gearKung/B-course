@@ -48,6 +48,8 @@ export const MAX_WAYPOINTS = 5;
 /**
  * 네이버 지도 웹 길찾기 (데스크톱 fallback).
  * 경로: /p/directions/{출발}/{도착}/{경유지1:경유지2:...|-}/{수단}. 대중교통은 경유지를 지원하지 않는다.
+ * 각 지점은 "x,y,이름,," (EPSG:3857). 2026-11-06 실제 네이버 지도에서 도보·자동차 모두
+ * 출발 → 경유 2곳 → 도착 순서대로 입력되고 경로가 그려지는 것을 확인함.
  */
 export function naverWebRouteUrl(places: Place[], mode: RouteMode = "walk") {
   if (places.length < 2) return null;

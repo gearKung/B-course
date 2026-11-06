@@ -1,0 +1,118 @@
+import "server-only";
+import type { NextRequest } from "next/server";
+
+/**
+ * /api/places/* 보호. 네이버 검색 API는 하루 25,000회 한도라, 누가 반복 호출하면 그날 추천이 전부 멈춘다.
+ *
+ * 1) 다른 사이트에서 브라우저로 우리 API를 부르는 것 차단 (Sec-Fetch-Site)
+ * 2) IP별 분당 요청 수 제한 (엔드포인트별)
+ * 3) IP별 하루 사용량 제한: 엔드포인트마다 실제 네이버 호출 수에 맞춘 "비용"을 매겨 합산
+ * 4) 응답에 CDN 캐시 헤더 → 같은 요청은 서버·네이버까지 오지 않는다 (cachedJson)
+ *
+ * 한계: 제한 카운터가 서버 인스턴스 메모리에 있어, 서버리스에서 인스턴스가 여러 개 뜨면 그만큼 느슨해진다.
+ * 그래도 한 사람이 연달아 두드리는 경우는 대부분 같은 인스턴스로 가서 막힌다.
+ * 완전히 막으려면 Upstash Redis 같은 공유 저장소로 카운터를 옮기면 된다.
+ */
+
+export type Endpoint = "search" | "nearby" | "popular" | "photos" | "reviews";
+
+/** perMinute: IP당 분당 요청 수 / cost: 요청 1번에 드는 대략적인 네이버 API 호출 수 */
+const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
+  search: { perMinute: 30, cost: 4 },
+  nearby: { perMinute: 30, cost: 6 },
+  popular: { perMinute: 30, cost: 8 },
+  // 인기 장소 카드·추천 목록 썸네일마다 1번씩 불러서 넉넉하게
+  photos: { perMinute: 150, cost: 1 },
+  reviews: { perMinute: 30, cost: 1 },
+};
+
+/** IP 하나가 하루에 쓸 수 있는 네이버 호출 수. 많이 쓰는 사용자도 하루 ~700 정도라 여유 있게 */
+const DAILY_BUDGET = 2000;
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+type Counter = { count: number; resetAt: number };
+const minuteCounters = new Map<string, Counter>();
+const dailyCounters = new Map<string, Counter>();
+
+/** 카운터를 1 늘리고(또는 amount만큼) 창이 지났으면 새로 시작. 늘린 뒤의 카운터 반환 */
+function bump(map: Map<string, Counter>, key: string, windowMs: number, amount: number, now: number) {
+  let counter = map.get(key);
+  if (!counter || counter.resetAt <= now) {
+    counter = { count: 0, resetAt: now + windowMs };
+    map.set(key, counter);
+  }
+  counter.count += amount;
+  return counter;
+}
+
+/** 메모리가 계속 늘지 않도록 만료된 카운터 정리 */
+function prune(map: Map<string, Counter>, now: number) {
+  if (map.size < 5000) return;
+  for (const [key, counter] of map) if (counter.resetAt <= now) map.delete(key);
+}
+
+function clientIp(req: NextRequest) {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
+}
+
+function tooMany(message: string, resetAt: number, now: number) {
+  return Response.json(
+    { error: message },
+    { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((resetAt - now) / 1000))) } },
+  );
+}
+
+/** 막아야 하면 에러 Response, 통과면 null */
+export function guardRequest(req: NextRequest, endpoint: Endpoint): Response | null {
+  // 브라우저는 다른 사이트에서 보낸 요청에 cross-site를 붙인다 (서버 간 호출은 헤더가 없어 여기선 못 막고 아래 제한에 걸린다)
+  if (req.headers.get("sec-fetch-site") === "cross-site") {
+    return Response.json({ error: "허용되지 않은 요청입니다" }, { status: 403 });
+  }
+
+  const now = Date.now();
+  const ip = clientIp(req);
+  const { perMinute, cost } = LIMITS[endpoint];
+
+  prune(minuteCounters, now);
+  prune(dailyCounters, now);
+
+  const minute = bump(minuteCounters, `${endpoint}:${ip}`, MINUTE, 1, now);
+  if (minute.count > perMinute) {
+    return tooMany("요청이 너무 많아요. 잠시 후 다시 시도해주세요", minute.resetAt, now);
+  }
+
+  const daily = bump(dailyCounters, ip, DAY, cost, now);
+  if (daily.count > DAILY_BUDGET) {
+    return tooMany("오늘 사용할 수 있는 검색량을 넘었어요. 내일 다시 이용해주세요", daily.resetAt, now);
+  }
+  return null;
+}
+
+/**
+ * CDN(Vercel 등)이 같은 요청을 maxAge초 동안 대신 응답하게 한다.
+ * 지역 인기 장소처럼 여러 사용자가 같은 주소로 부르는 요청은 네이버 호출 없이 끝난다.
+ */
+export function cachedJson(data: unknown, maxAge: number) {
+  return Response.json(data, {
+    headers: { "Cache-Control": `public, max-age=60, s-maxage=${maxAge}, stale-while-revalidate=${maxAge}` },
+  });
+}
+
+/* ---------- 입력값 검증: 아무 값이나 넣어 캐시를 피해 가는 호출 줄이기 ---------- */
+
+/** 대한민국 대략적 범위 (제주~백령도~독도 포함) */
+export function parseKoreanLatLng(lat: string | null, lng: string | null) {
+  const la = Number(lat);
+  const ln = Number(lng);
+  if (lat === null || lng === null || !Number.isFinite(la) || !Number.isFinite(ln)) return null;
+  if (la < 32.5 || la > 39 || ln < 124 || ln > 132) return null;
+  return { lat: la, lng: ln };
+}
+
+/** 앞뒤 공백 제거 + 최대 길이 제한. 비어 있으면 undefined */
+export function cleanParam(value: string | null, maxLength: number) {
+  const trimmed = value?.trim().slice(0, maxLength);
+  return trimmed || undefined;
+}
