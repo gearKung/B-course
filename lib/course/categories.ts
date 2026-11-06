@@ -30,19 +30,34 @@ export function isCategoryId(id: unknown): id is CategoryId {
 /** 네이버 업종 문자열 → 우리 카테고리. 카페·술집이 "음식점"에 묶이지 않도록 구체적인 것부터 검사 */
 const CATEGORY_PATTERNS: [CategoryId, RegExp][] = [
   ["stay", /숙박|호텔|펜션|모텔|리조트|게스트하우스|글램핑|캠핑장|한옥스테이/],
-  ["cafe", /카페|디저트|베이커리|제과|빙수/],
-  ["bar", /술집|와인|칵테일|바\(BAR\)|포차|이자카야|맥주|요리주점/],
-  ["culture", /전시|미술관|박물관|갤러리|공연|문화|영화관/],
+  ["cafe", /카페|디저트|베이커리|제과|빙수|떡|한과|아이스크림|도넛|초콜릿|와플|케이크|베이글/],
+  ["bar", /술집|와인|칵테일|바\(BAR\)|포차|이자카야|맥주|요리주점|루프탑/],
+  ["culture", /전시|미술관|박물관|갤러리|공연|문화|영화관|팝업/],
   ["night", /전망대|야경|타워/],
-  ["activity", /체험|공방|테마파크|놀이공원|아쿠아리움|레저|서핑|방탈출|스포츠|케이블카|레일바이크/],
-  ["tour", /관광|명소|유적|사적|고궁|한옥마을|전통마을|해변|폭포|계곡|사찰/],
+  ["activity", /체험|공방|테마파크|놀이공원|아쿠아리움|레저|서핑|방탈출|스포츠|케이블카|레일바이크|보드게임|사진관/],
+  ["tour", /관광|명소|여행|유적|사적|고궁|한옥마을|전통마을|해변|폭포|계곡|사찰|테마거리/],
   ["park", /공원|산책|정원|수목원|해수욕장/],
-  ["food", /음식점|한식|양식|일식|중식|분식|요리|식당|레스토랑|뷔페|고기|국수|치킨|피자|스테이크/],
+  [
+    "food",
+    /음식|한식|양식|일식|중식|분식|요리|식당|레스토랑|뷔페|고기|국수|치킨|피자|스테이크|돈가스|초밥|라멘|파스타|햄버거|샐러드|브런치|곱창|국밥|냉면|해산물|횟집|백반|이탈리아|프랑스|멕시코|베트남|태국|아시아/,
+  ],
 ];
+
+const PATTERN_BY_ID = new Map(CATEGORY_PATTERNS);
 
 export function inferCategoryId(categoryText: string | null | undefined): CategoryId | null {
   if (!categoryText) return null;
   return CATEGORY_PATTERNS.find(([, pattern]) => pattern.test(categoryText))?.[0] ?? null;
+}
+
+/** 코스에 넣을 일이 없는 생활 편의 업종 (검색어와 상관없이 지역 검색에 섞여 나온다) */
+const EXCLUDED_PATTERN =
+  /편의점|병원|의원|치과|한의원|약국|미용|헤어|네일|피부|성형|부동산|학원|교습|은행|주차|마트|슈퍼|세탁|휴대폰|통신|정비|주유|안경|사무소|협회|회사|기업|교회|성당|어린이집|유치원|학교|관공서|우체국|택배|인테리어|철물|공구|가구|자동차|보험|세무|법률|노래방|PC방/;
+
+/** 추천 목록에 보여줄 장소인지: 생활 편의 업종이 아니고, 요청한 카테고리의 업종일 것 */
+export function isRelevantPlace(categoryText: string, categoryId?: CategoryId) {
+  if (EXCLUDED_PATTERN.test(categoryText)) return false;
+  return categoryId ? (PATTERN_BY_ID.get(categoryId)?.test(categoryText) ?? true) : true;
 }
 
 /** 추천 카테고리 우선순위 (코스에서 자주 이어지는 순). 숙소는 직접 고를 때만 */

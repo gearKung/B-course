@@ -1,5 +1,7 @@
 import "server-only";
 import { distanceMeters } from "@/lib/course/geo";
+import { isRelevantPlace, type Category } from "@/lib/course/categories";
+import type { Trend } from "@/lib/course/trends";
 import type { LatLng, Place, PlacePhoto, PlaceReview } from "@/lib/course/types";
 
 /**
@@ -140,13 +142,13 @@ const CONCURRENCY = 4;
  */
 type QueryJob = { query: string; sort: Sort };
 
-async function runQueries(jobs: QueryJob[]): Promise<{ sort: Sort; places: Place[] }[]> {
+async function runQueries<J extends QueryJob>(jobs: J[]): Promise<{ job: J; sort: Sort; places: Place[] }[]> {
   const results: PromiseSettledResult<Place[]>[] = [];
   for (let i = 0; i < jobs.length; i += CONCURRENCY) {
     const batch = jobs.slice(i, i + CONCURRENCY);
     results.push(...(await Promise.allSettled(batch.map(({ query, sort }) => naverLocal(query, sort)))));
   }
-  const ok = results.flatMap((r, i) => (r.status === "fulfilled" ? [{ sort: jobs[i].sort, places: r.value }] : []));
+  const ok = results.flatMap((r, i) => (r.status === "fulfilled" ? [{ job: jobs[i], sort: jobs[i].sort, places: r.value }] : []));
   if (ok.length === 0 && results[0]?.status === "rejected") throw results[0].reason;
   return ok;
 }
@@ -196,27 +198,61 @@ function areaQueries(keywords: readonly string[], area: string) {
   return areaHints(area).flatMap((hint) => keywords.map((keyword) => `${hint} ${keyword}`));
 }
 
-/** "지역 힌트 × 키워드"로 검색한 뒤 기준점 반경 안의 장소만 가까운 순으로 (장소 고르기 추천) */
-export async function searchNearby(keywords: readonly string[], { center, area, radius }: AreaQuery) {
-  const lists = await runQueries(queryJobs(areaQueries(keywords, area)));
-  return dedupe(lists.flatMap((l) => l.places))
-    .map((p) => ({ ...p, distance: distanceMeters(center, p) }))
-    .filter((p) => p.distance <= radius)
-    .sort((a, b) => a.distance - b.distance);
+/** 기준점까지 거리를 채우고 반경 밖은 버린다 */
+function withinRadius(places: Place[], { center, radius }: AreaQuery) {
+  return places.map((p) => ({ ...p, distance: distanceMeters(center, p) })).filter((p) => p.distance <= radius);
+}
+
+/**
+ * "지역 힌트 × 키워드"로 검색한 뒤 반경 안, 해당 카테고리 업종만 가까운 순으로 (장소 고르기 추천).
+ * 지역 검색은 검색어와 무관한 가게(편의점·병원 등)도 섞어 주므로 업종으로 거른다.
+ */
+export async function searchNearby(category: Category, query: AreaQuery) {
+  const lists = await runQueries(queryJobs(areaQueries(category.keywords, query.area)));
+  const relevant = dedupe(lists.flatMap((l) => l.places)).filter((p) => isRelevantPlace(p.category, category.id));
+  return withinRadius(relevant, query).sort((a, b) => a.distance - b.distance);
 }
 
 /**
  * 지역 인기 장소: 리뷰 많은 순(sort=comment) 결과를 순위대로 번갈아 합친 뒤 정확도순으로 보충한다.
- * 네이버가 "인기 장소 목록"을 따로 주지 않아 블로그·카페 리뷰 수를 인기 지표로 쓴다.
+ * 네이버가 "인기 장소 목록"을 따로 주지 않아 블로그·카페 리뷰 수(누적)를 인기 지표로 쓴다.
  */
-export async function searchPopular(keywords: readonly string[], { center, area, radius }: AreaQuery, limit = 12) {
-  const lists = await runQueries(queryJobs(areaQueries(keywords, area)));
+export async function searchPopular(category: Category, query: AreaQuery, limit = 12) {
+  const lists = await runQueries(queryJobs(areaQueries(category.keywords, query.area)));
   const bySort = (sort: Sort) => lists.filter((l) => l.sort === sort).map((l) => l.places);
   const ranked = dedupe([...interleave(bySort("comment")), ...interleave(bySort("random"))]);
-  return ranked
-    .map((p) => ({ ...p, distance: distanceMeters(center, p) }))
-    .filter((p) => p.distance <= radius)
-    .slice(0, limit);
+  return withinRadius(
+    ranked.filter((p) => isRelevantPlace(p.category, category.id)),
+    query,
+  ).slice(0, limit);
+}
+
+const normalize = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+
+/**
+ * 요즘 뜨는 곳: 운영자가 관리하는 트렌드 목록(lib/course/trends.ts)을 선택 지역 근처에서 찾는다.
+ * 브랜드(match)는 매장 이름에 브랜드명이 있어야, 메뉴 유행은 해당 업종이어야 통과. 목록 순서 → 가까운 순.
+ */
+export async function searchTrending(trends: Trend[], query: AreaQuery, limit = 12) {
+  const hint = areaHints(query.area)[0];
+  // 트렌드마다 "지역 + 키워드"와 "키워드"(전국 대표 매장 중 반경 안) 두 번 검색
+  const jobs = trends.flatMap((t) => [...(hint ? [`${hint} ${t.keyword}`] : []), t.keyword].map((q) => ({ query: q, sort: "random" as const, trend: t })));
+  const lists = await runQueries(jobs);
+
+  const seen = new Set<string>();
+  const results: (Place & { distance: number })[] = [];
+  for (const trend of trends) {
+    const candidates = lists
+      .filter((l) => l.job.trend === trend)
+      .flatMap((l) => l.places)
+      .filter((p) => !seen.has(p.id) && isRelevantPlace(p.category))
+      .filter((p) => (trend.match ? normalize(p.name).includes(normalize(trend.match)) : isRelevantPlace(p.category, trend.categoryId)));
+    for (const p of withinRadius(candidates, query).sort((a, b) => a.distance - b.distance)) {
+      seen.add(p.id);
+      results.push({ ...p, badge: `🔥 ${trend.label}` });
+    }
+  }
+  return results.slice(0, limit);
 }
 
 /** 같은 이름의 다른 지점과 섞이지 않도록 "장소명 + 동네"로 검색한다 */

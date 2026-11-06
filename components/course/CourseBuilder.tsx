@@ -89,14 +89,6 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
         <RegionPicker value={region} onChange={(r) => dispatch({ type: "setRegion", region: r })} />
       </Card>
 
-      {naverSearchEnabled && (
-        <PopularPlaces
-          region={{ ...regionCenter, isHotspot: region.hotspotId !== null }}
-          usedIds={usedIds}
-          onAdd={(place, categoryId) => dispatch({ type: "appendPlace", place, categoryId })}
-        />
-      )}
-
       <Card
         title="데이트 코스"
         aside={
@@ -118,6 +110,15 @@ export default function CourseBuilder({ sharedCourse, naverSearchEnabled, siteUr
       >
         <CourseBlocks state={state} dispatch={dispatch} />
       </Card>
+
+      {/* 지역 → 코스 → 인기 장소 순: 인기 장소에서 담으면 바로 위 코스에 쌓인다 */}
+      {naverSearchEnabled && (
+        <PopularPlaces
+          region={{ ...regionCenter, isHotspot: region.hotspotId !== null }}
+          usedIds={usedIds}
+          onAdd={(place, categoryId) => dispatch({ type: "appendPlace", place, categoryId })}
+        />
+      )}
 
       {!hasCourse && (
         <Card id="templates" title="추천 코스로 바로 시작">

@@ -5,7 +5,7 @@ import PlaceDetail from "@/components/course/PlaceDetail";
 import PlaceThumb from "@/components/course/PlaceThumb";
 import { PlusIcon } from "@/components/ui/icons";
 import Sheet from "@/components/ui/Sheet";
-import { CATEGORIES, type CategoryId } from "@/lib/course/categories";
+import { CATEGORIES, inferCategoryId, type CategoryId } from "@/lib/course/categories";
 import type { LatLng, Place } from "@/lib/course/types";
 import { usePopularPlaces } from "@/lib/course/use-nearby-places";
 
@@ -13,7 +13,7 @@ type Props = {
   region: LatLng & { name: string; isHotspot: boolean };
   /** 이미 코스에 담긴 장소 id */
   usedIds: Set<string>;
-  onAdd: (place: Place, categoryId: CategoryId) => void;
+  onAdd: (place: Place, categoryId: CategoryId | null) => void;
 };
 
 /** "서울 마포구 동교로 123" → "마포구 동교로" */
@@ -21,13 +21,24 @@ function shortAddress(address: string) {
   return address.split(" ").slice(1, 3).join(" ");
 }
 
-/** 선택한 지역의 카테고리별 인기 장소 (리뷰 많은 순). 카드를 누르면 사진/리뷰 상세, 버튼으로 바로 담기 */
-export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
-  const [categoryId, setCategoryId] = useState<CategoryId>("food");
-  const [detail, setDetail] = useState<Place | null>(null);
-  const { places, loading, error } = usePopularPlaces(region, categoryId);
+type Tab = CategoryId | "trend";
 
-  const add = (place: Place) => onAdd(place, categoryId);
+const TABS: { id: Tab; label: string }[] = [{ id: "trend", label: "🔥 요즘 뜨는" }, ...CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.label}` }))];
+
+/** 탭별 추천 기준 안내 */
+const CRITERIA: Record<"trend" | "category", string> = {
+  trend: "요즘 SNS·기사에서 화제인 브랜드와 메뉴(웨이팅·오픈런 맛집 등)를 이 지역 근처에서 찾았어요.",
+  category: "네이버 블로그·카페 리뷰가 많은 순이에요. 편의점·병원·미용실 같은 생활 업종은 빼고 보여줘요.",
+};
+
+/** 선택한 지역의 요즘 뜨는 곳 + 카테고리별 인기 장소. 카드를 누르면 사진/리뷰 상세, 버튼으로 바로 담기 */
+export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
+  const [tab, setTab] = useState<Tab>("trend");
+  const [detail, setDetail] = useState<Place | null>(null);
+  const { places, loading, error } = usePopularPlaces(region, tab);
+
+  // 요즘 뜨는 곳은 업종으로 카테고리를 추정해 담는다
+  const add = (place: Place) => onAdd(place, tab === "trend" ? inferCategoryId(place.category) : tab);
 
   return (
     <section id="popular" className="flex scroll-mt-24 flex-col gap-5 rounded-card bg-white p-5 shadow-card">
@@ -35,27 +46,31 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
         <h2 className="text-lg font-bold text-ink">
           <span className="text-brand">{region.name}</span> 인기 장소
         </h2>
-        <p className="text-[13px] text-ink-muted">블로그·카페 리뷰가 많은 순이에요. 마음에 들면 바로 코스에 담아보세요.</p>
+        <p className="text-[13px] leading-5 text-ink-muted">{CRITERIA[tab === "trend" ? "trend" : "category"]}</p>
       </div>
 
       <div className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
-        {CATEGORIES.map((c) => (
+        {TABS.map((t) => (
           <button
-            key={c.id}
+            key={t.id}
             type="button"
-            onClick={() => setCategoryId(c.id)}
+            onClick={() => setTab(t.id)}
             className={`h-9 shrink-0 rounded-full px-3.5 text-sm font-semibold transition-colors ${
-              c.id === categoryId ? "bg-ink text-white" : "bg-surface text-ink-sub hover:bg-line-soft"
+              t.id === tab ? "bg-ink text-white" : "bg-surface text-ink-sub hover:bg-line-soft"
             }`}
           >
-            {c.emoji} {c.label}
+            {t.label}
           </button>
         ))}
       </div>
 
       {error && <p className="py-8 text-center text-sm text-danger">{error}</p>}
       {!loading && !error && places.length === 0 && (
-        <p className="py-8 text-center text-sm text-ink-muted">이 지역에서 찾은 장소가 없어요. 다른 카테고리나 세부 지역을 골라보세요.</p>
+        <p className="py-8 text-center text-sm text-ink-muted">
+          {tab === "trend"
+            ? "이 지역 근처엔 아직 요즘 뜨는 곳이 없어요. 세부 지역을 해제해 시·도 전체로 넓히거나 다른 카테고리를 골라보세요."
+            : "이 지역에서 찾은 장소가 없어요. 다른 카테고리나 세부 지역을 골라보세요."}
+        </p>
       )}
 
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -87,6 +102,11 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
                     <span className="line-clamp-1 text-xs text-ink-muted">
                       {place.category.split(" > ").slice(-1)[0]} · {shortAddress(place.address)}
                     </span>
+                    {place.badge && (
+                      <span className="mt-1 w-fit max-w-full truncate rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-semibold text-danger">
+                        {place.badge}
+                      </span>
+                    )}
                   </span>
                 </button>
                 <button

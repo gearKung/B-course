@@ -15,6 +15,8 @@ export type Place = LatLng & {
   distance?: number;
   /** 홈페이지 등 대표 링크. 키워드 검색 결과에서만 채워짐 */
   link?: string;
+  /** 추천 이유 표시 (예: "🔥 과일 찹쌀떡 오픈런"). 요즘 뜨는 곳 목록에서만 채워짐 */
+  badge?: string;
 };
 
 export type PlacePhoto = {
