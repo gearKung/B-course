@@ -294,8 +294,57 @@ function trendBadge(trend: Trend & { growth?: number | null }) {
   return growth >= 1.2 ? `🔥 ${name} +${Math.round((growth - 1) * 100)}%` : `🔥 ${name}`;
 }
 
-/** 자동 후보에서 키워드와 직접 관련 없는 가게는 트렌드당 이만큼만 (예: "빼빼로데이"에 쉬폰케이크 집) */
-const MAX_LOOSE_PER_TREND = 1;
+/** 블로그 근거 확인: 가게당 블로그 글 몇 개를 볼지 / 그중 몇 개가 가게 이름과 키워드를 함께 언급해야 하는지 */
+const EVIDENCE_POSTS = "10";
+const EVIDENCE_MIN_POSTS = 2;
+/** 트렌드 하나에서 근거를 확인해 볼 최대 가게 수 (블로그 검색 호출 상한) */
+const EVIDENCE_MAX_CHECKS = 5;
+const DAY_SECONDS = 60 * 60 * 24;
+
+/** 가게 이름에서 근거 확인에 쓸 고유한 단어 ("코트야드 메리어트 서울 명동 모모카페" → 코트야드, 메리어트, 모모카페) */
+const GENERIC_NAME_WORDS = /^(서울|카페|본점|호텔|뷔페|레스토랑|베이커리|다이닝|라운지|디저트|맛집|식당|키친|하우스)$/;
+function nameTokens(place: Place) {
+  const regionWords = new Set(areaHints(place.address));
+  return place.name
+    .split(/\s+/)
+    .filter((t) => t.length >= 2 && !GENERIC_NAME_WORDS.test(t) && !regionWords.has(t) && !/(점|역)$/.test(t))
+    .map(normalize);
+}
+
+/**
+ * 이 가게가 정말 이 트렌드(메뉴)와 관련 있는지:
+ * 1) 가게 이름·업종에 키워드가 있으면 바로 통과 ("OO베이글" ↔ 베이글)
+ * 2) 아니면 "가게 이름 + 키워드" 블로그 글 중 둘을 함께 언급한 글이 EVIDENCE_MIN_POSTS개 이상이어야 통과
+ *    (그냥 뷔페인 곳이 "딸기뷔페" 검색에 섞여 나오는 경우를 거른다)
+ */
+async function hasTrendEvidence(place: Place, trend: Trend) {
+  const keys = [trend.keyword, ...(trend.searchTerms ?? [])].map(normalize);
+  const own = normalize(`${place.name} ${place.category}`);
+  if (keys.some((k) => own.includes(k))) return true;
+
+  const tokens = nameTokens(place);
+  if (tokens.length === 0) return false;
+  const posts = await hubGet<NaverBlogItem>(
+    "blog",
+    { query: `${placeQuery(place.name, place.address)} ${trend.keyword}`, display: EVIDENCE_POSTS, sort: "sim" },
+    DAY_SECONDS,
+  );
+  const mentions = posts.filter((p) => {
+    const text = normalize(cleanText(`${p.title} ${p.description}`));
+    return keys.some((k) => text.includes(k)) && tokens.some((t) => text.includes(t));
+  });
+  return mentions.length >= EVIDENCE_MIN_POSTS;
+}
+
+/** 가까운 순으로 근거를 확인해 max곳까지 고른다. 확인 실패(오류)는 근거 없음으로 본다 */
+async function pickWithEvidence<T extends Place>(places: T[], trend: Trend, max: number) {
+  const picked: T[] = [];
+  for (const place of places.slice(0, EVIDENCE_MAX_CHECKS)) {
+    if (await hasTrendEvidence(place, trend).catch(() => false)) picked.push(place);
+    if (picked.length >= max) break;
+  }
+  return picked;
+}
 
 export async function searchTrending(trends: (Trend & { growth?: number | null })[], query: AreaQuery, limit = 12) {
   const hint = areaHints(query.area)[0];
@@ -303,7 +352,7 @@ export async function searchTrending(trends: (Trend & { growth?: number | null }
   const jobs = trends.flatMap((t) => [...(hint ? [`${hint} ${t.keyword}`] : []), t.keyword].map((q) => ({ query: q, sort: "random" as const, trend: t })));
   const lists = await runQueries(jobs);
 
-  const perTrend = trends.map((trend) => {
+  const perTrend = await Promise.all(trends.map(async (trend) => {
     const candidates = dedupe(lists.filter((l) => l.job.trend === trend).flatMap((l) => l.places))
       .filter((p) => isRelevantPlace(p.category))
       .filter((p) => {
@@ -314,15 +363,12 @@ export async function searchTrending(trends: (Trend & { growth?: number | null }
       });
     const nearest = limitPerBrand(withinArea(candidates, query).sort((a, b) => a.distance - b.distance));
     const badge = trendBadge(trend);
+    // 브랜드(한정선 등)는 매장 이름으로 이미 확인됨
     if (trend.match) return nearest.slice(0, 1).map((p) => ({ ...p, badge }));
-    if (trend.categoryId) return nearest.slice(0, MAX_PER_MENU_TREND).map((p) => ({ ...p, badge }));
-
-    // 자동 후보: 가게 이름이나 업종에 키워드가 들어간 곳을 우선, 없으면 검색 상위 1곳만
-    const key = normalize(trend.keyword);
-    const direct = nearest.filter((p) => normalize(p.name).includes(key) || normalize(p.category).includes(key));
-    const picked = direct.length > 0 ? direct.slice(0, MAX_PER_MENU_TREND) : nearest.slice(0, MAX_LOOSE_PER_TREND);
+    // 메뉴 유행(딸기뷔페·소금빵 등)과 자동 후보는 근거가 있는 곳만. 애매하면 이 키워드에서 뺀다
+    const picked = await pickWithEvidence(nearest, trend, MAX_PER_MENU_TREND);
     return picked.map((p) => ({ ...p, badge }));
-  });
+  }));
 
   return limitPerBrand(interleave(perTrend)).slice(0, limit);
 }
