@@ -14,7 +14,7 @@ import type { NextRequest } from "next/server";
  * 완전히 막으려면 Upstash Redis 같은 공유 저장소로 카운터를 옮기면 된다.
  */
 
-export type Endpoint = "search" | "nearby" | "popular" | "photos" | "reviews";
+export type Endpoint = "search" | "nearby" | "popular" | "photos" | "reviews" | "trends";
 
 /** perMinute: IP당 분당 요청 수 / cost: 요청 1번에 드는 대략적인 네이버 API 호출 수 */
 const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
@@ -25,6 +25,8 @@ const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
   // 인기 장소 카드·추천 목록 썸네일마다 1번씩 불러서 넉넉하게
   photos: { perMinute: 150, cost: 1 },
   reviews: { perMinute: 30, cost: 1 },
+  // 하루 한 번 계산한 결과를 돌려줄 뿐이라 네이버 호출 비용 없음
+  trends: { perMinute: 10, cost: 0 },
 };
 
 /** IP 하나가 하루에 쓸 수 있는 네이버 호출 수. 많이 쓰는 사용자도 하루 ~700 정도라 여유 있게 */

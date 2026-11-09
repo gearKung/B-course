@@ -19,11 +19,20 @@ export type Trend = {
   label: string;
   searchTerms?: string[];
   match?: string;
-  categoryId: CategoryId;
+  /** 없으면(블로그에서 자동으로 찾은 후보) 이름에 키워드가 들어간 가게나 카페·식당·바 업종이면 통과 */
+  categoryId?: CategoryId;
+  /** manual: 아래 TRENDS에 적은 후보 / blog: 최신 블로그 글에서 자동으로 찾은 후보 (lib/trend-discovery.ts) */
+  source?: "manual" | "blog";
 };
 
 /** 순위 계산 결과. growth: 최근 1주 ÷ 직전 3주 평균 검색량 (1.5 = 50% 증가). 계산 못 했으면 null */
 export type RankedTrend = Trend & { growth: number | null };
+
+/**
+ * 자동 수집에서 제외할 단어. 블로그에서 자주 나오지만 유행 키워드가 아닌 말이 "요즘 뜨는"에 걸리면 여기 추가한다.
+ * (/api/trends 에서 오늘 뽑힌 후보와 점수를 볼 수 있다)
+ */
+export const EXCLUDED_TREND_TERMS: string[] = [];
 
 /** "요즘 뜨는" 탭에 한 번에 싣는 트렌드 수 (트렌드 1개당 지역 검색 2회) */
 export const TRENDING_SLOTS = 6;

@@ -1,6 +1,6 @@
 import "server-only";
 import { distanceMeters } from "@/lib/course/geo";
-import { isRelevantPlace, type Category } from "@/lib/course/categories";
+import { inferCategoryId, isRelevantPlace, type Category, type CategoryId } from "@/lib/course/categories";
 import { isInProvince } from "@/lib/course/regions";
 import type { Trend } from "@/lib/course/trends";
 import type { LatLng, Place, PlacePhoto, PlaceReview } from "@/lib/course/types";
@@ -264,6 +264,9 @@ const MAX_PER_MENU_TREND = 3;
  * 브랜드(match)는 매장 이름에 브랜드명이 있어야, 메뉴 유행은 해당 업종이어야 통과.
  * 트렌드별로 가까운 곳을 고른 뒤 트렌드끼리 번갈아 섞어 한 브랜드가 목록을 차지하지 않게 한다.
  */
+/** 자동으로 찾은 트렌드(업종 모름)에서 받아 줄 업종 */
+const TREND_FOOD_CATEGORIES = new Set<CategoryId>(["cafe", "food", "bar"]);
+
 /** "🔥 소금빵 맛집 · 검색 +80%" — 데이터랩 증가율이 20% 이상일 때만 붙인다 */
 function trendBadge(trend: Trend & { growth?: number | null }) {
   const growth = trend.growth ?? 0;
@@ -279,7 +282,12 @@ export async function searchTrending(trends: (Trend & { growth?: number | null }
   const perTrend = trends.map((trend) => {
     const candidates = dedupe(lists.filter((l) => l.job.trend === trend).flatMap((l) => l.places))
       .filter((p) => isRelevantPlace(p.category))
-      .filter((p) => (trend.match ? normalize(p.name).includes(normalize(trend.match)) : isRelevantPlace(p.category, trend.categoryId)));
+      .filter((p) => {
+        if (trend.match) return normalize(p.name).includes(normalize(trend.match));
+        if (trend.categoryId) return isRelevantPlace(p.category, trend.categoryId);
+        // 블로그에서 자동으로 찾은 키워드: 브랜드인지 메뉴인지 모르니 이름에 키워드가 있거나 먹거리 업종이면 통과
+        return normalize(p.name).includes(normalize(trend.keyword)) || TREND_FOOD_CATEGORIES.has(inferCategoryId(p.category) ?? "stay");
+      });
     const nearest = limitPerBrand(withinArea(candidates, query).sort((a, b) => a.distance - b.distance));
     return nearest.slice(0, trend.match ? 1 : MAX_PER_MENU_TREND).map((p) => ({ ...p, badge: trendBadge(trend) }));
   });
@@ -300,6 +308,12 @@ export async function searchPlacePhotos(name: string, address: string): Promise<
 }
 
 /** 장소 블로그 리뷰 (블로그 검색 상위 결과). 하루 캐시 */
+/** 트렌드 자동 수집용: 검색어의 최신 블로그 글 제목·요약 (sort=date, 최대 100건) */
+export async function searchRecentBlogPosts(query: string, revalidate: number) {
+  const items = await hubGet<NaverBlogItem>("blog", { query, display: "100", sort: "date" }, revalidate);
+  return items.map((i) => ({ id: i.link, text: `${cleanText(i.title)} ${cleanText(i.description)}`, date: i.postdate }));
+}
+
 export async function searchPlaceReviews(name: string, address: string): Promise<PlaceReview[]> {
   const items = await hubGet<NaverBlogItem>("blog", { query: placeQuery(name, address), display: "3", sort: "sim" }, 60 * 60 * 24);
   return items.map((i) => ({

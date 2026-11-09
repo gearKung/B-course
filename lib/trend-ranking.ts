@@ -1,22 +1,30 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { TRENDING_SLOTS, TRENDS, type RankedTrend, type Trend } from "@/lib/course/trends";
+import { discoverTrendTerms, type DiscoveredTerm } from "@/lib/trend-discovery";
 
 /**
- * 트렌드 후보(lib/course/trends.ts)를 네이버 데이터랩 검색어 트렌드로 순위 매긴다.
+ * "요즘 뜨는" 순위: 운영자 후보(lib/course/trends.ts) + 최신 블로그 글에서 자동으로 찾은 후보(lib/trend-discovery.ts)를
+ * 네이버 데이터랩 검색어 트렌드로 검증해 많이 오른 순으로 고른다.
  *
- * 최근 7일 평균 검색량 ÷ 직전 21일 평균 검색량 = growth. 많이 오른 순으로 TRENDING_SLOTS개.
+ * growth = 최근 7일 평균 검색량 ÷ 직전 21일 평균 검색량.
  * 데이터랩 값은 요청 안에서 최댓값을 100으로 둔 상대값이라 요청(5개 묶음)끼리는 크기를 비교할 수 없지만,
  * growth는 같은 키워드의 기간 비교라 묶음이 달라도 비교할 수 있다.
  *
- * 하루 한 번만 계산한다 (후보 10개 → 데이터랩 호출 2회/일).
- * NAVER API HUB 애플리케이션에 "검색어 트렌드" API가 추가돼 있어야 하며, 실패하면 후보 순서대로 보여준다.
+ * - 운영자 후보: 최근 1주 검색이 있으면 순위에 오른다
+ * - 자동 후보: 실제로 검색량이 오른 것(growth ≥ BLOG_MIN_GROWTH)만. 블로그에서 잘못 뽑힌 단어를 걸러내는 장치
+ *
+ * 하루 한 번만 계산한다 (블로그 검색 11회 + 데이터랩 최대 5회/일).
+ * NAVER API HUB 애플리케이션에 "검색어 트렌드" API가 추가돼 있어야 하며, 실패하면 운영자 후보 순서대로 보여준다.
  */
 const TREND_URL = "https://naverapihub.apigw.ntruss.com/search-trend/v1/search";
+const DAY = 86400;
 /** 데이터랩 한 요청에 넣을 수 있는 주제어 묶음 수 */
 const GROUPS_PER_REQUEST = 5;
 const RECENT_DAYS = 7;
 const BASE_DAYS = 21;
+/** 자동 후보가 순위에 오르려면 최근 1주 검색량이 직전 3주보다 이만큼 늘어야 한다 */
+const BLOG_MIN_GROWTH = 1.2;
 /** 실패 후 이 시간 동안은 다시 부르지 않는다 (키 미설정 등으로 매 요청마다 실패 호출하지 않도록) */
 const FAILURE_BACKOFF_MS = 60 * 60 * 1000;
 
@@ -59,40 +67,76 @@ function growthOf(data: { period: string; ratio: number }[], dates: string[]) {
   return base === 0 ? 5 : Math.min(5, recent / base);
 }
 
-async function rankTrends(): Promise<RankedTrend[]> {
+/** 운영자 후보와 겹치는 자동 후보는 뺀다 ("두쫀쿠"가 이미 있으면 "두쫀쿠" 자동 후보는 불필요) */
+function blogTrends(terms: DiscoveredTerm[]): Trend[] {
+  const manual = TRENDS.flatMap((t) => [t.keyword, ...(t.searchTerms ?? [])]);
+  return terms
+    .filter(({ term }) => !manual.some((m) => m.includes(term) || term.includes(m)))
+    .map(({ term }) => ({ keyword: term, label: `${term} 요즘 화제`, source: "blog" as const }));
+}
+
+export type TrendReport = {
+  updatedAt: string;
+  /** 순위에 오른 트렌드 (많이 오른 순, 전체) */
+  ranked: RankedTrend[];
+  /** 블로그에서 자동으로 찾은 후보와 점수 (튜닝용) */
+  discovered: DiscoveredTerm[];
+  discoveryError: string | null;
+};
+
+async function buildReport(): Promise<TrendReport> {
+  let discovered: DiscoveredTerm[] = [];
+  let discoveryError: string | null = null;
+  try {
+    discovered = await discoverTrendTerms(DAY);
+  } catch (err) {
+    // 자동 수집이 실패해도 운영자 후보로는 순위를 낸다
+    discoveryError = err instanceof Error ? err.message : String(err);
+  }
+
+  const candidates: Trend[] = [...TRENDS.map((t) => ({ ...t, source: "manual" as const })), ...blogTrends(discovered)];
+
   const totalDays = BASE_DAYS + RECENT_DAYS;
   // 어제까지 28일 (오늘 데이터는 아직 다 쌓이지 않음)
   const dates = Array.from({ length: totalDays }, (_, i) => kstDate(totalDays - i));
-  const startDate = dates[0];
-  const endDate = dates[dates.length - 1];
-
   const growth = new Map<string, number>();
-  for (let i = 0; i < TRENDS.length; i += GROUPS_PER_REQUEST) {
-    const batch = TRENDS.slice(i, i + GROUPS_PER_REQUEST);
-    for (const result of await fetchRatios(batch, startDate, endDate)) {
+  for (let i = 0; i < candidates.length; i += GROUPS_PER_REQUEST) {
+    const batch = candidates.slice(i, i + GROUPS_PER_REQUEST);
+    for (const result of await fetchRatios(batch, dates[0], dates[dates.length - 1])) {
       growth.set(result.title, growthOf(result.data, dates));
     }
   }
 
-  return TRENDS.map((t) => ({ ...t, growth: growth.get(t.keyword) ?? 0 }))
-    .filter((t) => t.growth > 0) // 최근 1주 검색이 없는 후보는 뺀다
-    .sort((a, b) => (b.growth ?? 0) - (a.growth ?? 0));
+  const ranked = candidates
+    .map((t) => ({ ...t, growth: growth.get(t.keyword) ?? 0 }))
+    .filter((t) => (t.source === "blog" ? t.growth >= BLOG_MIN_GROWTH : t.growth > 0))
+    .sort((a, b) => b.growth - a.growth);
+
+  return { updatedAt: new Date().toISOString(), ranked, discovered, discoveryError };
 }
 
-const cachedRanking = unstable_cache(rankTrends, ["trend-ranking-v1"], { revalidate: 86400 });
+const cachedReport = unstable_cache(buildReport, ["trend-report-v2"], { revalidate: DAY });
 
 let lastFailure = 0;
 
-/** "요즘 뜨는" 탭에 쓸 트렌드 (많이 오른 순). 데이터랩을 못 쓰면 후보 순서대로 */
-export async function getRankedTrends(): Promise<RankedTrend[]> {
-  const fallback = TRENDS.slice(0, TRENDING_SLOTS).map((t) => ({ ...t, growth: null }));
-  if (Date.now() - lastFailure < FAILURE_BACKOFF_MS) return fallback;
+function fallbackTrends(): RankedTrend[] {
+  return TRENDS.slice(0, TRENDING_SLOTS).map((t) => ({ ...t, source: "manual", growth: null }));
+}
+
+/** 오늘의 트렌드 계산 결과 (/api/trends 확인용). 데이터랩을 못 쓰면 null */
+export async function getTrendReport(): Promise<TrendReport | null> {
+  if (Date.now() - lastFailure < FAILURE_BACKOFF_MS) return null;
   try {
-    const ranked = await cachedRanking();
-    return ranked.length > 0 ? ranked.slice(0, TRENDING_SLOTS) : fallback;
+    return await cachedReport();
   } catch (err) {
     lastFailure = Date.now();
     console.warn("[trend-ranking] 데이터랩 순위 계산 실패, 기본 순서 사용:", err instanceof Error ? err.message : err);
-    return fallback;
+    return null;
   }
+}
+
+/** "요즘 뜨는" 탭에 쓸 트렌드 (많이 오른 순 TRENDING_SLOTS개). 데이터랩을 못 쓰면 운영자 후보 순서대로 */
+export async function getRankedTrends(): Promise<RankedTrend[]> {
+  const report = await getTrendReport();
+  return report && report.ranked.length > 0 ? report.ranked.slice(0, TRENDING_SLOTS) : fallbackTrends();
 }
