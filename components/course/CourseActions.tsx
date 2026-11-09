@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { distanceMeters } from "@/lib/course/geo";
-import { MAX_WAYPOINTS, naverAppRouteUrl, naverWebRouteUrl, type RouteMode } from "@/lib/course/naver-links";
+import { MAX_WAYPOINTS } from "@/lib/course/naver-links";
+import { droppedWaypoints as countDropped, openNaverRoute } from "@/lib/course/open-route";
 import { filledStops } from "@/lib/course/reducer";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { buildShareUrl } from "@/lib/course/share";
@@ -18,9 +18,6 @@ type Props = {
 
 const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-/** 모든 구간이 이 거리 이하면 도보, 아니면 자차로 길찾기를 연다 (이동 수단은 네이버 지도에서 바꿀 수 있음) */
-const WALKABLE_LEG_METERS = 1200;
-
 /** 카카오톡 공유 + 링크 공유 + 네이버 지도 길찾기 */
 export default function CourseActions({ state, siteUrl, onTitleChange }: Props) {
   const [toast, setToast] = useState<string | null>(null);
@@ -28,10 +25,7 @@ export default function CourseActions({ state, siteUrl, onTitleChange }: Props) 
   const places = filledStops(state.stops).map((s) => s.place);
   const canRoute = places.length >= 2;
 
-  // 대중교통은 경유지를 지원하지 않아 중간 장소가 빠지므로, 경유지가 유지되는 도보/자차로만 연다
-  const longestLeg = places.slice(1).reduce((max, p, i) => Math.max(max, distanceMeters(places[i], p)), 0);
-  const routeMode: RouteMode = longestLeg <= WALKABLE_LEG_METERS ? "walk" : "car";
-  const droppedWaypoints = Math.max(0, places.length - 2 - MAX_WAYPOINTS);
+  const droppedWaypoints = countDropped(places);
 
   // 클릭 즉시 공유 팝업을 띄울 수 있도록 SDK를 미리 로드
   useEffect(() => {
@@ -96,22 +90,8 @@ export default function CourseActions({ state, siteUrl, onTitleChange }: Props) 
     }
   }
 
-  function handleRoute() {
-    const webUrl = naverWebRouteUrl(places, routeMode);
-    if (!webUrl) return;
-    if (!isMobile()) {
-      window.open(webUrl, "_blank", "noopener,noreferrer");
-      return;
-    }
-    const appUrl = naverAppRouteUrl(places, window.location.origin, routeMode);
-    if (!appUrl) return;
-    // 앱이 없으면 페이지가 그대로 보이므로 웹 길찾기로 대체
-    const fallback = setTimeout(() => {
-      if (document.visibilityState === "visible") window.location.href = webUrl;
-    }, 1500);
-    document.addEventListener("visibilitychange", () => clearTimeout(fallback), { once: true });
-    window.location.href = appUrl;
-  }
+  // 대중교통은 경유지가 빠지므로 도보/자차로 연다 (lib/course/open-route.ts)
+  const handleRoute = () => openNaverRoute(places);
 
   const routeHint = !canRoute
     ? "장소를 2곳 이상 담으면 경로를 볼 수 있어요"

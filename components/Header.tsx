@@ -20,7 +20,10 @@ export default function Header() {
               🔥 인기 장소
             </Link>
           )}
-          <Link href="/#share" className={`${navLink} text-ink-sub hover:bg-surface`}>
+          <Link href="/glamping" className={`${navLink} text-ink-sub hover:bg-surface`}>
+            🏕️ 글램핑
+          </Link>
+          <Link href="/#share" className={`${navLink} hidden text-ink-sub hover:bg-surface sm:block`}>
             코스 공유
           </Link>
         </nav>

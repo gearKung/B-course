@@ -15,7 +15,8 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = req.nextUrl;
   const center = parseKoreanLatLng(searchParams.get("lat"), searchParams.get("lng"));
-  const area = cleanParam(searchParams.get("area"), 100);
+  // 두 장소 사이 추천은 "앞 주소|뒤 주소"라 길다
+  const area = cleanParam(searchParams.get("area"), 200);
   const category = getCategory(searchParams.get("category"));
   const radius = Number(searchParams.get("radius"));
 

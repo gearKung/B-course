@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { PROVINCES } from "@/lib/course/regions";
+import { GLAMPING_AREAS } from "@/lib/glamping";
 import { SITE_URL } from "@/lib/site";
 
 /** 실제 HTML 페이지만 담는다 (RSS는 서치어드바이저/서치 콘솔에 별도로 제출) */
@@ -15,5 +16,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.7,
     })),
   ]);
-  return [{ url: SITE_URL, lastModified: now, changeFrequency: "weekly", priority: 1 }, ...areas];
+  // 글램핑 1박 2일 가이드
+  const glamping: MetadataRoute.Sitemap = [
+    { url: `${SITE_URL}/glamping`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.8 },
+    ...GLAMPING_AREAS.map((a) => ({ url: `${SITE_URL}/glamping/${a.id}`, lastModified: now, changeFrequency: "daily" as const, priority: 0.8 })),
+  ];
+  return [{ url: SITE_URL, lastModified: now, changeFrequency: "weekly", priority: 1 }, ...glamping, ...areas];
 }

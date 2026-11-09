@@ -1,0 +1,211 @@
+import "server-only";
+import { getCategory, type CategoryId } from "@/lib/course/categories";
+import { distanceMeters } from "@/lib/course/geo";
+import { newStopKey } from "@/lib/course/reducer";
+import { isInProvince } from "@/lib/course/regions";
+import { encodeCourse, SHARE_PARAM } from "@/lib/course/share";
+import type { CourseSnapshot, CourseStop, Place } from "@/lib/course/types";
+import { isNaverSearchEnabled, searchBlogTexts, searchLocalMany, searchPopular } from "@/lib/naver-local";
+
+/**
+ * 글램핑 1박 2일 가이드 (/glamping, /glamping/가평 …).
+ * 네이버 API로는 가격·빈 날짜·시설을 알 수 없어서 목록만으론 예약 사이트를 이길 수 없다.
+ * 대신 "글램핑장 + 주변 장보기·볼거리·카페·맛집"을 1박 2일 코스로 묶어 주는 것이 이 페이지의 핵심이다.
+ */
+
+export type GlampingArea = {
+  id: string;
+  name: string;
+  provinceId: string;
+  lat: number;
+  lng: number;
+  /** 서울에서 차로 가는 대략적인 시간 (안내용) */
+  fromSeoul: string;
+  /** 지역 소개 (페이지 본문·설명) */
+  intro: string;
+  /** 대표 볼거리 (소개 문구용) */
+  sights: string[];
+};
+
+/** 처음엔 서울 근교 4곳으로 시작 (반응을 보고 늘린다) */
+export const GLAMPING_AREAS: GlampingArea[] = [
+  {
+    id: "gapyeong",
+    name: "가평",
+    provinceId: "gyeonggi",
+    lat: 37.8315,
+    lng: 127.5105,
+    fromSeoul: "차로 약 1시간~1시간 30분",
+    intro: "북한강과 계곡을 끼고 있어 서울 근교에서 글램핑장이 가장 많이 모여 있는 곳이에요. 물놀이와 섬 나들이를 함께 즐기기 좋아요.",
+    sights: ["자라섬", "남이섬", "쁘띠프랑스"],
+  },
+  {
+    id: "yangpyeong",
+    name: "양평",
+    provinceId: "gyeonggi",
+    lat: 37.4917,
+    lng: 127.4875,
+    fromSeoul: "차로 약 1시간",
+    intro: "남한강을 따라 강변 글램핑장과 카페가 많아요. 서울에서 가까워 금요일 퇴근 후 출발하기에도 부담이 적어요.",
+    sights: ["두물머리", "세미원", "용문사"],
+  },
+  {
+    id: "pocheon",
+    name: "포천",
+    provinceId: "gyeonggi",
+    lat: 37.8949,
+    lng: 127.2003,
+    fromSeoul: "차로 약 1시간~1시간 30분",
+    intro: "산과 호수에 둘러싸인 조용한 글램핑장이 많아요. 계곡과 온천, 산정호수 같은 나들이 코스를 함께 넣기 좋아요.",
+    sights: ["산정호수", "포천아트밸리", "허브아일랜드"],
+  },
+  {
+    id: "hongcheon",
+    name: "홍천",
+    provinceId: "gangwon",
+    lat: 37.697,
+    lng: 127.8888,
+    fromSeoul: "차로 약 1시간 30분~2시간",
+    intro: "홍천강 강변을 따라 물놀이와 캠핑을 함께 즐기는 글램핑장이 많아요. 조금 멀지만 그만큼 한적하게 쉬기 좋아요.",
+    sights: ["홍천강", "비발디파크", "알파카월드"],
+  },
+];
+
+export function findGlampingArea(id: string) {
+  return GLAMPING_AREAS.find((a) => a.id === id) ?? null;
+}
+
+/** 하루 한 번만 다시 검색 (페이지 갱신 주기와 같게. route의 revalidate와 맞출 것) */
+const DAY = 86400;
+/** 군 단위라 넓게 */
+const AREA_RADIUS = 25000;
+const GLAMPING_LIMIT = 10;
+const MART_LIMIT = 4;
+const NEARBY_LIMIT = 6;
+
+/** 글램핑·캠핑 숙소로 볼 업종/이름 */
+const GLAMPING_PATTERN = /글램핑|캠핑|야영|카라반|오토캠/;
+const MART_PATTERN = /마트|슈퍼|하나로|식자재|정육/;
+
+/** 블로그 글에서 찾는 특징. 글 2개 이상에서 나오면 태그를 붙인다 (예약 전 확인 필요한 추정치) */
+const FEATURES: { label: string; pattern: RegExp }[] = [
+  { label: "🐶 반려견 동반", pattern: /애견|반려견|강아지|댕댕|펫/ },
+  { label: "🔥 개별 바비큐", pattern: /개별\s?(바베큐|바비큐|비비큐|bbq)/i },
+  { label: "🏊 수영장", pattern: /수영장|온수풀|풀장|키즈풀/ },
+  { label: "💧 계곡·강 물놀이", pattern: /계곡|강변|물놀이/ },
+  { label: "♨️ 개별 화장실·샤워", pattern: /개별\s?(화장실|샤워)/ },
+];
+const FEATURE_MIN_POSTS = 2;
+
+export type Glamping = Place & { features: string[] };
+export type GlampingGuide = {
+  glampings: Glamping[];
+  marts: Place[];
+  nearby: { category: CategoryId; title: string; places: Place[] }[];
+  /** 자동으로 묶은 1박 2일 코스 (없으면 null) */
+  course: CourseSnapshot | null;
+  /** 홈에서 이 코스를 바로 여는 주소 (/?c=...) */
+  coursePath: string | null;
+};
+
+function inArea(area: GlampingArea, places: Place[]) {
+  return places
+    .filter((p) => isInProvince(area.provinceId, p.address))
+    .map((p) => ({ ...p, distance: distanceMeters(area, p) }))
+    .filter((p) => p.distance <= AREA_RADIUS);
+}
+
+async function featuresOf(place: Place) {
+  const texts = await searchBlogTexts(`${place.name} 글램핑`, DAY).catch(() => []);
+  return FEATURES.filter((f) => texts.filter((t) => f.pattern.test(t)).length >= FEATURE_MIN_POSTS).map((f) => f.label);
+}
+
+async function findGlampings(area: GlampingArea): Promise<Glamping[]> {
+  const found = await searchLocalMany([`${area.name} 글램핑`, `${area.name} 글램핑장`, `${area.name} 카라반`], DAY);
+  const glampings = inArea(area, found)
+    .filter((p) => GLAMPING_PATTERN.test(p.category) || GLAMPING_PATTERN.test(p.name))
+    .slice(0, GLAMPING_LIMIT);
+  // 글램핑장마다 블로그 글 1번 검색 (하루 캐시)
+  const features = await Promise.all(glampings.map(featuresOf));
+  return glampings.map((g, i) => ({ ...g, features: features[i] }));
+}
+
+async function findMarts(area: GlampingArea) {
+  const found = await searchLocalMany([`${area.name} 하나로마트`, `${area.name} 마트`], DAY).catch(() => []);
+  return inArea(area, found)
+    .filter((p) => MART_PATTERN.test(p.category) || MART_PATTERN.test(p.name))
+    .slice(0, MART_LIMIT);
+}
+
+const NEARBY_SECTIONS: { category: CategoryId; title: string }[] = [
+  { category: "tour", title: "가볼만한 곳" },
+  { category: "cafe", title: "카페" },
+  { category: "food", title: "맛집" },
+];
+
+async function findNearby(area: GlampingArea) {
+  const query = { center: { lat: area.lat, lng: area.lng }, area: area.name, radius: AREA_RADIUS, provinceId: area.provinceId };
+  const results = await Promise.allSettled(
+    NEARBY_SECTIONS.map((s) => searchPopular(getCategory(s.category)!, query, NEARBY_LIMIT, DAY)),
+  );
+  return NEARBY_SECTIONS.map((s, i) => {
+    const r = results[i];
+    return { ...s, places: r.status === "fulfilled" ? r.value : [] };
+  });
+}
+
+/** 코스에 넣을 땐 화면용 필드(features·distance)를 뺀 장소 정보만 */
+function asPlace(g: Place): Place {
+  return { id: g.id, name: g.name, category: g.category, address: g.address, lat: g.lat, lng: g.lng, link: g.link };
+}
+
+/** 기준(글램핑장)에서 가장 가까운 곳 */
+function nearestTo(base: Place, places: Place[]) {
+  return [...places].sort((a, b) => distanceMeters(base, a) - distanceMeters(base, b))[0] ?? null;
+}
+
+function stop(place: Place, categoryId: CategoryId | null, extra: Partial<CourseStop> = {}): CourseStop {
+  return { key: newStopKey(), place, categoryId, memo: "", ...extra };
+}
+
+/**
+ * 1위 글램핑장을 숙소로, 그 근처 볼거리·장보기(첫째 날)와 카페·맛집(둘째 날)을 묶는다.
+ * 2·3위 글램핑장은 숙소의 Plan B 후보로 넣어 예약이 마감이면 바로 바꿀 수 있게 한다.
+ */
+function buildCourse(area: GlampingArea, glampings: Glamping[], marts: Place[], nearby: GlampingGuide["nearby"]): CourseSnapshot | null {
+  const camp = glampings[0];
+  if (!camp) return null;
+  const pick = (category: CategoryId) => nearestTo(camp, nearby.find((n) => n.category === category)?.places ?? []);
+  const sight = pick("tour");
+  const mart = nearestTo(camp, marts);
+  const cafe = pick("cafe");
+  const food = pick("food");
+
+  const stops: CourseStop[] = [
+    ...(sight ? [stop(asPlace(sight), "tour")] : []),
+    ...(mart ? [stop(asPlace(mart), null, { stayMinutes: 30, memo: "고기·간식 장보기" })] : []),
+    stop(asPlace(camp), "stay", { alternates: glampings.slice(1, 3).map(asPlace), memo: "입실 전 예약 확인" }),
+    ...(cafe ? [stop(asPlace(cafe), "cafe")] : []),
+    ...(food ? [stop(asPlace(food), "food")] : []),
+  ];
+  return {
+    title: `${area.name} 글램핑 1박 2일`,
+    stops,
+    anchorKey: stops.find((s) => s.categoryId === "stay")?.key ?? null,
+    startTime: "12:00",
+    travelPref: "car",
+  };
+}
+
+export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuide> {
+  if (!isNaverSearchEnabled()) return { glampings: [], marts: [], nearby: [], course: null, coursePath: null };
+  const [glampings, marts, nearby] = await Promise.all([findGlampings(area), findMarts(area), findNearby(area)]);
+  const course = buildCourse(area, glampings, marts, nearby);
+  return {
+    glampings,
+    marts,
+    nearby,
+    course,
+    coursePath: course ? `/?${SHARE_PARAM}=${encodeCourse(course)}` : null,
+  };
+}

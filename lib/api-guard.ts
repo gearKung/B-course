@@ -19,7 +19,8 @@ export type Endpoint = "search" | "nearby" | "popular" | "photos" | "reviews" | 
 /** perMinute: IP당 분당 요청 수 / cost: 요청 1번에 드는 대략적인 네이버 API 호출 수 */
 const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
   search: { perMinute: 30, cost: 4 },
-  nearby: { perMinute: 30, cost: 6 },
+  // 두 장소 사이 추천은 양쪽 동네로 검색해서 최대 18회
+  nearby: { perMinute: 30, cost: 12 },
   // 요즘 뜨는 곳: 트렌드 6개 × 지역 검색 2회 + 가게별 블로그 근거 확인(하루 캐시라 처음 한 번만 많이 듦)
   popular: { perMinute: 30, cost: 20 },
   // 인기 장소 카드·추천 목록 썸네일마다 1번씩 불러서 넉넉하게

@@ -1,4 +1,5 @@
 import { inferCategoryId, SUGGESTION_ORDER, type CategoryId } from "./categories";
+import { distanceMeters } from "./geo";
 import { clampStay, isValidTime } from "./schedule";
 import { MAX_ALTERNATES, type CourseAction, type CourseState, type CourseStop, type Place, type PickerTarget } from "./types";
 
@@ -136,6 +137,13 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
     case "setStay":
       return updateStop(state, action.key, { stayMinutes: clampStay(action.minutes) });
 
+    case "setStayTimes": {
+      const patch: Partial<CourseStop> = {};
+      if (isValidTime(action.checkIn)) patch.checkIn = action.checkIn;
+      if (isValidTime(action.checkOut)) patch.checkOut = action.checkOut;
+      return updateStop(state, action.key, patch);
+    }
+
     case "load": {
       const { title, stops, anchorKey, startTime, travelPref } = action.course;
       return {
@@ -171,6 +179,22 @@ export function suggestCategory(stops: CourseStop[], target: PickerTarget): Cate
 /** 장소가 채워진 stop만, 방문 순서대로 */
 export function filledStops(stops: CourseStop[]) {
   return stops.filter((s): s is CourseStop & { place: NonNullable<CourseStop["place"]> } => s.place !== null);
+}
+
+/**
+ * "1번과 2번 사이에 추가"처럼 앞뒤가 모두 채워진 삽입이면 그 두 장소.
+ * 이때는 한쪽 근처가 아니라 두 장소 사이(동선 위)에서 추천해야 한다.
+ */
+export function resolveBetween(stops: CourseStop[], target: PickerTarget): { prev: Place; next: Place } | null {
+  if (target.type !== "insert") return null;
+  const prev = stops[target.index - 1]?.place;
+  const next = stops[target.index]?.place;
+  return prev && next ? { prev, next } : null;
+}
+
+/** A→X→B로 들르면 A→B 직행보다 늘어나는 거리(m) */
+export function detourMeters(prev: Place, place: { lat: number; lng: number }, next: Place) {
+  return Math.max(0, distanceMeters(prev, place) + distanceMeters(place, next) - distanceMeters(prev, next));
 }
 
 /**

@@ -12,6 +12,8 @@ type Props = {
   radius: RadiusMeters;
   /** 기준점 이름 — "OO 주변" 안내용 */
   originName: string;
+  /** 앞뒤 장소 사이에 넣는 경우 [앞, 뒤] 이름. 이때는 "동선에서 덜 벗어나는 순"으로 안내한다 */
+  betweenNames?: [string, string] | null;
   places: Place[];
   loading: boolean;
   error: string | null;
@@ -28,6 +30,7 @@ export default function SlotRecommender({
   categoryId,
   radius,
   originName,
+  betweenNames,
   places,
   loading,
   error,
@@ -63,8 +66,16 @@ export default function SlotRecommender({
       {categoryId && (
         <>
           <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-sm text-ink-sub">
-              <b className="text-ink">{originName}</b> 주변 추천
+            <p className="min-w-0 truncate text-sm text-ink-sub">
+              {betweenNames ? (
+                <>
+                  <b className="text-ink">두 장소 사이</b> · 동선에서 덜 벗어나는 순
+                </>
+              ) : (
+                <>
+                  <b className="text-ink">{originName}</b> 주변 추천
+                </>
+              )}
             </p>
             <div className="flex shrink-0 rounded-xl bg-surface p-1">
               {RADIUS_OPTIONS.map((r) => (
@@ -104,10 +115,18 @@ export default function SlotRecommender({
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span className="truncate text-[15px] font-semibold text-ink">{place.name}</span>
                       <span className="truncate text-[13px] text-ink-muted">{place.category.split(" > ").slice(-1)[0]}</span>
-                      {place.distance !== undefined && (
+                      {place.detour !== undefined && betweenNames ? (
+                        // 사이 추천: 직행보다 얼마나 돌아가는지 + 앞 장소에서 거리
                         <span className="text-xs text-ink-muted">
-                          <b className="font-semibold text-brand">{formatDistance(place.distance)}</b> · {formatTravel(place.distance, true)}
+                          <b className="font-semibold text-brand">{place.detour < 100 ? "동선 위" : `동선 +${formatDistance(place.detour)}`}</b>
+                          {place.distance !== undefined && ` · 앞 장소에서 ${formatDistance(place.distance)}`}
                         </span>
+                      ) : (
+                        place.distance !== undefined && (
+                          <span className="text-xs text-ink-muted">
+                            <b className="font-semibold text-brand">{formatDistance(place.distance)}</b> · {formatTravel(place.distance, true)}
+                          </span>
+                        )
                       )}
                     </span>
                   </button>

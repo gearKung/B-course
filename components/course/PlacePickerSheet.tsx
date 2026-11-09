@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import NaverMap, { type MapStop } from "@/components/map/NaverMap";
 import PlaceDetail from "@/components/course/PlaceDetail";
 import PlaceSearch from "@/components/course/PlaceSearch";
 import SlotRecommender from "@/components/course/SlotRecommender";
 import Sheet from "@/components/ui/Sheet";
 import { inferCategoryId, type CategoryId } from "@/lib/course/categories";
+import { distanceMeters } from "@/lib/course/geo";
+import { detourMeters } from "@/lib/course/reducer";
 import type { Place, RadiusMeters, SearchOrigin } from "@/lib/course/types";
 
 type Tab = "nearby" | "search";
@@ -16,6 +18,8 @@ type Props = {
   /** 고르기 버튼 문구 ("코스에 담기" / "Plan B로 저장") */
   actionLabel: string;
   origin: SearchOrigin;
+  /** 앞뒤 장소 사이에 넣는 경우: 동선에서 덜 벗어나는 순으로 추천한다 */
+  between?: { prev: Place; next: Place } | null;
   categoryId: CategoryId | null;
   radius: RadiusMeters;
   nearby: { places: Place[]; loading: boolean; error: string | null };
@@ -31,6 +35,9 @@ type Props = {
   onClose: () => void;
 };
 
+/** 사이 추천에서 "동선 이탈이 비슷하다"고 보는 단위(m) */
+const DETOUR_BUCKET = 200;
+
 const TABS: { id: Tab; label: string }[] = [
   { id: "nearby", label: "주변 추천" },
   { id: "search", label: "장소 검색" },
@@ -41,6 +48,7 @@ export default function PlacePickerSheet({
   title,
   actionLabel,
   origin,
+  between,
   categoryId,
   radius,
   nearby,
@@ -62,7 +70,23 @@ export default function PlacePickerSheet({
   // 추천에서 고르면 그 카테고리, 검색에서 고르면 업종으로 추정
   const pick = (place: Place) => onPick(place, tab === "nearby" ? categoryId : inferCategoryId(place.category));
 
-  const listed = tab === "nearby" ? nearby.places : searchResults;
+  // 사이에 넣을 땐: 거리 = 앞 장소에서, 정렬 = 들렀을 때 늘어나는 거리(동선 이탈) 적은 순
+  const nearbyPlaces = useMemo(
+    () =>
+      between
+        ? nearby.places
+            .map((p) => ({ ...p, distance: distanceMeters(between.prev, p), detour: detourMeters(between.prev, p, between.next) }))
+            // 바로 앞 장소 옆도 "동선 위"(이탈 0)라서, 이탈이 비슷하면(200m 단위) 두 장소의 중간에 가까운 곳을 먼저
+            .sort(
+              (a, b) =>
+                Math.round(a.detour / DETOUR_BUCKET) - Math.round(b.detour / DETOUR_BUCKET) ||
+                distanceMeters(origin, a) - distanceMeters(origin, b),
+            )
+        : nearby.places,
+    [nearby.places, between, origin],
+  );
+
+  const listed = tab === "nearby" ? nearbyPlaces : searchResults;
   const candidates = detail ? [detail] : listed.filter((p) => !usedIds.has(p.id));
 
   const tabs = naverSearchEnabled && (
@@ -123,7 +147,8 @@ export default function PlacePickerSheet({
               categoryId={categoryId}
               radius={radius}
               originName={origin.name}
-              places={nearby.places}
+              betweenNames={between ? [between.prev.name, between.next.name] : null}
+              places={nearbyPlaces}
               loading={nearby.loading}
               error={nearby.error}
               usedIds={usedIds}

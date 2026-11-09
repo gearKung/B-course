@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import PlaceDetail from "@/components/course/PlaceDetail";
 import PlaceThumb from "@/components/course/PlaceThumb";
 import { PlusIcon } from "@/components/ui/icons";
 import Sheet from "@/components/ui/Sheet";
 import { CATEGORIES, inferCategoryId, type CategoryId } from "@/lib/course/categories";
+import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import type { LatLng, Place } from "@/lib/course/types";
 import { usePopularPlaces } from "@/lib/course/use-nearby-places";
 
@@ -13,8 +14,15 @@ type Props = {
   region: LatLng & { name: string; provinceId: string; isHotspot: boolean };
   /** 이미 코스에 담긴 장소 id */
   usedIds: Set<string>;
+  /** 코스의 마지막 장소. 있으면 카드마다 거리를 보여주고 "내 코스 근처순"으로 정렬할 수 있다 */
+  courseAnchor?: Place | null;
   onAdd: (place: Place, categoryId: CategoryId | null) => void;
 };
+
+type SortMode = "popular" | "near";
+
+/** 이보다 멀면 거리 표시를 경고색으로 (담으면 동선이 길어진다) */
+const FAR_FROM_COURSE_METERS = 3000;
 
 /** "서울 마포구 동교로 123" → "마포구 동교로" */
 function shortAddress(address: string) {
@@ -35,17 +43,25 @@ const CRITERIA: Record<"trend" | "category", string> = {
 };
 
 /** 선택한 지역의 요즘 뜨는 곳 + 카테고리별 인기 장소. 카드를 누르면 사진/리뷰 상세, 버튼으로 바로 담기 */
-export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
+export default function PopularPlaces({ region, usedIds, courseAnchor, onAdd }: Props) {
   const [tab, setTab] = useState<Tab>("trend");
   const [detail, setDetail] = useState<Place | null>(null);
+  const [sortMode, setSortMode] = useState<SortMode>("popular");
   const { places, loading, error } = usePopularPlaces(region, tab);
   const sectionRef = useRef<HTMLElement>(null);
 
-  // 화면이 길어지지 않게 PAGE_SIZE개씩 펼친다. 지역·탭이 바뀌면 다시 처음 PAGE_SIZE개부터
-  const listKey = `${region.lat},${region.lng},${tab}`;
+  // 인기 순위는 그대로 두고(rank), 코스가 있으면 마지막 장소에서의 거리를 함께 계산
+  const activeSort: SortMode = courseAnchor ? sortMode : "popular";
+  const items = useMemo(() => {
+    const ranked = places.map((place, i) => ({ place, rank: i + 1, fromCourse: courseAnchor ? distanceMeters(courseAnchor, place) : null }));
+    return activeSort === "near" ? ranked.sort((a, b) => (a.fromCourse ?? 0) - (b.fromCourse ?? 0)) : ranked;
+  }, [places, courseAnchor, activeSort]);
+
+  // 화면이 길어지지 않게 PAGE_SIZE개씩 펼친다. 지역·탭·정렬이 바뀌면 다시 처음 PAGE_SIZE개부터
+  const listKey = `${region.lat},${region.lng},${tab},${activeSort}`;
   const [expanded, setExpanded] = useState({ key: listKey, count: PAGE_SIZE });
   const visibleCount = expanded.key === listKey ? expanded.count : PAGE_SIZE;
-  const visiblePlaces = places.slice(0, visibleCount);
+  const visibleItems = items.slice(0, visibleCount);
   const remaining = places.length - visibleCount;
 
   function collapse() {
@@ -65,6 +81,35 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
         </h2>
         <p className="text-[13px] leading-5 text-ink-muted">{CRITERIA[tab === "trend" ? "trend" : "category"]}</p>
       </div>
+
+      {courseAnchor && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div role="radiogroup" aria-label="정렬" className="flex rounded-xl bg-surface p-1">
+            {(
+              [
+                ["popular", "인기순"],
+                ["near", "내 코스 근처순"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={activeSort === id}
+                onClick={() => setSortMode(id)}
+                className={`h-8 rounded-lg px-3 text-xs font-semibold transition-all ${
+                  activeSort === id ? "bg-white text-ink shadow-sm" : "text-ink-muted hover:text-ink-sub"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="min-w-0 truncate text-xs text-ink-muted">
+            거리 기준: <b className="font-semibold text-ink-sub">{courseAnchor.name}</b> (코스 마지막 장소)
+          </span>
+        </div>
+      )}
 
       <div className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
         {TABS.map((t) => (
@@ -101,7 +146,7 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
           ))}
 
         {!loading &&
-          visiblePlaces.map((place, i) => {
+          visibleItems.map(({ place, rank, fromCourse }) => {
             const used = usedIds.has(place.id);
             return (
               <li
@@ -112,7 +157,7 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
                   <span className="relative block">
                     <PlaceThumb place={place} cover className="aspect-[4/3] w-full" />
                     <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-ink/80 px-1.5 text-xs font-bold text-white">
-                      {i + 1}
+                      {rank}
                     </span>
                   </span>
                   <span className="flex flex-col gap-0.5 px-3 pt-3">
@@ -120,6 +165,11 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
                     <span className="line-clamp-1 text-xs text-ink-muted">
                       {place.category.split(" > ").slice(-1)[0]} · {shortAddress(place.address)}
                     </span>
+                    {fromCourse !== null && (
+                      <span className={`text-xs font-semibold ${fromCourse > FAR_FROM_COURSE_METERS ? "text-danger" : "text-brand"}`}>
+                        내 코스에서 {formatDistance(fromCourse)}
+                      </span>
+                    )}
                     {place.badge && (
                       <span className="mt-1 w-fit max-w-full truncate rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-semibold text-danger">
                         {place.badge}

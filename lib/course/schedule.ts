@@ -66,28 +66,76 @@ export function formatClock(minutes: number) {
 
 /* ---------- 시간표 계산 ---------- */
 
+/* ---------- 1박 2일: 숙소 입실·퇴실 ---------- */
+
+export const DEFAULT_CHECK_IN = "15:00";
+export const DEFAULT_CHECK_OUT = "11:00";
+const DAY_MINUTES = 24 * 60;
+
+/** 숙소(글램핑·호텔·펜션 등) 칸인지. 코스의 첫 숙소에서 하룻밤을 보낸다 */
+export function isStayStop(stop: Pick<CourseStop, "categoryId" | "place">) {
+  return (stop.categoryId ?? inferCategoryId(stop.place?.category)) === "stay";
+}
+
+export function stayTimesOf(stop: Pick<CourseStop, "checkIn" | "checkOut">) {
+  return {
+    checkIn: isValidTime(stop.checkIn) ? stop.checkIn : DEFAULT_CHECK_IN,
+    checkOut: isValidTime(stop.checkOut) ? stop.checkOut : DEFAULT_CHECK_OUT,
+  };
+}
+
+/* ---------- 시간표 계산 ---------- */
+
 export type ScheduleItem = {
   stop: CourseStop & { place: Place };
-  /** 도착(=시작) / 떠나는 시각, 자정부터 분 */
+  /** 도착(=시작) / 떠나는 시각, 첫째 날 자정부터 분 (둘째 날이면 1440 이상) */
   arrive: number;
   leave: number;
   stay: number;
+  /** 몇째 날 일정인지 (숙소는 입실한 날) */
+  day: 1 | 2;
+  /** 숙박하는 숙소면 입실·퇴실 시각 */
+  overnight: { checkIn: string; checkOut: string } | null;
+  /** 숙소 입실 시각까지 남는 시간(분). 일찍 도착하면 생긴다 */
+  waitBefore: number;
   /** 다음 장소까지 이동. 마지막 장소면 null */
   next: (TravelEstimate & { meters: number }) | null;
 };
 
-export type Schedule = { items: ScheduleItem[]; start: number; end: number };
+export type Schedule = { items: ScheduleItem[]; start: number; end: number; overnight: boolean };
 
-/** 장소가 채워진 stop만 순서대로 시간표에 올린다 (빈 슬롯은 건너뜀) */
+/**
+ * 장소가 채워진 stop만 순서대로 시간표에 올린다 (빈 슬롯은 건너뜀).
+ * 숙소가 있으면 1박 2일: 숙소엔 입실 시각(늦게 도착하면 도착 시각)에 들어가 다음 날 퇴실 시각에 나오고,
+ * 그 뒤 장소들은 둘째 날 일정이 된다. 숙소는 첫 번째 것만 숙박으로 본다 (1박).
+ */
 export function buildSchedule(stops: CourseStop[], startTime: string, pref: TravelPref): Schedule {
   const filled = stops.filter((s): s is CourseStop & { place: Place } => s.place !== null);
   const start = parseTime(startTime);
   let clock = start;
+  let sleptOver = false;
 
-  const items = filled.map((stop, i) => {
-    const stay = stayOf(stop);
-    const arrive = clock;
-    const leave = arrive + stay;
+  const items = filled.map((stop, i): ScheduleItem => {
+    let arrive = clock;
+    let leave: number;
+    let waitBefore = 0;
+    let overnight: ScheduleItem["overnight"] = null;
+
+    if (!sleptOver && isStayStop(stop)) {
+      const times = stayTimesOf(stop);
+      const checkIn = parseTime(times.checkIn);
+      if (arrive < checkIn) {
+        waitBefore = checkIn - arrive;
+        arrive = checkIn;
+      }
+      // 다음 날 퇴실 (입실이 이미 다음 날로 넘어간 경우도 그다음 날 퇴실)
+      leave = (Math.floor(arrive / DAY_MINUTES) + 1) * DAY_MINUTES + parseTime(times.checkOut);
+      overnight = times;
+      sleptOver = true;
+    } else {
+      leave = arrive + stayOf(stop);
+    }
+
     const following = filled[i + 1];
     const next = following
       ? (() => {
@@ -96,8 +144,9 @@ export function buildSchedule(stops: CourseStop[], startTime: string, pref: Trav
         })()
       : null;
     clock = leave + (next?.minutes ?? 0);
-    return { stop, arrive, leave, stay, next };
+    const day: 1 | 2 = overnight || arrive < DAY_MINUTES ? 1 : 2;
+    return { stop, arrive, leave, stay: leave - arrive, day, overnight, waitBefore, next };
   });
 
-  return { items, start, end: items.length ? items[items.length - 1].leave : start };
+  return { items, start, end: items.length ? items[items.length - 1].leave : start, overnight: sleptOver };
 }

@@ -13,11 +13,12 @@ import { MAX_ALTERNATES, type CourseSnapshot, type CourseStop, type Place } from
  *   PlanB 후보:  [id, name, lat, lng, category, address]  (후보가 없으면 9번째 칸 생략 → 예전 링크와 호환)
  * 시간표(선택, 정했을 때만 포함 → 예전 링크와 호환):
  *   h: 시작 시각 "HH:MM", m: "car"(자차일 때만), d: stop별 머무는 시간(분, 0=기본값)
+ *   k: stop별 숙소 입실-퇴실 "15:00-11:00" (바꾼 경우만, 0=기본값)
  */
 type AltTuple = [string, string, number, number, string, string];
 type FilledTuple = [string, string, number, number, string, string, string, string] | [string, string, number, number, string, string, string, string, AltTuple[]];
 type EmptyTuple = [null, string, string];
-type Payload = { v: 1; t: string; a: number; s: (FilledTuple | EmptyTuple)[]; h?: string; m?: "car"; d?: number[] };
+type Payload = { v: 1; t: string; a: number; s: (FilledTuple | EmptyTuple)[]; h?: string; m?: "car"; d?: number[]; k?: (string | 0)[] };
 
 export const SHARE_PARAM = "c";
 
@@ -55,6 +56,8 @@ export function encodeCourse(course: SharedCourse): string {
   if (course.travelPref === "car") payload.m = "car";
   const stays = course.stops.map((s) => s.stayMinutes ?? 0);
   if (stays.some(Boolean)) payload.d = stays;
+  const stayTimes = course.stops.map((s) => (s.checkIn || s.checkOut ? `${s.checkIn ?? ""}-${s.checkOut ?? ""}` : 0));
+  if (stayTimes.some(Boolean)) payload.k = stayTimes;
   return toBase64Url(JSON.stringify(payload));
 }
 
@@ -97,6 +100,17 @@ export function decodeCourse(encoded: string): SharedCourse | null {
       stops.forEach((stop, i) => {
         const minutes = Number(payload.d![i]);
         if (Number.isFinite(minutes) && minutes > 0) stop.stayMinutes = clampStay(minutes);
+      });
+    }
+
+    // 숙소 입실·퇴실 시각 "15:00-11:00"
+    if (Array.isArray(payload.k)) {
+      stops.forEach((stop, i) => {
+        const value = payload.k![i];
+        if (typeof value !== "string") return;
+        const [checkIn, checkOut] = value.split("-");
+        if (isValidTime(checkIn)) stop.checkIn = checkIn;
+        if (isValidTime(checkOut)) stop.checkOut = checkOut;
       });
     }
 

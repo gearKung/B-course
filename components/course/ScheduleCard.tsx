@@ -11,6 +11,8 @@ type Props = {
   onStartTimeChange: (time: string | null) => void;
   onTravelPrefChange: (pref: TravelPref) => void;
   onStayChange: (key: string, minutes: number) => void;
+  /** 숙소(1박) 입실·퇴실 시각 변경 */
+  onStayTimesChange: (key: string, times: { checkIn?: string; checkOut?: string }) => void;
 };
 
 const QUICK_TIMES = ["11:00", "12:00", "14:00", "17:00", "18:00", "19:00"];
@@ -20,18 +22,27 @@ const PREFS: { id: TravelPref; label: string }[] = [
   { id: "car", label: "🚗 자차" },
 ];
 
-function Clock({ minutes, className = "" }: { minutes: number; className?: string }) {
+/** hideDay: 1박 2일처럼 "첫째 날/둘째 날" 구분이 이미 있으면 "+1일" 표시를 생략 */
+function Clock({ minutes, className = "", hideDay = false }: { minutes: number; className?: string; hideDay?: boolean }) {
   const { text, nextDay } = formatClock(minutes);
   return (
     <span className={className}>
-      {nextDay && <span className="mr-0.5 text-[10px] font-semibold text-danger">+1일</span>}
+      {nextDay && !hideDay && <span className="mr-0.5 text-[10px] font-semibold text-danger">+1일</span>}
       {text}
     </span>
   );
 }
 
 /** 시작 시각 + 머무는 시간 + 이동 시간으로 짠 약속 시간표 */
-export default function ScheduleCard({ stops, startTime, travelPref, onStartTimeChange, onTravelPrefChange, onStayChange }: Props) {
+export default function ScheduleCard({
+  stops,
+  startTime,
+  travelPref,
+  onStartTimeChange,
+  onTravelPrefChange,
+  onStayChange,
+  onStayTimesChange,
+}: Props) {
   const schedule = startTime ? buildSchedule(stops, startTime, travelPref) : null;
   const stepButton =
     "flex h-7 w-7 items-center justify-center rounded-lg bg-white text-base font-bold text-ink-sub shadow-sm transition-colors hover:text-brand disabled:opacity-30";
@@ -94,8 +105,18 @@ export default function ScheduleCard({ stops, startTime, travelPref, onStartTime
               />
             </label>
             <span className="text-sm text-ink-sub">
-              → 끝 <Clock minutes={schedule.end} className="font-bold text-ink" />
-              <span className="text-ink-muted"> · 총 {formatMinutes(schedule.end - schedule.start)}</span>
+              {schedule.overnight ? (
+                // 1박 2일은 "총 26시간"보다 둘째 날 끝나는 시각이 알기 쉽다
+                <>
+                  → 끝 둘째 날 <Clock minutes={schedule.end} hideDay className="font-bold text-ink" />
+                  <span className="text-ink-muted"> · 1박 2일</span>
+                </>
+              ) : (
+                <>
+                  → 끝 <Clock minutes={schedule.end} className="font-bold text-ink" />
+                  <span className="text-ink-muted"> · 총 {formatMinutes(schedule.end - schedule.start)}</span>
+                </>
+              )}
             </span>
             <button type="button" onClick={() => onStartTimeChange(null)} className="ml-auto text-xs font-medium text-ink-muted hover:text-ink-sub">
               시간표 지우기
@@ -105,18 +126,59 @@ export default function ScheduleCard({ stops, startTime, travelPref, onStartTime
           <ol className="flex flex-col">
             {schedule.items.map((item, i) => (
               <li key={item.stop.key} className="flex flex-col">
+                {/* 1박 2일이면 날짜 구분 */}
+                {schedule.overnight && (i === 0 || schedule.items[i - 1].day !== item.day) && (
+                  <span className={`mb-2 w-fit rounded-full px-2.5 py-0.5 text-xs font-bold ${item.day === 1 ? "bg-brand-soft text-brand" : "bg-ink text-white"} ${i > 0 ? "mt-2" : ""}`}>
+                    {item.day === 1 ? "첫째 날" : "둘째 날"}
+                  </span>
+                )}
+                {item.waitBefore >= 30 && (
+                  <div className="flex items-center gap-3 pb-1.5">
+                    <span className="w-14 shrink-0" />
+                    <span className="w-7 shrink-0" />
+                    <span className="text-xs text-ink-muted">⏳ 입실까지 {formatMinutes(item.waitBefore)} 여유 — 앞에 볼거리나 장보기를 넣어 보세요</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-3">
                   <div className="flex w-14 shrink-0 flex-col items-end leading-tight">
-                    <Clock minutes={item.arrive} className="text-[15px] font-bold text-ink" />
-                    <span className="text-xs text-ink-muted" title="떠나는 시각">
-                      ~<Clock minutes={item.leave} />
-                    </span>
+                    <Clock minutes={item.arrive} hideDay={schedule.overnight} className="text-[15px] font-bold text-ink" />
+                    {!item.overnight && (
+                      <span className="text-xs text-ink-muted" title="떠나는 시각">
+                        ~<Clock minutes={item.leave} hideDay={schedule.overnight} />
+                      </span>
+                    )}
                   </div>
                   <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-brand px-2 text-[13px] font-bold text-white">
                     {i + 1}
                   </span>
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-2xl bg-surface-soft px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                    <span className="truncate text-[15px] font-semibold text-ink">{item.stop.place.name}</span>
+                    <span className="truncate text-[15px] font-semibold text-ink">
+                      {item.overnight && <span className="mr-1">🏕️</span>}
+                      {item.stop.place.name}
+                    </span>
+                    {item.overnight ? (
+                      // 숙소: 머무는 시간 대신 입실·퇴실 시각
+                      <span className="flex shrink-0 flex-wrap items-center gap-2 text-[13px] text-ink-sub">
+                        <label className="flex items-center gap-1">
+                          입실
+                          <input
+                            type="time"
+                            value={item.overnight.checkIn}
+                            onChange={(e) => e.target.value && onStayTimesChange(item.stop.key, { checkIn: e.target.value })}
+                            className="h-8 rounded-lg bg-white px-1.5 text-[13px] font-semibold text-ink outline-none ring-brand focus:ring-2"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1">
+                          다음 날 퇴실
+                          <input
+                            type="time"
+                            value={item.overnight.checkOut}
+                            onChange={(e) => e.target.value && onStayTimesChange(item.stop.key, { checkOut: e.target.value })}
+                            className="h-8 rounded-lg bg-white px-1.5 text-[13px] font-semibold text-ink outline-none ring-brand focus:ring-2"
+                          />
+                        </label>
+                      </span>
+                    ) : (
                     <span className="flex shrink-0 items-center gap-1.5" aria-label="머무는 시간">
                       <button
                         type="button"
@@ -138,6 +200,7 @@ export default function ScheduleCard({ stops, startTime, travelPref, onStartTime
                         +
                       </button>
                     </span>
+                    )}
                   </div>
                 </div>
                 {item.next && (

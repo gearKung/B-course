@@ -47,7 +47,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pt-8 sm:px-6 sm:pt-12">
       <div className="flex flex-col gap-3">
         <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">
-          {sharedCourse ? "공유받은 코스" : "데이트 · 약속 · 여행 코스 빌더"}
+          {/* 친구가 보낸 링크와 글램핑 추천 코스 둘 다 ?c= 로 들어온다 */}
+          {sharedCourse ? "코스 미리보기" : "데이트 · 약속 · 여행 코스 빌더"}
         </span>
         <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
           {sharedCourse ? (

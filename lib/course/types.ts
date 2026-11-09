@@ -13,6 +13,8 @@ export type Place = LatLng & {
   address: string;
   /** 기준점으로부터의 거리(m). 검색/추천 목록에서만 채워짐 */
   distance?: number;
+  /** 두 장소 사이에 넣을 때, 들르면 직행보다 늘어나는 거리(m). "사이에 추가" 추천에서만 채워짐 */
+  detour?: number;
   /** 홈페이지 등 대표 링크. 키워드 검색 결과에서만 채워짐 */
   link?: string;
   /** 추천 이유 표시 (예: "🔥 과일 찹쌀떡 오픈런"). 요즘 뜨는 곳 목록에서만 채워짐 */
@@ -50,6 +52,9 @@ export type CourseStop = {
   alternates?: Place[];
   /** 시간표에서 머무는 시간(분). 없으면 카테고리 기본값 (lib/course/schedule.ts) */
   stayMinutes?: number;
+  /** 숙소(1박)일 때 입실·퇴실 시각 "HH:MM". 없으면 15:00 / 11:00 */
+  checkIn?: string;
+  checkOut?: string;
 };
 
 /** 시간표의 장소 간 이동 수단. 가까운 구간은 걷는 게 더 빠르면 자동으로 도보로 계산한다 */
@@ -119,5 +124,6 @@ export type CourseAction =
   | { type: "setStartTime"; time: string | null }
   | { type: "setTravelPref"; pref: TravelPref }
   | { type: "setStay"; key: string; minutes: number }
+  | { type: "setStayTimes"; key: string; checkIn?: string; checkOut?: string }
   | { type: "load"; course: CourseSnapshot }
   | { type: "reset" };

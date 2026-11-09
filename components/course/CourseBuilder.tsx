@@ -9,13 +9,15 @@ import PopularPlaces from "@/components/course/PopularPlaces";
 import RegionPicker from "@/components/course/RegionPicker";
 import SavedCourses from "@/components/course/SavedCourses";
 import ScheduleCard from "@/components/course/ScheduleCard";
+import SharedSummary from "@/components/course/SharedSummary";
 import Sheet from "@/components/ui/Sheet";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
-import { courseReducer, filledStops, initialCourseState, resolvePickerOrigin } from "@/lib/course/reducer";
+import { courseReducer, filledStops, initialCourseState, resolveBetween, resolvePickerOrigin } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
 import { encodeCourse } from "@/lib/course/share";
 import { listSaved, loadDraft, loadSaved, removeSaved, saveDraft, upsertSaved, type SavedCourseEntry } from "@/lib/course/storage";
 import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, RegionSelection, SearchOrigin } from "@/lib/course/types";
+import { useIsDesktop } from "@/lib/course/use-media";
 import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 
 type Props = {
@@ -77,11 +79,18 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
   const [savedList, setSavedList] = useState<SavedCourseEntry[]>([]);
   const [savedSheetOpen, setSavedSheetOpen] = useState(false);
   const [restoredDraft, setRestoredDraft] = useState(false);
+  /** 공유 링크로 들어온 사람: 고치기 전까지 맨 위에 읽기용 요약을 보여준다 */
+  const [viewingShared, setViewingShared] = useState(Boolean(sharedCourse));
+  /** 모바일은 지도를 접어 두고 필요할 때 펼친다 (화면 길이·지도 로딩 절약). 데스크톱은 항상 */
+  const [mapOpen, setMapOpen] = useState(false);
+  const isDesktop = useIsDesktop();
+  const courseRef = useRef<HTMLDivElement>(null);
 
   const act = useCallback((action: CourseAction) => {
     if (!VIEW_ONLY_ACTIONS.has(action.type)) {
       dirty.current = true;
       setRestoredDraft(false);
+      setViewingShared(false);
     }
     dispatch(action);
   }, []);
@@ -161,13 +170,23 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
 
   const regionCenter = resolveRegionCenter(region.provinceId, region.hotspotId);
 
-  // 피커 기준점: 인접한 코스 장소, 없으면 선택한 지역 중심
+  // 피커 기준점: 앞뒤 장소 사이에 넣을 땐 두 장소의 중간 지점(두 동네 모두 검색),
+  // 아니면 인접한 코스 장소, 없으면 선택한 지역 중심
+  const between = picker ? resolveBetween(stops, picker.target) : null;
   const originPlace = picker ? resolvePickerOrigin(stops, picker.target) : null;
-  const origin: SearchOrigin | null = picker
-    ? originPlace
-      ? { lat: originPlace.lat, lng: originPlace.lng, name: originPlace.name, area: originPlace.address }
-      : { lat: regionCenter.lat, lng: regionCenter.lng, name: regionCenter.name, area: regionCenter.name }
-    : null;
+  const origin: SearchOrigin | null = !picker
+    ? null
+    : between
+      ? {
+          lat: (between.prev.lat + between.next.lat) / 2,
+          lng: (between.prev.lng + between.next.lng) / 2,
+          name: `${between.prev.name} ↔ ${between.next.name}`,
+          // "|"로 두 주소를 넘기면 서버가 양쪽 동네 이름으로 모두 검색한다 (lib/naver-local.ts areaQueries)
+          area: `${between.prev.address}|${between.next.address}`,
+        }
+      : originPlace
+        ? { lat: originPlace.lat, lng: originPlace.lng, name: originPlace.name, area: originPlace.address }
+        : { lat: regionCenter.lat, lng: regionCenter.lng, name: regionCenter.name, area: regionCenter.name };
 
   const nearby = useNearbyPlaces(naverSearchEnabled ? origin : null, picker?.categoryId ?? null, radius);
   // 코스 장소 + Plan B 후보 (후보로 저장한 곳이 추천 목록에 또 뜨지 않도록)
@@ -193,10 +212,20 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
 
   return (
     <div className="flex w-full flex-col gap-5">
+      {viewingShared && (
+        <SharedSummary
+          state={state}
+          saved={upToDate}
+          onSave={saveCourse}
+          onEdit={() => courseRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        />
+      )}
+
       <Card title="어디서 만나요?">
         <RegionPicker value={region} onChange={(r) => act({ type: "setRegion", region: r })} />
       </Card>
 
+      <div ref={courseRef} className="scroll-mt-24">
       <Card
         // 공유 카드가 아직 없으면 상단 "코스 공유" 버튼(#share)이 코스 카드로 오게
         id={mapStops.length > 0 ? undefined : "share"}
@@ -245,6 +274,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
         )}
         <CourseBlocks state={state} dispatch={act} />
       </Card>
+      </div>
 
       {/* 장소가 2곳 이상 채워지면 시간표를 짤 수 있다 */}
       {filledStops(stops).length >= 2 && (
@@ -255,7 +285,40 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
           onStartTimeChange={(time) => act({ type: "setStartTime", time })}
           onTravelPrefChange={(pref) => act({ type: "setTravelPref", pref })}
           onStayChange={(key, minutes) => act({ type: "setStay", key, minutes })}
+          onStayTimesChange={(key, times) => act({ type: "setStayTimes", key, ...times })}
         />
+      )}
+
+      {/* 코스 바로 아래에 지도·공유 (인기 장소 밑에 있으면 모바일에서 한참 내려가야 했다).
+          장소를 하나라도 담은 뒤에만: 빈 지도·누를 수 없는 공유 버튼이 화면을 차지하지 않게 */}
+      {mapStops.length > 0 && (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+          {isDesktop || mapOpen ? (
+            <section className="relative overflow-hidden rounded-card bg-white shadow-card">
+              <NaverMap stops={mapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
+              {!isDesktop && (
+                <button
+                  type="button"
+                  onClick={() => setMapOpen(false)}
+                  className="absolute left-3 top-3 z-10 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-ink-sub shadow-sm"
+                >
+                  지도 접기
+                </button>
+              )}
+            </section>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setMapOpen(true)}
+              className="flex h-14 items-center justify-center gap-2 rounded-card bg-white text-[15px] font-semibold text-ink-sub shadow-card transition-colors hover:text-brand"
+            >
+              🗺️ 지도에서 코스 보기
+            </button>
+          )}
+          <Card id="share" title="코스 공유">
+            <CourseActions state={state} siteUrl={siteUrl} onTitleChange={(t) => act({ type: "setTitle", title: t })} />
+          </Card>
+        </div>
       )}
 
       {/* 지역 → 코스 → 인기 장소 순: 인기 장소에서 담으면 바로 위 코스에 쌓인다 */}
@@ -263,6 +326,8 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
         <PopularPlaces
           region={{ ...regionCenter, provinceId: region.provinceId, isHotspot: region.hotspotId !== null }}
           usedIds={usedIds}
+          // 인기 장소에서 담으면 코스 맨 뒤에 붙으므로, 마지막 장소 기준으로 거리를 보여준다
+          courseAnchor={mapStops.at(-1)?.place ?? null}
           onAdd={(place, categoryId) => act({ type: "appendPlace", place, categoryId })}
         />
       )}
@@ -273,17 +338,6 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
         </Card>
       )}
 
-      {/* 장소를 하나라도 담은 뒤에만: 빈 지도·누를 수 없는 공유 버튼이 화면을 차지하지 않게 (지도 SDK도 이때 로드) */}
-      {mapStops.length > 0 && (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <section className="overflow-hidden rounded-card bg-white shadow-card">
-            <NaverMap stops={mapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
-          </section>
-          <Card id="share" title="코스 공유">
-            <CourseActions state={state} siteUrl={siteUrl} onTitleChange={(t) => act({ type: "setTitle", title: t })} />
-          </Card>
-        </div>
-      )}
 
       {picker && origin && (
         <PlacePickerSheet
@@ -291,6 +345,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
           title={pickerTitle(picker.target, stops)}
           actionLabel={picker.target.type === "alternate" ? "Plan B로 저장" : "코스에 담기"}
           origin={origin}
+          between={between}
           categoryId={picker.categoryId}
           radius={radius}
           nearby={nearby}

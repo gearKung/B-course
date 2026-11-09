@@ -8,7 +8,7 @@ export const CATEGORIES = [
   { id: "bar", label: "와인/바", emoji: "🍷", keywords: ["와인바", "칵테일바", "술집"] },
   { id: "tour", label: "관광/명소", emoji: "🏞️", keywords: ["관광지", "명소", "가볼만한곳"] },
   { id: "activity", label: "체험/액티비티", emoji: "🎡", keywords: ["체험", "공방", "액티비티"] },
-  { id: "stay", label: "숙소", emoji: "🏨", keywords: ["호텔", "숙소", "펜션"] },
+  { id: "stay", label: "숙소/글램핑", emoji: "🏕️", keywords: ["호텔", "펜션", "글램핑"] },
 ] as const satisfies ReadonlyArray<{
   id: string;
   label: string;

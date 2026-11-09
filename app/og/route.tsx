@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { guardRequest } from "@/lib/api-guard";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
+import { findGlampingArea } from "@/lib/glamping";
 import { findRegion, regionFullName } from "@/lib/region-guide";
 
 /**
@@ -10,6 +11,7 @@ import { findRegion, regionFullName } from "@/lib/region-guide";
  * - /og                      사이트 기본
  * - /og?c=...                공유받은 코스: 코스 이름 + 장소 순서(+시간표)
  * - /og?region=seoul.seongsu 지역 가이드 페이지
+ * - /og?glamping=gapyeong   글램핑 가이드 (all = 글램핑 목록 페이지)
  *
  * 같은 주소면 그림도 같으므로 CDN에 오래 캐시한다.
  */
@@ -63,6 +65,19 @@ function courseContent(encoded: string): Content | null {
   };
 }
 
+function glampingContent(value: string): Content | null {
+  if (value === "all") {
+    return { badge: "1박 2일 글램핑 가이드", title: "서울 근교 글램핑\n1박 2일 코스까지 한 번에", lines: ["글램핑장 · 장보기 · 볼거리 · 다음 날 브런치까지"] };
+  }
+  const area = findGlampingArea(value);
+  if (!area) return null;
+  return {
+    badge: "1박 2일 글램핑 가이드",
+    title: `${area.name} 글램핑 추천\n1박 2일 코스까지 한 번에`,
+    lines: [`서울에서 ${area.fromSeoul} · ${area.sights.join(" · ")}`],
+  };
+}
+
 function regionContent(value: string): Content | null {
   const [provinceId, hotspotId] = value.split(".");
   const ref = findRegion(provinceId, hotspotId);
@@ -81,7 +96,9 @@ export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const encoded = searchParams.get(SHARE_PARAM);
   const region = searchParams.get("region");
-  const content = (encoded && courseContent(encoded)) || (region && regionContent(region)) || siteContent();
+  const glamping = searchParams.get("glamping");
+  const content =
+    (encoded && courseContent(encoded)) || (region && regionContent(region)) || (glamping && glampingContent(glamping)) || siteContent();
 
   const allText = `B - Course bcourse.co.kr ${content.badge}${content.title}${content.lines.join("")}${content.footnote ?? ""}`;
   try {

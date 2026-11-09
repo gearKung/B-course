@@ -199,8 +199,16 @@ export async function searchPlaces(query: string, origin?: { center: LatLng; are
 /** provinceId가 있으면 그 시·도 주소인 곳만 남긴다 (반경이 넓은 "경기" 전체가 서울까지 잡지 않도록) */
 type AreaQuery = { center: LatLng; area: string; radius: number; provinceId?: string };
 
+/** 지역 힌트 상한: "앞 장소 주소|뒤 장소 주소"처럼 두 곳을 넘기면 양쪽 힌트를 합쳐 이만큼까지 */
+const MAX_AREA_HINTS = 3;
+
+/**
+ * "지역 힌트 × 키워드" 검색어. area에 "|"로 여러 주소를 넘기면(두 장소 사이 추천) 각 동네 이름으로 모두 검색한다.
+ * 지역 검색은 좌표로 범위를 줄 수 없어 동네 이름을 검색어에 붙이는 방식이라, 사이에 넣을 땐 양쪽 동네가 다 필요하다.
+ */
 function areaQueries(keywords: readonly string[], area: string) {
-  return areaHints(area).flatMap((hint) => keywords.map((keyword) => `${hint} ${keyword}`));
+  const hints = [...new Set(area.split("|").flatMap((a) => areaHints(a).slice(0, 2)))].slice(0, MAX_AREA_HINTS);
+  return hints.flatMap((hint) => keywords.map((keyword) => `${hint} ${keyword}`));
 }
 
 /** 기준점까지 거리를 채우고 반경 밖·다른 시·도는 버린다 */
@@ -386,6 +394,22 @@ export async function searchPlacePhotos(name: string, address: string): Promise<
 }
 
 /** 장소 블로그 리뷰 (블로그 검색 상위 결과). 하루 캐시 */
+/**
+ * 여러 검색어를 리뷰 많은 순 → 정확도순으로 검색해 순위대로 합친 결과 (업종·지역 거르기는 호출하는 쪽에서).
+ * 글램핑 가이드처럼 이 파일의 카테고리 규칙에 맞지 않는 검색(글램핑장, 마트)에 쓴다.
+ */
+export async function searchLocalMany(queries: string[], revalidate = DEFAULT_REVALIDATE) {
+  const lists = await runQueries(queryJobs(queries), revalidate);
+  const bySort = (sort: Sort) => lists.filter((l) => l.sort === sort).map((l) => l.places);
+  return dedupe([...interleave(bySort("comment")), ...interleave(bySort("random"))]);
+}
+
+/** 검색어의 블로그 글 제목+요약 (정확도순). 장소 특징(반려견 동반 등)을 추정할 때 쓴다 */
+export async function searchBlogTexts(query: string, revalidate: number, display = 10) {
+  const items = await hubGet<NaverBlogItem>("blog", { query, display: String(display), sort: "sim" }, revalidate);
+  return items.map((i) => cleanText(`${i.title} ${i.description}`));
+}
+
 /** 트렌드 자동 수집용: 검색어의 최신 블로그 글 제목·요약 (sort=date, 최대 100건) */
 export async function searchRecentBlogPosts(query: string, revalidate: number) {
   const items = await hubGet<NaverBlogItem>("blog", { query, display: "100", sort: "date" }, revalidate);
