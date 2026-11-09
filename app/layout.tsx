@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
+import { ogImage, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
+
+/** 링크 미리보기 기본 이미지 (app/og/route.tsx) */
+const OG_IMAGE = ogImage();
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,8 +23,9 @@ export const metadata: Metadata = {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     url: "/",
+    images: [OG_IMAGE],
   },
-  twitter: { card: "summary", title: SITE_TITLE, description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION, images: [OG_IMAGE.url] },
   verification: {
     other: {
       "naver-site-verification": "39dbc00bee80455d871672d9287d49b6a669f453",

@@ -39,13 +39,27 @@ export function loadKakaoSdk(): Promise<KakaoSdk> {
   return sdkPromise;
 }
 
-/** 텍스트 템플릿 공유: 이미지 없이 코스 요약 + "코스 보기" 버튼 */
-export function shareCourseToKakao(kakao: KakaoSdk, { text, url }: { text: string; url: string }) {
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/**
+ * 피드 템플릿 공유: 코스 미리보기 이미지(app/og) + 제목 + 장소 요약 + "코스 보기" 버튼.
+ * imageUrl은 카카오 서버가 가져가므로 배포 주소(siteUrl 기준)여야 한다.
+ */
+export function shareCourseToKakao(
+  kakao: KakaoSdk,
+  { title, description, url, imageUrl }: { title: string; description: string; url: string; imageUrl: string },
+) {
+  const link = { mobileWebUrl: url, webUrl: url };
   kakao.Share.sendDefault({
-    objectType: "text",
-    // 텍스트 템플릿은 최대 200자
-    text: text.length > 200 ? `${text.slice(0, 197)}...` : text,
-    link: { mobileWebUrl: url, webUrl: url },
-    buttonTitle: "코스 보기",
+    objectType: "feed",
+    content: {
+      title: clip(title, 50),
+      description: clip(description, 100),
+      imageUrl,
+      imageWidth: 1200,
+      imageHeight: 630,
+      link,
+    },
+    buttons: [{ title: "코스 보기", link }],
   });
 }

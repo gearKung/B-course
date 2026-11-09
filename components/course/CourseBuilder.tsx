@@ -198,7 +198,9 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
       </Card>
 
       <Card
-        title="데이트 코스"
+        // 공유 카드가 아직 없으면 상단 "코스 공유" 버튼(#share)이 코스 카드로 오게
+        id={mapStops.length > 0 ? undefined : "share"}
+        title="내 코스"
         aside={
           <div className="flex items-center gap-3">
             {hasCourse && (
@@ -271,14 +273,17 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
         </Card>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="overflow-hidden rounded-card bg-white shadow-card">
-          <NaverMap stops={mapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
-        </section>
-        <Card id="share" title="코스 공유">
-          <CourseActions state={state} siteUrl={siteUrl} onTitleChange={(t) => act({ type: "setTitle", title: t })} />
-        </Card>
-      </div>
+      {/* 장소를 하나라도 담은 뒤에만: 빈 지도·누를 수 없는 공유 버튼이 화면을 차지하지 않게 (지도 SDK도 이때 로드) */}
+      {mapStops.length > 0 && (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="overflow-hidden rounded-card bg-white shadow-card">
+            <NaverMap stops={mapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
+          </section>
+          <Card id="share" title="코스 공유">
+            <CourseActions state={state} siteUrl={siteUrl} onTitleChange={(t) => act({ type: "setTitle", title: t })} />
+          </Card>
+        </div>
+      )}
 
       {picker && origin && (
         <PlacePickerSheet

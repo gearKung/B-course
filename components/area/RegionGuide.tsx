@@ -13,7 +13,7 @@ import {
   type GuideSection,
   type RegionRef,
 } from "@/lib/region-guide";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 
 /** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한 곳") */
 const SECTION_LABEL: Record<string, string> = {
@@ -43,13 +43,14 @@ export function regionMetadata(ref: RegionRef): Metadata {
   const title = `${full} 데이트 코스 · 가볼만한 곳 추천`;
   const description = `${full}에서 데이트·친구 약속 장소를 찾는다면? 리뷰 많은 ${name} 맛집, 카페, 가볼만한 곳을 모았어요. 마음에 드는 곳을 골라 동선과 시간표까지 한 번에 짜 보세요.`;
   const path = regionPath(ref);
+  const image = ogImage({ region: `${ref.province.id}${ref.hotspot ? `.${ref.hotspot.id}` : ""}` });
   return {
     title,
     description,
     // 레이아웃의 canonical("/")을 그대로 두면 지역 페이지가 홈의 중복으로 취급된다
     alternates: { canonical: path },
-    openGraph: { type: "website", locale: "ko_KR", siteName: SITE_NAME, title, description, url: path },
-    twitter: { card: "summary", title, description },
+    openGraph: { type: "website", locale: "ko_KR", siteName: SITE_NAME, title, description, url: path, images: [image] },
+    twitter: { card: "summary_large_image", title, description, images: [image.url] },
   };
 }
 

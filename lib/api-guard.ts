@@ -14,7 +14,7 @@ import type { NextRequest } from "next/server";
  * 완전히 막으려면 Upstash Redis 같은 공유 저장소로 카운터를 옮기면 된다.
  */
 
-export type Endpoint = "search" | "nearby" | "popular" | "photos" | "reviews" | "trends";
+export type Endpoint = "search" | "nearby" | "popular" | "photos" | "reviews" | "trends" | "og";
 
 /** perMinute: IP당 분당 요청 수 / cost: 요청 1번에 드는 대략적인 네이버 API 호출 수 */
 const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
@@ -27,6 +27,8 @@ const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
   reviews: { perMinute: 30, cost: 1 },
   // 하루 한 번 계산한 결과를 돌려줄 뿐이라 네이버 호출 비용 없음
   trends: { perMinute: 10, cost: 0 },
+  // 링크 미리보기 이미지: 네이버 호출은 없고 그림 그리는 비용만 (같은 주소는 CDN 캐시)
+  og: { perMinute: 60, cost: 0 },
 };
 
 /** IP 하나가 하루에 쓸 수 있는 네이버 호출 수. 많이 쓰는 사용자도 하루 ~700 정도라 여유 있게 */
@@ -70,7 +72,8 @@ function tooMany(message: string, resetAt: number, now: number) {
 /** 막아야 하면 에러 Response, 통과면 null */
 export function guardRequest(req: NextRequest, endpoint: Endpoint): Response | null {
   // 브라우저는 다른 사이트에서 보낸 요청에 cross-site를 붙인다 (서버 간 호출은 헤더가 없어 여기선 못 막고 아래 제한에 걸린다)
-  if (req.headers.get("sec-fetch-site") === "cross-site") {
+  // 단, 링크 미리보기 이미지(og)는 메신저·SNS가 자기 화면에서 바로 불러가므로 막지 않는다
+  if (endpoint !== "og" && req.headers.get("sec-fetch-site") === "cross-site") {
     return Response.json({ error: "허용되지 않은 요청입니다" }, { status: 403 });
   }
 

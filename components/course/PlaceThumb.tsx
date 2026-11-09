@@ -27,7 +27,7 @@ export default function PlaceThumb({ place, className = "h-16 w-16 rounded-xl", 
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
-          alt=""
+          alt={`${place.name} 사진`}
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => cover && setOriginalFailed(true)}

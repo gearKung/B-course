@@ -16,13 +16,13 @@ type Props = {
 };
 
 /** 원본 이미지가 외부 사이트에서 막히면 네이버 썸네일로 대체 */
-function Photo({ photo }: { photo: PlacePhoto }) {
+function Photo({ photo, alt }: { photo: PlacePhoto; alt: string }) {
   const [src, setSrc] = useState(photo.url);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
-      alt=""
+      alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => src !== photo.thumbnail && setSrc(photo.thumbnail)}
@@ -46,7 +46,7 @@ export default function PlaceDetail({ place, used, actionLabel, onBack, onPick }
       <div className="scrollbar-none -mx-5 flex snap-x gap-2 overflow-x-auto scroll-px-5 px-5">
         {photos.loading &&
           Array.from({ length: 3 }, (_, i) => <span key={i} className="h-40 w-56 shrink-0 animate-pulse rounded-2xl bg-surface" />)}
-        {photos.value?.map((photo) => <Photo key={photo.url} photo={photo} />)}
+        {photos.value?.map((photo, i) => <Photo key={photo.url} photo={photo} alt={`${place.name} 사진 ${i + 1}`} />)}
         {!photos.loading && !photos.value?.length && (
           <span className="flex h-28 w-full items-center justify-center rounded-2xl bg-surface-soft text-sm text-ink-muted">사진이 없어요</span>
         )}

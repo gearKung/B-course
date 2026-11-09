@@ -66,9 +66,12 @@ export default function CourseActions({ state, siteUrl, onTitleChange }: Props) 
 
   function handleKakaoShare() {
     if (!kakao) return;
-    const { url, text } = shareContent();
+    const { url, title } = shareContent();
+    // 공유 링크와 같은 ?c= 로 미리보기 이미지를 만든다 (app/og/route.tsx)
+    const imageUrl = `${siteUrl.replace(/\/+$/, "")}/og${new URL(url).search}`;
+    const description = places.map((p) => p.name).join(" → ");
     try {
-      shareCourseToKakao(kakao, { text, url });
+      shareCourseToKakao(kakao, { title, description, url, imageUrl });
     } catch {
       flash("카카오톡 공유를 열지 못했어요. 링크 복사로 공유해주세요");
     }

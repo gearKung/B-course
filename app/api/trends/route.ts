@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 import { cachedJson, guardRequest } from "@/lib/api-guard";
-import { TRENDING_SLOTS } from "@/lib/course/trends";
-import { getTrendReport } from "@/lib/trend-ranking";
+import { getTrendReport, pickDistinct } from "@/lib/trend-ranking";
 
 /**
  * GET /api/trends — 오늘의 "요즘 뜨는" 계산 결과 확인용 (운영자 튜닝).
@@ -25,7 +24,7 @@ export async function GET(req: NextRequest) {
   return cachedJson(
     {
       updatedAt: report.updatedAt,
-      shown: report.ranked.slice(0, TRENDING_SLOTS).map((t) => ({ keyword: t.keyword, source: t.source, growth: round(t.growth) })),
+      shown: pickDistinct(report.ranked).map((t) => ({ keyword: t.keyword, source: t.source, growth: round(t.growth) })),
       ranked: report.ranked.map((t) => ({ keyword: t.keyword, source: t.source, growth: round(t.growth) })),
       discovered: report.discovered,
       discoveryError: report.discoveryError,

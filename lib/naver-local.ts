@@ -284,11 +284,18 @@ export async function isFoodTerm(term: string, revalidate: number) {
   return places.filter(isFoodPlace).length >= FOOD_TERM_MIN_HITS;
 }
 
-/** "🔥 소금빵 맛집 · 검색 +80%" — 데이터랩 증가율이 20% 이상일 때만 붙인다 */
+/**
+ * "🔥 빼빼로데이 +393%" — 모바일 카드에서도 잘리지 않게 짧게. 증가율은 20% 이상일 때만.
+ * 자동 후보는 키워드 자체, 운영자 후보는 운영자가 적은 설명(label)을 쓴다.
+ */
 function trendBadge(trend: Trend & { growth?: number | null }) {
+  const name = trend.source === "blog" ? trend.keyword : trend.label;
   const growth = trend.growth ?? 0;
-  return growth >= 1.2 ? `🔥 ${trend.label} · 검색 +${Math.round((growth - 1) * 100)}%` : `🔥 ${trend.label}`;
+  return growth >= 1.2 ? `🔥 ${name} +${Math.round((growth - 1) * 100)}%` : `🔥 ${name}`;
 }
+
+/** 자동 후보에서 키워드와 직접 관련 없는 가게는 트렌드당 이만큼만 (예: "빼빼로데이"에 쉬폰케이크 집) */
+const MAX_LOOSE_PER_TREND = 1;
 
 export async function searchTrending(trends: (Trend & { growth?: number | null })[], query: AreaQuery, limit = 12) {
   const hint = areaHints(query.area)[0];
@@ -306,7 +313,15 @@ export async function searchTrending(trends: (Trend & { growth?: number | null }
         return isFoodPlace(p);
       });
     const nearest = limitPerBrand(withinArea(candidates, query).sort((a, b) => a.distance - b.distance));
-    return nearest.slice(0, trend.match ? 1 : MAX_PER_MENU_TREND).map((p) => ({ ...p, badge: trendBadge(trend) }));
+    const badge = trendBadge(trend);
+    if (trend.match) return nearest.slice(0, 1).map((p) => ({ ...p, badge }));
+    if (trend.categoryId) return nearest.slice(0, MAX_PER_MENU_TREND).map((p) => ({ ...p, badge }));
+
+    // 자동 후보: 가게 이름이나 업종에 키워드가 들어간 곳을 우선, 없으면 검색 상위 1곳만
+    const key = normalize(trend.keyword);
+    const direct = nearest.filter((p) => normalize(p.name).includes(key) || normalize(p.category).includes(key));
+    const picked = direct.length > 0 ? direct.slice(0, MAX_PER_MENU_TREND) : nearest.slice(0, MAX_LOOSE_PER_TREND);
+    return picked.map((p) => ({ ...p, badge }));
   });
 
   return limitPerBrand(interleave(perTrend)).slice(0, limit);

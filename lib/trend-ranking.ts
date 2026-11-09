@@ -152,8 +152,22 @@ export async function getTrendReport(): Promise<TrendReport | null> {
   }
 }
 
+/**
+ * 많이 오른 순으로 고르되, 서로 포함하는 키워드는 하나만 ("과일찹쌀떡"과 "찹쌀떡"이 둘 다 같은 한정선 매장을 데려오지 않게).
+ * 먼저(=더 많이 오른) 뽑힌 쪽을 남긴다.
+ */
+export function pickDistinct(ranked: RankedTrend[]) {
+  const picked: RankedTrend[] = [];
+  for (const t of ranked) {
+    if (picked.some((p) => p.keyword.includes(t.keyword) || t.keyword.includes(p.keyword))) continue;
+    picked.push(t);
+    if (picked.length >= TRENDING_SLOTS) break;
+  }
+  return picked;
+}
+
 /** "요즘 뜨는" 탭에 쓸 트렌드 (많이 오른 순 TRENDING_SLOTS개). 데이터랩을 못 쓰면 운영자 후보 순서대로 */
 export async function getRankedTrends(): Promise<RankedTrend[]> {
   const report = await getTrendReport();
-  return report && report.ranked.length > 0 ? report.ranked.slice(0, TRENDING_SLOTS) : fallbackTrends();
+  return report && report.ranked.length > 0 ? pickDistinct(report.ranked) : fallbackTrends();
 }
