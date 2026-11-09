@@ -137,6 +137,9 @@ async function findMarts(area: GlampingArea) {
     .slice(0, MART_LIMIT);
 }
 
+/** 근처 장소 목록에서 뺄 이름 (지나가는 길에 있는 곳이지 일부러 들를 곳이 아님) */
+const NOT_A_STOP = /휴게소|열린매장|졸음쉼터/;
+
 const NEARBY_SECTIONS: { category: CategoryId; title: string }[] = [
   { category: "tour", title: "가볼만한 곳" },
   { category: "cafe", title: "카페" },
@@ -150,7 +153,9 @@ async function findNearby(area: GlampingArea) {
   );
   return NEARBY_SECTIONS.map((s, i) => {
     const r = results[i];
-    return { ...s, places: r.status === "fulfilled" ? r.value : [] };
+    // 고속도로 휴게소 매장(홍천휴게소 열린매장 등)은 코스로 들를 곳이 아니다
+    const places = r.status === "fulfilled" ? r.value.filter((p) => !NOT_A_STOP.test(p.name)) : [];
+    return { ...s, places };
   });
 }
 

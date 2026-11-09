@@ -63,9 +63,11 @@ function growthOf(data: { period: string; ratio: number }[], dates: string[]) {
   const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
   const base = avg(values.slice(0, BASE_DAYS));
   const recent = avg(values.slice(BASE_DAYS));
-  if (recent === 0) return 0;
-  // 직전엔 거의 없다가 생긴 검색어는 크게 오른 것으로 (상한 5배)
-  return base === 0 ? 5 : Math.min(5, recent / base);
+  // 직전 3주에 검색이 전혀 없던 말은 순위에서 뺀다.
+  // 실제 유행어(빼빼로데이 등)는 직전에도 검색이 있었고, 0에서 갑자기 생기는 건 대부분
+  // 블로그에서 잘못 뽑힌 말("생긴" 등)이 우연히 잡힌 경우라 최대 점수로 올라오는 걸 막는다.
+  if (recent === 0 || base === 0) return 0;
+  return Math.min(5, recent / base);
 }
 
 /** 지역 검색으로 먹거리 키워드인지 확인할 때 한 번에 보내는 요청 수 */
@@ -132,7 +134,7 @@ async function buildReport(): Promise<TrendReport> {
 }
 
 // 계산 규칙을 바꾸면 키 버전을 올린다 (배포 즉시 새 규칙으로 다시 계산)
-const cachedReport = unstable_cache(buildReport, ["trend-report-v3"], { revalidate: DAY });
+const cachedReport = unstable_cache(buildReport, ["trend-report-v5"], { revalidate: DAY });
 
 let lastFailure = 0;
 
