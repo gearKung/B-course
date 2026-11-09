@@ -44,34 +44,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const initialRegion = parseRegion(params.region);
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pt-8 sm:px-6 sm:pt-12">
-      <div className="flex flex-col gap-3">
-        <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">
-          {/* 친구가 보낸 링크와 글램핑 추천 코스 둘 다 ?c= 로 들어온다 */}
-          {sharedCourse ? "코스 미리보기" : "데이트 · 약속 · 여행 코스 빌더"}
-        </span>
-        <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
-          {sharedCourse ? (
-            sharedCourse.title || "친구가 보낸 코스"
-          ) : (
-            <>
-              만날 곳부터 갈 곳까지
-              <br />
-              코스로 한 번에 정해요
-            </>
-          )}
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pt-6 sm:px-6 sm:pt-8">
+      {/* 시간표 화면이 주인공이 되도록 머리말은 한 줄로 (설명은 검색엔진용 description에) */}
+      <div className="flex flex-col gap-2">
+        {sharedCourse && (
+          // 친구가 보낸 링크와 글램핑 추천 코스 둘 다 ?c= 로 들어온다
+          <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">코스 미리보기 · 고쳐서 다시 공유할 수 있어요</span>
+        )}
+        <h1 className="text-[22px] font-extrabold leading-snug tracking-tight text-ink sm:text-[26px]">
+          {sharedCourse ? sharedCourse.title || "친구가 보낸 코스" : "만날 곳부터 갈 곳까지, 코스로 한 번에"}
         </h1>
-        <p className="max-w-2xl text-base leading-7 text-ink-sub">
-          {sharedCourse ? (
-            "그대로 가거나, 장소를 바꿔서 다시 공유해요."
-          ) : (
-            <>
-              데이트, 친구 약속, 주말 여행까지. 가고 싶은 곳 하나만 정하면
-              {/* 좁은 화면에선 강제 줄바꿈 없이 자연스럽게 흐르게 ("정하면"만 한 줄에 남는 문제) */}
-              <br className="hidden sm:inline" /> 그 앞뒤로 갈 곳을 주변에서 골라 코스를 완성해요.
-            </>
-          )}
-        </p>
       </div>
 
       <CourseBuilder

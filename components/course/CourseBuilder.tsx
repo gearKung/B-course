@@ -2,18 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import NaverMap, { type MapStop } from "@/components/map/NaverMap";
-import CourseActions from "@/components/course/CourseActions";
-import CourseBlocks from "@/components/course/CourseBlocks";
+import ControlBar from "@/components/course/ControlBar";
+import CourseTimeline from "@/components/course/CourseTimeline";
 import PlacePickerSheet from "@/components/course/PlacePickerSheet";
 import PopularPlaces from "@/components/course/PopularPlaces";
-import RegionPicker from "@/components/course/RegionPicker";
 import SavedCourses from "@/components/course/SavedCourses";
-import ScheduleCard from "@/components/course/ScheduleCard";
-import SharedSummary from "@/components/course/SharedSummary";
+import ShareButtons from "@/components/course/ShareButtons";
 import Sheet from "@/components/ui/Sheet";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import { courseReducer, filledStops, initialCourseState, resolveBetween, resolvePickerOrigin } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
+import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { encodeCourse } from "@/lib/course/share";
 import { listSaved, loadDraft, loadSaved, removeSaved, saveDraft, upsertSaved, type SavedCourseEntry } from "@/lib/course/storage";
 import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, RegionSelection, SearchOrigin } from "@/lib/course/types";
@@ -79,18 +78,14 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
   const [savedList, setSavedList] = useState<SavedCourseEntry[]>([]);
   const [savedSheetOpen, setSavedSheetOpen] = useState(false);
   const [restoredDraft, setRestoredDraft] = useState(false);
-  /** 공유 링크로 들어온 사람: 고치기 전까지 맨 위에 읽기용 요약을 보여준다 */
-  const [viewingShared, setViewingShared] = useState(Boolean(sharedCourse));
   /** 모바일은 지도를 접어 두고 필요할 때 펼친다 (화면 길이·지도 로딩 절약). 데스크톱은 항상 */
   const [mapOpen, setMapOpen] = useState(false);
   const isDesktop = useIsDesktop();
-  const courseRef = useRef<HTMLDivElement>(null);
 
   const act = useCallback((action: CourseAction) => {
     if (!VIEW_ONLY_ACTIONS.has(action.type)) {
       dirty.current = true;
       setRestoredDraft(false);
-      setViewingShared(false);
     }
     dispatch(action);
   }, []);
@@ -207,121 +202,97 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
 
   const closePicker = useCallback(() => dispatch({ type: "closePicker" }), []);
 
-  const hasCourse = stops.length > 0;
-  const textButton = "text-xs font-semibold transition-colors";
+  const filled = filledStops(stops);
+  const hasPlaces = mapStops.length > 0;
+  const schedule = startTime && hasPlaces ? buildSchedule(stops, startTime, travelPref) : null;
+  // 설정 줄 요약: "3곳 · 총 5.4km · 14:00~18:29" (1박 2일이면 "~ 둘째 날 14:35")
+  const summary = hasPlaces
+    ? [
+        `${filled.length}곳`,
+        totalDistance > 0 ? `총 ${formatDistance(totalDistance)}` : null,
+        schedule
+          ? schedule.overnight
+            ? `${formatClock(schedule.start).text} ~ 둘째 날 ${formatClock(schedule.end).text}`
+            : `${formatClock(schedule.start).text}~${formatClock(schedule.end).text}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
 
   return (
-    <div className="flex w-full flex-col gap-5">
-      {viewingShared && (
-        <SharedSummary
-          state={state}
-          saved={upToDate}
-          onSave={saveCourse}
-          onEdit={() => courseRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
-        />
-      )}
+    <div className="flex w-full flex-col gap-4">
+      <ControlBar
+        region={region}
+        onRegionChange={(r) => act({ type: "setRegion", region: r })}
+        startTime={startTime}
+        onStartTimeChange={(time) => act({ type: "setStartTime", time })}
+        travelPref={travelPref}
+        onTravelPrefChange={(pref) => act({ type: "setTravelPref", pref })}
+        summary={summary}
+        savedCount={savedList.length}
+        onOpenSaved={() => setSavedSheetOpen(true)}
+        save={stops.length > 0 ? { label: upToDate ? "저장됨 ✓" : savedId ? "변경 저장" : "저장", disabled: upToDate, onClick: saveCourse } : null}
+        onReset={stops.length > 0 ? () => window.confirm("코스를 처음부터 다시 만들까요?") && resetCourse() : null}
+      />
 
-      <Card title="어디서 만나요?">
-        <RegionPicker value={region} onChange={(r) => act({ type: "setRegion", region: r })} />
-      </Card>
-
-      <div ref={courseRef} className="scroll-mt-24">
-      <Card
-        // 공유 카드가 아직 없으면 상단 "코스 공유" 버튼(#share)이 코스 카드로 오게
-        id={mapStops.length > 0 ? undefined : "share"}
-        title="내 코스"
-        aside={
-          <div className="flex items-center gap-3">
-            {hasCourse && (
-              <span className="rounded-full bg-surface px-3 py-1 text-xs font-semibold text-ink-sub">
-                {stops.length}곳{totalDistance > 0 && ` · 총 ${formatDistance(totalDistance)}`}
-              </span>
-            )}
-            {savedList.length > 0 && (
-              <button type="button" onClick={() => setSavedSheetOpen(true)} className={`${textButton} text-ink-sub hover:text-ink`}>
-                내 코스 {savedList.length}
-              </button>
-            )}
-            {hasCourse && (
-              <>
-                <button
-                  type="button"
-                  onClick={saveCourse}
-                  disabled={upToDate}
-                  className={`${textButton} rounded-full bg-brand-soft px-3 py-1 text-brand hover:bg-brand hover:text-white disabled:bg-transparent disabled:px-0 disabled:text-ink-muted`}
-                >
-                  {upToDate ? "저장됨 ✓" : savedId ? "변경 저장" : "저장"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.confirm("코스를 처음부터 다시 만들까요?") && resetCourse()}
-                  className={`${textButton} font-medium text-ink-muted hover:text-ink-sub`}
-                >
-                  초기화
-                </button>
-              </>
-            )}
-          </div>
-        }
-      >
-        {restoredDraft && (
-          <p className="-mt-2 flex flex-wrap items-center gap-x-2 rounded-xl bg-surface-soft px-3 py-2 text-[13px] text-ink-sub" role="status">
-            지난번에 만들던 코스를 이어서 보여드려요.
-            <button type="button" onClick={resetCourse} className="font-semibold text-brand hover:underline">
-              새로 만들기
-            </button>
-          </p>
+      {/* 시간표(코스) + 컴퓨터에선 오른쪽에 지도 고정 */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1">
+          <CourseTimeline
+            state={state}
+            dispatch={act}
+            notice={
+              restoredDraft && (
+                <p className="mb-3 flex flex-wrap items-center gap-x-2 rounded-xl bg-surface-soft px-3 py-2 text-[13px] text-ink-sub" role="status">
+                  지난번에 만들던 코스를 이어서 보여드려요.
+                  <button type="button" onClick={resetCourse} className="font-semibold text-brand hover:underline">
+                    새로 만들기
+                  </button>
+                </p>
+              )
+            }
+            // 컴퓨터: 시간표 카드 아래 공유 버튼 / 휴대폰: 화면 아래 고정 막대(아래)
+            footer={hasPlaces && isDesktop ? <ShareButtons state={state} siteUrl={siteUrl} variant="inline" /> : null}
+          />
+        </div>
+        {hasPlaces && isDesktop && (
+          <aside aria-label="코스 지도" className="sticky top-20 w-[380px] shrink-0 overflow-hidden rounded-card bg-white shadow-card">
+            <NaverMap
+              className="h-[560px]"
+              stops={mapStops}
+              focusedKey={state.focusedKey}
+              onFocus={(key) => act({ type: "focusStop", key })}
+              center={regionCenter}
+            />
+          </aside>
         )}
-        <CourseBlocks state={state} dispatch={act} />
-      </Card>
       </div>
 
-      {/* 장소가 2곳 이상 채워지면 시간표를 짤 수 있다 */}
-      {filledStops(stops).length >= 2 && (
-        <ScheduleCard
-          stops={stops}
-          startTime={startTime}
-          travelPref={travelPref}
-          onStartTimeChange={(time) => act({ type: "setStartTime", time })}
-          onTravelPrefChange={(pref) => act({ type: "setTravelPref", pref })}
-          onStayChange={(key, minutes) => act({ type: "setStay", key, minutes })}
-          onStayTimesChange={(key, times) => act({ type: "setStayTimes", key, ...times })}
-        />
-      )}
-
-      {/* 코스 바로 아래에 지도·공유 (인기 장소 밑에 있으면 모바일에서 한참 내려가야 했다).
-          장소를 하나라도 담은 뒤에만: 빈 지도·누를 수 없는 공유 버튼이 화면을 차지하지 않게 */}
-      {mapStops.length > 0 && (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-          {isDesktop || mapOpen ? (
-            <section className="relative overflow-hidden rounded-card bg-white shadow-card">
-              <NaverMap stops={mapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
-              {!isDesktop && (
-                <button
-                  type="button"
-                  onClick={() => setMapOpen(false)}
-                  className="absolute left-3 top-3 z-10 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-ink-sub shadow-sm"
-                >
-                  지도 접기
-                </button>
-              )}
-            </section>
-          ) : (
+      {/* 휴대폰: 지도는 접어 두고 필요할 때만 (화면 길이·지도 로딩 절약) */}
+      {hasPlaces &&
+        !isDesktop &&
+        (mapOpen ? (
+          <section className="relative overflow-hidden rounded-card bg-white shadow-card">
+            <NaverMap stops={mapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
             <button
               type="button"
-              onClick={() => setMapOpen(true)}
-              className="flex h-14 items-center justify-center gap-2 rounded-card bg-white text-[15px] font-semibold text-ink-sub shadow-card transition-colors hover:text-brand"
+              onClick={() => setMapOpen(false)}
+              className="absolute left-3 top-3 z-10 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-ink-sub shadow-sm"
             >
-              🗺️ 지도에서 코스 보기
+              지도 접기
             </button>
-          )}
-          <Card id="share" title="코스 공유">
-            <CourseActions state={state} siteUrl={siteUrl} onTitleChange={(t) => act({ type: "setTitle", title: t })} />
-          </Card>
-        </div>
-      )}
+          </section>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMapOpen(true)}
+            className="flex h-12 items-center justify-center gap-2 rounded-card bg-white text-[15px] font-semibold text-ink-sub shadow-card transition-colors hover:text-brand"
+          >
+            🗺️ 지도에서 코스 보기
+          </button>
+        ))}
 
-      {/* 지역 → 코스 → 인기 장소 순: 인기 장소에서 담으면 바로 위 코스에 쌓인다 */}
       {naverSearchEnabled && (
         <PopularPlaces
           region={{ ...regionCenter, provinceId: region.provinceId, isHotspot: region.hotspotId !== null }}
@@ -332,12 +303,23 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
         />
       )}
 
-      {!hasCourse && savedList.length > 0 && (
+      {stops.length === 0 && savedList.length > 0 && (
         <Card id="saved" title="내가 저장한 코스">
           <SavedCourses entries={savedList} currentId={savedId} onLoad={openSavedCourse} onRemove={deleteSavedCourse} />
         </Card>
       )}
 
+      {/* 휴대폰: 공유 버튼을 화면 아래에 고정 (그만큼 아래 여백) */}
+      {hasPlaces && !isDesktop && (
+        <>
+          <div aria-hidden="true" className="h-16" />
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-white/95 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur">
+            <div className="mx-auto max-w-xl">
+              <ShareButtons state={state} siteUrl={siteUrl} variant="bar" />
+            </div>
+          </div>
+        </>
+      )}
 
       {picker && origin && (
         <PlacePickerSheet

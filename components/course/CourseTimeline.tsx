@@ -1,0 +1,485 @@
+"use client";
+
+import { Fragment, useState, type ReactNode } from "react";
+import { CloseIcon, PlusIcon } from "@/components/ui/icons";
+import { getCategory } from "@/lib/course/categories";
+import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS, walkMinutes, type TravelEstimate } from "@/lib/course/geo";
+import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
+import { buildSchedule, formatClock, legTravel, MAX_STAY, MIN_STAY, STAY_STEP, stayOf, type ScheduleItem } from "@/lib/course/schedule";
+import { MAX_ALTERNATES, type CourseAction, type CourseState, type Place } from "@/lib/course/types";
+
+type Props = {
+  state: CourseState;
+  dispatch: (action: CourseAction) => void;
+  /** 코스 위 안내 (예: 지난번 코스 이어서 보기) */
+  notice?: ReactNode;
+  /** 카드 맨 아래 (컴퓨터: 공유 버튼) */
+  footer?: ReactNode;
+};
+
+type Leg = TravelEstimate & { meters: number };
+
+const lastCategory = (p: Place) => p.category.split(" > ").slice(-1)[0];
+
+/** 원래 장소에서 후보까지: "120m · 도보 2분" (멀면 거리만) */
+function altDistance(from: Place, to: Place) {
+  const m = distanceMeters(from, to);
+  return m <= 1000 ? `${formatDistance(m)} · 도보 ${walkMinutes(m)}분` : formatDistance(m);
+}
+
+/** 화면 밖을 누르면 닫히는 작은 팝업 (⋯ 메뉴, 머무는 시간) */
+function Popover({ onClose, children, className = "" }: { onClose: () => void; children: ReactNode; className?: string }) {
+  return (
+    <>
+      {/* 상단 메뉴(z-40)·아래 공유 막대 위까지 덮어야 어디를 눌러도 닫힌다 */}
+      <button type="button" aria-label="닫기" onClick={onClose} className="fixed inset-0 z-[60] cursor-default" />
+      <div className={`absolute right-0 top-full z-[61] mt-1 rounded-2xl bg-white p-1.5 shadow-card-hover ring-1 ring-line-soft ${className}`}>{children}</div>
+    </>
+  );
+}
+
+const menuItem = "flex h-10 w-full items-center rounded-xl px-3 text-left text-sm font-medium text-ink-sub hover:bg-surface disabled:pointer-events-none disabled:opacity-30";
+
+function Stepper({ value, onChange }: { value: number; onChange: (minutes: number) => void }) {
+  const btn = "flex h-7 w-7 items-center justify-center rounded-lg bg-white text-base font-bold text-ink-sub shadow-sm hover:text-brand disabled:opacity-30";
+  return (
+    <span className="flex items-center gap-1.5" aria-label="머무는 시간">
+      <button type="button" className={btn} disabled={value <= MIN_STAY} onClick={() => onChange(value - STAY_STEP)} aria-label="머무는 시간 줄이기">
+        −
+      </button>
+      <span className="w-[60px] text-center text-[13px] font-bold text-ink-sub">{formatMinutes(value)}</span>
+      <button type="button" className={btn} disabled={value >= MAX_STAY} onClick={() => onChange(value + STAY_STEP)} aria-label="머무는 시간 늘리기">
+        +
+      </button>
+    </span>
+  );
+}
+
+/**
+ * "시간표가 곧 코스": 장소 줄 + 이동 줄로 이루어진 세로 시간표.
+ * 시작 시각을 정하면 각 줄에 시각이 채워지고, 안 정하면 순서와 이동 시간만 보인다.
+ * 장소 사이 "＋ 여기에 추가", 줄 끌어서 순서 바꾸기(컴퓨터), ⋯ 메뉴(순서·바꾸기·메모·삭제), Plan B 펼치기.
+ */
+export default function CourseTimeline({ state, dispatch, notice, footer }: Props) {
+  const { stops, startTime, travelPref, anchorKey, focusedKey } = state;
+  const [menuKey, setMenuKey] = useState<string | null>(null);
+  const [stayKey, setStayKey] = useState<string | null>(null);
+  const [memoKey, setMemoKey] = useState<string | null>(null);
+  const [openPlanB, setOpenPlanB] = useState<Set<string>>(new Set());
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+
+  const schedule = startTime ? buildSchedule(stops, startTime, travelPref) : null;
+  const itemByKey = new Map<string, ScheduleItem>(schedule?.items.map((it) => [it.stop.key, it]) ?? []);
+  const hasTimes = Boolean(schedule);
+
+  const insertAt = (index: number) => dispatch({ type: "openPicker", target: { type: "insert", index } });
+  const togglePlanB = (key: string) =>
+    setOpenPlanB((cur) => {
+      const next = new Set(cur);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  function legAfter(i: number): Leg | null {
+    const here = stops[i]?.place;
+    const next = stops[i + 1]?.place;
+    if (!here || !next) return null;
+    const scheduled = itemByKey.get(stops[i].key)?.next;
+    if (scheduled) return scheduled;
+    const meters = distanceMeters(here, next);
+    return { ...legTravel(meters, travelPref), meters };
+  }
+
+  if (stops.length === 0) {
+    return (
+      <section id="course" className="scroll-mt-24 rounded-card bg-white p-5 shadow-card">
+        <h2 className="mb-4 text-lg font-extrabold text-ink">내 코스</h2>
+        {notice}
+        <button
+          type="button"
+          onClick={() => insertAt(0)}
+          className="group flex w-full flex-col items-center justify-center gap-3 rounded-card border-2 border-dashed border-line px-5 py-10 text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand"
+        >
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-surface transition-colors group-hover:bg-white">
+            <PlusIcon className="h-5 w-5" />
+          </span>
+          <span className="text-base font-bold">첫 장소 담기</span>
+          <span className="text-sm">가고 싶은 메인 장소부터 골라요. 아래 인기 장소에서 바로 담아도 돼요.</span>
+        </button>
+      </section>
+    );
+  }
+
+  // 시각 칸이 있으면 줄 안쪽 들여쓰기가 늘어난다 (Plan B·메모·추가 버튼 정렬용)
+  const indent = hasTimes ? "ml-[74px] sm:ml-[88px]" : "ml-8 sm:ml-10";
+
+  return (
+    <section id="course" className="scroll-mt-24 rounded-card bg-white p-4 shadow-card sm:p-5">
+      <div className="mb-3 flex items-center gap-3">
+        <input
+          value={state.title}
+          onChange={(e) => dispatch({ type: "setTitle", title: e.target.value })}
+          placeholder="내 코스"
+          aria-label="코스 이름"
+          maxLength={40}
+          className="min-w-0 flex-1 rounded-lg bg-transparent px-1 py-1 text-lg font-extrabold text-ink outline-none ring-brand placeholder:text-ink focus:bg-surface-soft focus:ring-2"
+        />
+        <span className="hidden shrink-0 text-xs text-ink-muted lg:block">줄을 끌어서 순서를 바꿀 수 있어요</span>
+      </div>
+      {notice}
+
+      <ol className="flex flex-col">
+        {stops.map((stop, i) => {
+          const item = itemByKey.get(stop.key);
+          const prevItem = i > 0 ? itemByKey.get(stops[i - 1].key) : undefined;
+          const leg = legAfter(i);
+          const category = getCategory(stop.categoryId);
+          const planBOpen = openPlanB.has(stop.key);
+          const alternates = stop.alternates ?? [];
+          const focused = stop.key === focusedKey;
+          const showDay = Boolean(schedule?.overnight && item && (!prevItem || prevItem.day !== item.day));
+
+          return (
+            <Fragment key={stop.key}>
+              <li
+                className="flex flex-col"
+                onDragOver={(e) => {
+                  if (dragIndex === null) return;
+                  e.preventDefault();
+                  setOverIndex(i);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragIndex !== null && dragIndex !== i) dispatch({ type: "moveStop", from: dragIndex, to: i });
+                  setDragIndex(null);
+                  setOverIndex(null);
+                }}
+              >
+                {showDay && item && (
+                  <span
+                    className={`mb-2 w-fit rounded-full px-2.5 py-0.5 text-xs font-extrabold ${indent} ${item.day === 1 ? "bg-brand-soft text-brand-strong" : "bg-ink text-white"} ${i > 0 ? "mt-2" : ""}`}
+                  >
+                    {item.day === 1 ? "첫째 날" : "둘째 날"}
+                  </span>
+                )}
+                {item && item.waitBefore >= 30 && (
+                  <p className={`pb-1.5 text-xs text-ink-muted ${indent}`}>⏳ 입실까지 {formatMinutes(item.waitBefore)} 여유 — 앞에 볼거리나 장보기를 넣어 보세요</p>
+                )}
+
+                <div className="flex items-stretch gap-2 sm:gap-3">
+                  {hasTimes && (
+                    <div className="flex w-[42px] shrink-0 flex-col items-end pt-3 leading-tight sm:w-[50px]">
+                      {item ? (
+                        <>
+                          <span className="text-sm font-extrabold text-ink sm:text-base">{formatClock(item.arrive).text}</span>
+                          {!item.overnight && <span className="text-xs text-ink-muted">~{formatClock(item.leave).text}</span>}
+                        </>
+                      ) : (
+                        <span className="text-sm text-ink-muted">—</span>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex w-6 shrink-0 justify-center pt-3 sm:w-7">
+                    <span
+                      className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-extrabold sm:h-7 sm:min-w-7 sm:text-[13px] ${
+                        stop.place ? "bg-brand text-white" : "bg-surface text-ink-muted"
+                      }`}
+                    >
+                      {i + 1}
+                    </span>
+                  </div>
+
+                  <div
+                    draggable
+                    onDragStart={(e) => {
+                      setDragIndex(i);
+                      e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null);
+                      setOverIndex(null);
+                    }}
+                    className={`relative flex min-w-0 flex-1 items-center gap-2 rounded-2xl py-2.5 pl-3 pr-1.5 transition-colors sm:gap-3 sm:py-3 sm:pl-4 ${
+                      item?.overnight ? "bg-[#eef6ff] ring-1 ring-[#cfe3fb]" : "bg-surface-soft"
+                    } ${focused ? "ring-2 ring-brand/60" : ""} ${dragIndex === i ? "opacity-40" : ""} ${
+                      overIndex === i && dragIndex !== null && dragIndex !== i ? "bg-brand-soft ring-2 ring-brand" : ""
+                    }`}
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      {stop.place ? (
+                        <button
+                          type="button"
+                          onClick={() => dispatch({ type: "focusStop", key: stop.key })}
+                          className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-left"
+                        >
+                          <span className="text-[15px] font-extrabold text-ink sm:text-base">
+                            {item?.overnight && "🏕️ "}
+                            {stop.place.name}
+                          </span>
+                          <span className="text-xs text-ink-muted">{category ? category.label : lastCategory(stop.place)}</span>
+                          {stop.key === anchorKey && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-white">메인</span>}
+                        </button>
+                      ) : (
+                        <span className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="text-[15px] font-bold text-ink-muted">{category ? `${category.emoji} ${category.label}` : "장소"} · 아직 비어있어요</span>
+                        </span>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                        {stop.place ? (
+                          <>
+                            {alternates.length > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => togglePlanB(stop.key)}
+                                aria-expanded={planBOpen}
+                                className="h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
+                              >
+                                Plan B {alternates.length}곳 {planBOpen ? "▾" : "▸"}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => dispatch({ type: "openPicker", target: { type: "alternate", key: stop.key } })}
+                                className="h-[26px] rounded-full border border-dashed border-line px-2.5 font-bold text-ink-muted hover:border-brand hover:text-brand"
+                              >
+                                ＋ Plan B
+                              </button>
+                            )}
+                            <a
+                              href={naverPlaceSearchUrl(stop.place)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="hidden font-bold text-[#00843d] hover:underline sm:inline"
+                            >
+                              영업·웨이팅 확인 ↗
+                            </a>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => dispatch({ type: "openPicker", target: { type: "replace", key: stop.key } })}
+                            className="h-8 rounded-xl bg-brand-soft px-3 text-[13px] font-bold text-brand-strong hover:bg-brand hover:text-white"
+                          >
+                            장소 고르기
+                          </button>
+                        )}
+                        {stop.memo && memoKey !== stop.key && <span className="text-ink-sub">메모 · {stop.memo}</span>}
+                      </div>
+                    </div>
+
+                    {/* 오른쪽: 숙소면 입실·퇴실, 아니면 머무는 시간 (시각을 정했을 때만) */}
+                    {item?.overnight ? (
+                      <span className="flex shrink-0 flex-col items-end gap-1 text-[12px] font-bold text-brand-strong">
+                        <label className="flex items-center gap-1">
+                          입실
+                          <input
+                            type="time"
+                            value={item.overnight.checkIn}
+                            onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key: stop.key, checkIn: e.target.value })}
+                            className="h-7 w-[92px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1">
+                          퇴실<span className="text-[10px] text-ink-muted">(+1일)</span>
+                          <input
+                            type="time"
+                            value={item.overnight.checkOut}
+                            onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key: stop.key, checkOut: e.target.value })}
+                            className="h-7 w-[92px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
+                          />
+                        </label>
+                      </span>
+                    ) : (
+                      hasTimes &&
+                      stop.place && (
+                        <>
+                          <span className="hidden shrink-0 sm:block">
+                            <Stepper value={item?.stay ?? stayOf(stop)} onChange={(minutes) => dispatch({ type: "setStay", key: stop.key, minutes })} />
+                          </span>
+                          <span className="relative shrink-0 sm:hidden">
+                            <button
+                              type="button"
+                              onClick={() => setStayKey(stayKey === stop.key ? null : stop.key)}
+                              className="h-8 rounded-[10px] bg-white px-2.5 text-xs font-bold text-ink-sub shadow-sm"
+                              aria-label="머무는 시간 바꾸기"
+                            >
+                              {formatMinutes(item?.stay ?? stayOf(stop))} ▾
+                            </button>
+                            {stayKey === stop.key && (
+                              <Popover onClose={() => setStayKey(null)} className="p-2">
+                                <Stepper value={item?.stay ?? stayOf(stop)} onChange={(minutes) => dispatch({ type: "setStay", key: stop.key, minutes })} />
+                              </Popover>
+                            )}
+                          </span>
+                        </>
+                      )
+                    )}
+
+                    <span className="relative shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setMenuKey(menuKey === stop.key ? null : stop.key)}
+                        aria-label="더보기: 순서 이동, 바꾸기, 메모, 삭제"
+                        aria-expanded={menuKey === stop.key}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:bg-white hover:text-ink"
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] fill-current">
+                          <circle cx="5" cy="12" r="1.8" />
+                          <circle cx="12" cy="12" r="1.8" />
+                          <circle cx="19" cy="12" r="1.8" />
+                        </svg>
+                      </button>
+                      {menuKey === stop.key && (
+                        <Popover onClose={() => setMenuKey(null)} className="w-44">
+                          <button type="button" className={menuItem} disabled={i === 0} onClick={() => (dispatch({ type: "moveStop", from: i, to: i - 1 }), setMenuKey(null))}>
+                            ↑ 앞으로
+                          </button>
+                          <button
+                            type="button"
+                            className={menuItem}
+                            disabled={i === stops.length - 1}
+                            onClick={() => (dispatch({ type: "moveStop", from: i, to: i + 1 }), setMenuKey(null))}
+                          >
+                            ↓ 뒤로
+                          </button>
+                          <button
+                            type="button"
+                            className={menuItem}
+                            onClick={() => (dispatch({ type: "openPicker", target: { type: "replace", key: stop.key } }), setMenuKey(null))}
+                          >
+                            다른 장소로 바꾸기
+                          </button>
+                          {stop.place && (
+                            <button type="button" className={menuItem} onClick={() => (setMemoKey(stop.key), setMenuKey(null))}>
+                              {stop.memo ? "메모 고치기" : "메모 쓰기"}
+                            </button>
+                          )}
+                          {stop.place && (
+                            <a href={naverPlaceSearchUrl(stop.place)} target="_blank" rel="noopener noreferrer" className={`${menuItem} sm:hidden`}>
+                              영업·웨이팅 확인 ↗
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            className={`${menuItem} text-danger hover:bg-danger/10`}
+                            onClick={() => (dispatch({ type: "removeStop", key: stop.key }), setMenuKey(null))}
+                          >
+                            삭제
+                          </button>
+                        </Popover>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                {memoKey === stop.key && (
+                  <div className={`mt-2 flex gap-2 ${indent}`}>
+                    <input
+                      autoFocus
+                      value={stop.memo}
+                      onChange={(e) => dispatch({ type: "setMemo", key: stop.key, memo: e.target.value })}
+                      onKeyDown={(e) => e.key === "Enter" && setMemoKey(null)}
+                      placeholder="메모 (예: 7시 예약)"
+                      maxLength={60}
+                      className="h-10 min-w-0 flex-1 rounded-xl bg-surface px-3 text-sm text-ink outline-none ring-brand focus:ring-2"
+                    />
+                    <button type="button" onClick={() => setMemoKey(null)} className="h-10 shrink-0 rounded-xl bg-brand px-4 text-sm font-bold text-white">
+                      완료
+                    </button>
+                  </div>
+                )}
+
+                {planBOpen && stop.place && alternates.length > 0 && (
+                  <div className={`mt-2 flex flex-col gap-1.5 rounded-2xl border border-line-soft bg-white p-2.5 ${indent}`}>
+                    <div className="flex items-center justify-between px-1 text-xs font-extrabold text-ink-sub">
+                      <span>
+                        Plan B<span className="hidden sm:inline"> · 웨이팅·만석이면 바로 바꿔요</span>
+                      </span>
+                      {alternates.length < MAX_ALTERNATES ? (
+                        <button
+                          type="button"
+                          onClick={() => dispatch({ type: "openPicker", target: { type: "alternate", key: stop.key } })}
+                          className="font-bold text-brand hover:underline"
+                        >
+                          ＋ 후보 추가
+                        </button>
+                      ) : (
+                        <span className="font-medium text-ink-muted">
+                          {alternates.length}/{MAX_ALTERNATES}
+                        </span>
+                      )}
+                    </div>
+                    {alternates.map((alt) => (
+                      <div key={alt.id} className="flex items-center gap-2 rounded-xl bg-surface-soft px-2.5 py-2">
+                        <a
+                          href={naverPlaceSearchUrl(alt)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 hover:underline"
+                        >
+                          <span className="text-[13px] font-bold text-ink">{alt.name} ↗</span>
+                          <span className="text-[11px] text-ink-muted">{altDistance(stop.place!, alt)}</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => dispatch({ type: "useAlternate", key: stop.key, placeId: alt.id })}
+                          className="h-7 shrink-0 rounded-lg bg-brand-soft px-2.5 text-xs font-bold text-brand-strong hover:bg-brand hover:text-white"
+                        >
+                          여기로
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => dispatch({ type: "removeAlternate", key: stop.key, placeId: alt.id })}
+                          aria-label={`${alt.name} 후보 삭제`}
+                          className="flex h-7 w-6 shrink-0 items-center justify-center text-ink-muted hover:text-danger"
+                        >
+                          <CloseIcon className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </li>
+
+              {/* 이동 줄: 다음 장소까지 이동 + 그 사이에 넣기 */}
+              {i < stops.length - 1 && (
+                <li className="flex items-center gap-2 py-1.5 sm:gap-3" aria-label={`${i + 1}번과 ${i + 2}번 사이`}>
+                  {hasTimes && <span className="w-[42px] shrink-0 sm:w-[50px]" />}
+                  <span className="flex w-6 shrink-0 justify-center sm:w-7">
+                    <span className="h-7 border-l-2 border-dotted border-line" />
+                  </span>
+                  <span className="min-w-0 truncate text-[13px] text-ink-sub">
+                    {leg ? `${TRAVEL_LABELS[leg.mode].icon} ${TRAVEL_LABELS[leg.mode].label} ${formatMinutes(leg.minutes)} · ${formatDistance(leg.meters)}` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => insertAt(i + 1)}
+                    aria-label={`${i + 1}번과 ${i + 2}번 사이에 추가`}
+                    className="ml-auto h-7 shrink-0 rounded-full border border-dashed border-line bg-white px-3 text-xs font-bold text-ink-muted transition-colors hover:border-brand hover:text-brand"
+                  >
+                    ＋ <span className="hidden sm:inline">여기에 </span>추가
+                  </button>
+                </li>
+              )}
+            </Fragment>
+          );
+        })}
+      </ol>
+
+      <div className={`mt-3 ${indent}`}>
+        <button
+          type="button"
+          onClick={() => insertAt(stops.length)}
+          className="flex h-12 w-full items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line text-sm font-bold text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand"
+        >
+          ＋ 마지막에 추가
+        </button>
+      </div>
+
+      {footer && <div className="mt-4 border-t border-line-soft pt-4">{footer}</div>}
+    </section>
+  );
+}

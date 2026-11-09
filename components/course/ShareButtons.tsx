@@ -1,0 +1,139 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { MAX_WAYPOINTS } from "@/lib/course/naver-links";
+import { droppedWaypoints, openNaverRoute } from "@/lib/course/open-route";
+import { filledStops } from "@/lib/course/reducer";
+import { buildSchedule, formatClock } from "@/lib/course/schedule";
+import { buildShareUrl } from "@/lib/course/share";
+import type { CourseState } from "@/lib/course/types";
+import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-share";
+
+type Props = {
+  state: CourseState;
+  /** 공유 링크의 주소. 접속 중인 주소(localhost, 미리보기 도메인 등)가 아니라 대표 도메인을 쓴다 */
+  siteUrl: string;
+  /** inline: 시간표 카드 아래(컴퓨터) / bar: 화면 아래 고정 막대(휴대폰) */
+  variant: "inline" | "bar";
+};
+
+const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+const KakaoIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 fill-current">
+    <path d="M12 3C6.48 3 2 6.58 2 11c0 2.85 1.86 5.35 4.66 6.77l-.95 3.49c-.08.31.27.56.54.38l4.16-2.76c.52.07 1.05.12 1.59.12 5.52 0 10-3.58 10-8S17.52 3 12 3z" />
+  </svg>
+);
+
+/** 카카오톡 공유 · 링크 복사 · 네이버 지도 경로 */
+export default function ShareButtons({ state, siteUrl, variant }: Props) {
+  const [toast, setToast] = useState<string | null>(null);
+  const [kakao, setKakao] = useState<KakaoSdk | null>(null);
+  const places = filledStops(state.stops).map((s) => s.place);
+  const canRoute = places.length >= 2;
+  const dropped = droppedWaypoints(places);
+
+  // 클릭 즉시 공유 팝업을 띄울 수 있도록 SDK를 미리 로드
+  useEffect(() => {
+    if (!KAKAO_JS_KEY) return;
+    let cancelled = false;
+    loadKakaoSdk()
+      .then((sdk) => !cancelled && setKakao(sdk))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function flash(message: string) {
+    setToast(message);
+    setTimeout(() => setToast(null), 2200);
+  }
+
+  function shareContent() {
+    const url = buildShareUrl(siteUrl, state);
+    const title = state.title || `${places[0]?.name ?? ""} 코스`;
+    // "15:00 2. 카페 어니언 (Plan B: 카페 레이어드, 블루보틀)" — 시간표를 짰을 때만 시각을 붙인다
+    const schedule = state.startTime ? buildSchedule(state.stops, state.startTime, state.travelPref) : null;
+    const lines = filledStops(state.stops).map(({ place, alternates }, i) => {
+      const planB = alternates?.length ? ` (Plan B: ${alternates.map((a) => a.name).join(", ")})` : "";
+      const time = schedule?.items[i] ? `${formatClock(schedule.items[i].arrive).text} ` : "";
+      return `${time}${i + 1}. ${place.name}${planB}`;
+    });
+    return { url, title, text: `${title}\n${lines.join("\n")}` };
+  }
+
+  function handleKakao() {
+    if (!kakao) return;
+    const { url, title } = shareContent();
+    // 공유 링크와 같은 ?c= 로 미리보기 이미지를 만든다 (app/og/route.tsx)
+    const imageUrl = `${siteUrl.replace(/\/+$/, "")}/og${new URL(url).search}`;
+    try {
+      shareCourseToKakao(kakao, { title, description: places.map((p) => p.name).join(" → "), url, imageUrl });
+    } catch {
+      flash("카카오톡 공유를 열지 못했어요. 링크 복사로 공유해주세요");
+    }
+  }
+
+  async function handleLink() {
+    const { url, title, text } = shareContent();
+    if (navigator.share && isMobile()) {
+      try {
+        await navigator.share({ title, text, url });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      flash("링크를 복사했어요. 메신저에 붙여넣어 공유하세요!");
+    } catch {
+      window.prompt("아래 링크를 복사해 공유하세요", url);
+    }
+  }
+
+  function handleRoute() {
+    if (!canRoute) {
+      flash("장소를 2곳 이상 담으면 경로를 볼 수 있어요");
+      return;
+    }
+    if (dropped > 0) flash(`네이버 지도는 경유지를 ${MAX_WAYPOINTS}곳까지만 지원해 뒤쪽 ${dropped}곳은 빠져요`);
+    openNaverRoute(places);
+  }
+
+  const bar = variant === "bar";
+  const base = `flex items-center justify-center gap-1.5 rounded-2xl font-bold transition-opacity hover:opacity-90 disabled:opacity-40 ${bar ? "h-12 text-sm" : "h-12 text-[15px]"}`;
+
+  return (
+    <div className="relative">
+      {toast && (
+        <p
+          role="status"
+          className={`absolute left-1/2 z-10 w-max max-w-[90vw] -translate-x-1/2 rounded-xl bg-ink/90 px-3 py-2 text-center text-xs font-medium text-white ${bar ? "bottom-full mb-2" : "-top-12"}`}
+        >
+          {toast}
+        </p>
+      )}
+      <div className="flex gap-2">
+        {KAKAO_JS_KEY && (
+          <button type="button" onClick={handleKakao} disabled={places.length === 0 || !kakao} className={`${base} flex-1 bg-[#FEE500] text-[#191919]`}>
+            <KakaoIcon />
+            {bar ? "카카오톡 공유" : "카카오톡으로 공유"}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleLink}
+          disabled={places.length === 0}
+          className={`${base} bg-surface text-ink-sub ${bar && KAKAO_JS_KEY ? "w-16 shrink-0" : "flex-1"}`}
+        >
+          {bar ? "링크" : "링크 복사"}
+        </button>
+        <button type="button" onClick={handleRoute} disabled={places.length === 0} className={`${base} flex-1 bg-[#00843d] text-white`}>
+          {bar ? "지도 경로" : "네이버 지도 경로"}
+        </button>
+      </div>
+    </div>
+  );
+}
