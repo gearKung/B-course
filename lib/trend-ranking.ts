@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { TRENDING_SLOTS, TRENDS, type RankedTrend, type Trend } from "@/lib/course/trends";
+import { isFoodTerm } from "@/lib/naver-local";
 import { discoverTrendTerms, type DiscoveredTerm } from "@/lib/trend-discovery";
 
 /**
@@ -67,12 +68,27 @@ function growthOf(data: { period: string; ratio: number }[], dates: string[]) {
   return base === 0 ? 5 : Math.min(5, recent / base);
 }
 
-/** 운영자 후보와 겹치는 자동 후보는 뺀다 ("두쫀쿠"가 이미 있으면 "두쫀쿠" 자동 후보는 불필요) */
-function blogTrends(terms: DiscoveredTerm[]): Trend[] {
+/** 지역 검색으로 먹거리 키워드인지 확인할 때 한 번에 보내는 요청 수 */
+const FOOD_CHECK_CONCURRENCY = 5;
+
+/**
+ * 자동 후보 중 실제로 매장에 쓸 수 있는 것만 Trend로 만든다.
+ * - 운영자 후보와 겹치면 뺀다 ("두쫀쿠"가 이미 있으면 자동 후보 불필요)
+ * - 지역 검색 결과가 카페·식당·바가 아니면 뺀다 ("알고", "없이" 같은 일반 단어 → 학원·잡다한 업종)
+ * 확인 결과는 term.food에 남겨 /api/trends에서 볼 수 있게 한다.
+ */
+async function blogTrends(terms: DiscoveredTerm[]): Promise<Trend[]> {
   const manual = TRENDS.flatMap((t) => [t.keyword, ...(t.searchTerms ?? [])]);
-  return terms
-    .filter(({ term }) => !manual.some((m) => m.includes(term) || term.includes(m)))
-    .map(({ term }) => ({ keyword: term, label: `${term} 요즘 화제`, source: "blog" as const }));
+  const fresh = terms.filter(({ term }) => !manual.some((m) => m.includes(term) || term.includes(m)));
+  for (let i = 0; i < fresh.length; i += FOOD_CHECK_CONCURRENCY) {
+    const batch = fresh.slice(i, i + FOOD_CHECK_CONCURRENCY);
+    const checks = await Promise.allSettled(batch.map((t) => isFoodTerm(t.term, DAY)));
+    batch.forEach((t, j) => {
+      const r = checks[j];
+      t.food = r.status === "fulfilled" ? r.value : false;
+    });
+  }
+  return fresh.filter((t) => t.food).map(({ term }) => ({ keyword: term, label: `${term} 요즘 화제`, source: "blog" as const }));
 }
 
 export type TrendReport = {
@@ -94,7 +110,7 @@ async function buildReport(): Promise<TrendReport> {
     discoveryError = err instanceof Error ? err.message : String(err);
   }
 
-  const candidates: Trend[] = [...TRENDS.map((t) => ({ ...t, source: "manual" as const })), ...blogTrends(discovered)];
+  const candidates: Trend[] = [...TRENDS.map((t) => ({ ...t, source: "manual" as const })), ...(await blogTrends(discovered))];
 
   const totalDays = BASE_DAYS + RECENT_DAYS;
   // 어제까지 28일 (오늘 데이터는 아직 다 쌓이지 않음)
@@ -115,7 +131,8 @@ async function buildReport(): Promise<TrendReport> {
   return { updatedAt: new Date().toISOString(), ranked, discovered, discoveryError };
 }
 
-const cachedReport = unstable_cache(buildReport, ["trend-report-v2"], { revalidate: DAY });
+// 계산 규칙을 바꾸면 키 버전을 올린다 (배포 즉시 새 규칙으로 다시 계산)
+const cachedReport = unstable_cache(buildReport, ["trend-report-v3"], { revalidate: DAY });
 
 let lastFailure = 0;
 

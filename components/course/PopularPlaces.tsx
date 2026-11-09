@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import PlaceDetail from "@/components/course/PlaceDetail";
 import PlaceThumb from "@/components/course/PlaceThumb";
 import { PlusIcon } from "@/components/ui/icons";
@@ -23,6 +23,9 @@ function shortAddress(address: string) {
 
 type Tab = CategoryId | "trend";
 
+/** 처음 보여주는 개수이자 "더 보기" 한 번에 늘어나는 개수 (4열 2줄) */
+const PAGE_SIZE = 8;
+
 const TABS: { id: Tab; label: string }[] = [{ id: "trend", label: "🔥 요즘 뜨는" }, ...CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.label}` }))];
 
 /** 탭별 추천 기준 안내 */
@@ -36,12 +39,26 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
   const [tab, setTab] = useState<Tab>("trend");
   const [detail, setDetail] = useState<Place | null>(null);
   const { places, loading, error } = usePopularPlaces(region, tab);
+  const sectionRef = useRef<HTMLElement>(null);
+
+  // 화면이 길어지지 않게 PAGE_SIZE개씩 펼친다. 지역·탭이 바뀌면 다시 처음 PAGE_SIZE개부터
+  const listKey = `${region.lat},${region.lng},${tab}`;
+  const [expanded, setExpanded] = useState({ key: listKey, count: PAGE_SIZE });
+  const visibleCount = expanded.key === listKey ? expanded.count : PAGE_SIZE;
+  const visiblePlaces = places.slice(0, visibleCount);
+  const remaining = places.length - visibleCount;
+
+  function collapse() {
+    setExpanded({ key: listKey, count: PAGE_SIZE });
+    // 접으면 목록 위쪽으로 돌아가 아래 빈 화면에 남지 않게
+    sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   // 요즘 뜨는 곳은 업종으로 카테고리를 추정해 담는다
   const add = (place: Place) => onAdd(place, tab === "trend" ? inferCategoryId(place.category) : tab);
 
   return (
-    <section id="popular" className="flex scroll-mt-24 flex-col gap-5 rounded-card bg-white p-5 shadow-card">
+    <section ref={sectionRef} id="popular" className="flex scroll-mt-24 flex-col gap-5 rounded-card bg-white p-5 shadow-card">
       <div className="flex flex-col gap-1">
         <h2 className="text-lg font-bold text-ink">
           <span className="text-brand">{region.name}</span> 인기 장소
@@ -73,9 +90,10 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
         </p>
       )}
 
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      {/* 2열(모바일·태블릿) / 4열(데스크톱): 8개 = 4줄 / 2줄로 딱 맞게 */}
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {loading &&
-          Array.from({ length: 8 }, (_, i) => (
+          Array.from({ length: PAGE_SIZE }, (_, i) => (
             <li key={i} className="flex flex-col overflow-hidden rounded-2xl bg-surface-soft">
               <span className="aspect-[4/3] animate-pulse bg-surface" />
               <span className="m-3 h-10 animate-pulse rounded-lg bg-surface" />
@@ -83,7 +101,7 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
           ))}
 
         {!loading &&
-          places.map((place, i) => {
+          visiblePlaces.map((place, i) => {
             const used = usedIds.has(place.id);
             return (
               <li
@@ -127,6 +145,31 @@ export default function PopularPlaces({ region, usedIds, onAdd }: Props) {
             );
           })}
       </ul>
+
+      {!loading && places.length > PAGE_SIZE && (
+        <div className="flex flex-col items-center gap-2">
+          <span className="text-xs text-ink-muted">
+            {places.length}곳 중 {Math.min(visibleCount, places.length)}곳
+          </span>
+          {remaining > 0 ? (
+            <button
+              type="button"
+              onClick={() => setExpanded({ key: listKey, count: visibleCount + PAGE_SIZE })}
+              className="h-11 w-full max-w-xs rounded-2xl bg-surface text-sm font-semibold text-ink-sub transition-colors hover:bg-line-soft"
+            >
+              더 보기 <span className="text-ink-muted">+{Math.min(PAGE_SIZE, remaining)}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={collapse}
+              className="h-11 w-full max-w-xs rounded-2xl bg-surface text-sm font-semibold text-ink-sub transition-colors hover:bg-line-soft"
+            >
+              접기
+            </button>
+          )}
+        </div>
+      )}
 
       {detail && (
         <Sheet title={detail.name} onClose={() => setDetail(null)}>

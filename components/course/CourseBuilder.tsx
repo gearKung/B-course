@@ -6,13 +6,11 @@ import CourseActions from "@/components/course/CourseActions";
 import CourseBlocks from "@/components/course/CourseBlocks";
 import PlacePickerSheet from "@/components/course/PlacePickerSheet";
 import PopularPlaces from "@/components/course/PopularPlaces";
-import PresetPicker from "@/components/course/PresetPicker";
 import RegionPicker from "@/components/course/RegionPicker";
 import SavedCourses from "@/components/course/SavedCourses";
 import ScheduleCard from "@/components/course/ScheduleCard";
 import Sheet from "@/components/ui/Sheet";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
-import { instantiatePreset, type CoursePreset } from "@/lib/course/presets";
 import { courseReducer, filledStops, initialCourseState, resolvePickerOrigin } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
 import { encodeCourse } from "@/lib/course/share";
@@ -190,14 +188,6 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
 
   const closePicker = useCallback(() => dispatch({ type: "closePicker" }), []);
 
-  function loadPreset(preset: CoursePreset) {
-    if (stops.length > 0 && !window.confirm("지금 만들던 코스를 템플릿으로 바꿀까요?")) return;
-    act({ type: "setRegion", region: { provinceId: preset.provinceId, hotspotId: null } });
-    act({ type: "load", course: instantiatePreset(preset) });
-    setSavedId(null);
-    setSavedData(null);
-  }
-
   const hasCourse = stops.length > 0;
   const textButton = "text-xs font-semibold transition-colors";
 
@@ -278,12 +268,6 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
       {!hasCourse && savedList.length > 0 && (
         <Card id="saved" title="내가 저장한 코스">
           <SavedCourses entries={savedList} currentId={savedId} onLoad={openSavedCourse} onRemove={deleteSavedCourse} />
-        </Card>
-      )}
-
-      {!hasCourse && (
-        <Card id="templates" title="추천 코스로 바로 시작">
-          <PresetPicker onSelect={loadPreset} />
         </Card>
       )}
 

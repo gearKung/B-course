@@ -267,6 +267,23 @@ const MAX_PER_MENU_TREND = 3;
 /** 자동으로 찾은 트렌드(업종 모름)에서 받아 줄 업종 */
 const TREND_FOOD_CATEGORIES = new Set<CategoryId>(["cafe", "food", "bar"]);
 
+function isFoodPlace(place: Place) {
+  const category = inferCategoryId(place.category);
+  return isRelevantPlace(place.category) && category !== null && TREND_FOOD_CATEGORIES.has(category);
+}
+
+/** 이 단어로 지역 검색했을 때 결과 5곳 중 이만큼이 카페·식당·바면 "먹는 것" 키워드로 본다 */
+const FOOD_TERM_MIN_HITS = 3;
+
+/**
+ * 블로그에서 뽑은 단어가 먹거리(메뉴·디저트·브랜드) 키워드인지 지역 검색으로 확인한다.
+ * "모찌" → 디저트 가게들이 나옴(통과) / "알고" → 코딩학원 등(탈락) / "없이" → 업종 제각각(탈락)
+ */
+export async function isFoodTerm(term: string, revalidate: number) {
+  const places = await naverLocal(term, "comment", revalidate);
+  return places.filter(isFoodPlace).length >= FOOD_TERM_MIN_HITS;
+}
+
 /** "🔥 소금빵 맛집 · 검색 +80%" — 데이터랩 증가율이 20% 이상일 때만 붙인다 */
 function trendBadge(trend: Trend & { growth?: number | null }) {
   const growth = trend.growth ?? 0;
@@ -285,8 +302,8 @@ export async function searchTrending(trends: (Trend & { growth?: number | null }
       .filter((p) => {
         if (trend.match) return normalize(p.name).includes(normalize(trend.match));
         if (trend.categoryId) return isRelevantPlace(p.category, trend.categoryId);
-        // 블로그에서 자동으로 찾은 키워드: 브랜드인지 메뉴인지 모르니 이름에 키워드가 있거나 먹거리 업종이면 통과
-        return normalize(p.name).includes(normalize(trend.keyword)) || TREND_FOOD_CATEGORIES.has(inferCategoryId(p.category) ?? "stay");
+        // 블로그에서 자동으로 찾은 키워드: 카페·식당·바 업종만 (이름에 키워드가 있어도 "알고코딩학원" 같은 곳은 제외)
+        return isFoodPlace(p);
       });
     const nearest = limitPerBrand(withinArea(candidates, query).sort((a, b) => a.distance - b.distance));
     return nearest.slice(0, trend.match ? 1 : MAX_PER_MENU_TREND).map((p) => ({ ...p, badge: trendBadge(trend) }));

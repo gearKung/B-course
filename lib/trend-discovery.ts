@@ -74,6 +74,9 @@ function isCandidateWord(word: string) {
   // 동사·형용사 활용형 (먹었는데, 맛있어서, 쫀득한, 세련된, 유행하, 있더라고, 확인해 …)
   if (/(했|었|았|는데|어서|아서|으면|하면|해서|니다|어요|아요|네요|에요|지만|고서|하는|되는|있는|없는|같은|싶은|더라고|더라|하다|이다|한|된|던|하|해|뀔|될|할|온)$/.test(word)) return false;
   if (/(많|좋|있|없|같|싶|크|작|맛있|예쁘|귀엽)고$/.test(word)) return false;
+  // 부사·연결형 (예고없이, 같이, 알고, 보고 …)
+  if (/(없이|같이|많이|깊이|높이|하게|롭게|스럽게|적으로|처럼)$/.test(word)) return false;
+  if (/^(알|보|먹|가|오|하|사|놓|두|받|듣|찍|타|들|쓰|살|팔|굽|담|싸|사서|먹어|가서|와서)고$/.test(word)) return false;
   // 말투 (왔어, 있잖아, 추천드려요, 파는 …)
   if (/(었어|았어|였어|왔어|봤어|잖아|드려요|드립니다|거든|더니|는)$/.test(word)) return false;
   // "부산맛집", "성수카페"처럼 지역+일반어 합성어
@@ -113,7 +116,8 @@ async function documentFrequency(queries: string[], revalidate: number) {
   return { df, postCount: posts.size };
 }
 
-export type DiscoveredTerm = { term: string; posts: number; baselinePosts: number; score: number };
+/** food: 지역 검색으로 먹거리 키워드인지 확인한 결과 (lib/trend-ranking.ts에서 채움. 운영자 후보와 겹쳐 확인 안 했으면 없음) */
+export type DiscoveredTerm = { term: string; posts: number; baselinePosts: number; score: number; food?: boolean };
 
 /** 오늘의 후보 키워드 (점수 높은 순). lib/trend-ranking.ts에서 하루 한 번 부른다 */
 export async function discoverTrendTerms(revalidate: number): Promise<DiscoveredTerm[]> {

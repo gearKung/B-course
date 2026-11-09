@@ -7,6 +7,9 @@ import { getRankedTrends } from "@/lib/trend-ranking";
 
 /** 세부 권역(홍대·연남)은 5km, 시·도 전체(서울, 강원)는 30km 안에서 찾는다 */
 const RADIUS_OPTIONS = [5000, 30000];
+/** 한 번에 보내는 최대 개수: 카테고리 인기 장소 / 요즘 뜨는 곳(트렌드 6개 × 최대 3곳) */
+const POPULAR_LIMIT = 30;
+const TRENDING_LIMIT = 18;
 
 /**
  * GET /api/places/popular?lat=..&lng=..&area=홍대·연남&province=seoul&category=food&radius=5000
@@ -39,7 +42,10 @@ export async function GET(req: NextRequest) {
 
   try {
     // 요즘 뜨는 곳: 트렌드 후보 중 최근 네이버 검색량이 많이 오른 순 (lib/trend-ranking.ts)
-    const places = category ? await searchPopular(category, query) : await searchTrending(await getRankedTrends(), query);
+    // 화면에선 8개씩 "더 보기"로 펼치므로 넉넉히 보낸다 (네이버 호출 수는 그대로, 거른 결과를 덜 자를 뿐)
+    const places = category
+      ? await searchPopular(category, query, POPULAR_LIMIT)
+      : await searchTrending(await getRankedTrends(), query, TRENDING_LIMIT);
     return cachedJson({ places }, 60 * 60);
   } catch (err) {
     const message = err instanceof Error ? err.message : "인기 장소를 불러오지 못했습니다";
