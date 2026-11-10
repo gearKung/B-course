@@ -15,6 +15,8 @@ import { isNaverSearchEnabled, searchPopular } from "@/lib/naver-local";
  */
 const GUIDE_CATEGORIES: CategoryId[] = ["food", "cafe", "tour", "culture"];
 const PLACES_PER_SECTION = 8;
+/** 각 칸 후보 중 앞쪽 몇 곳을 최근 한 달 후기 수로 다시 줄 세울지 (가게당 블로그 검색 1회, 하루 캐시) */
+const RERANK_POOL = 12;
 
 /** 페이지 갱신 주기와 같게: 하루 한 번만 네이버를 다시 부른다 (route의 revalidate와 맞출 것) */
 export const GUIDE_REVALIDATE = 86400;
@@ -73,7 +75,7 @@ export async function getGuideSections(ref: RegionRef): Promise<GuideSection[]> 
 
   const categories = GUIDE_CATEGORIES.map((id) => getCategory(id)!);
   const results = await Promise.allSettled(
-    categories.map((category) => searchPopular(category, query, PLACES_PER_SECTION, GUIDE_REVALIDATE)),
+    categories.map((category) => searchPopular(category, query, PLACES_PER_SECTION, GUIDE_REVALIDATE, RERANK_POOL)),
   );
   if (results.every((r) => r.status === "rejected")) {
     throw (results[0] as PromiseRejectedResult).reason;

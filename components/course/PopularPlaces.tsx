@@ -6,6 +6,7 @@ import PlaceThumb from "@/components/course/PlaceThumb";
 import { PlusIcon } from "@/components/ui/icons";
 import Sheet from "@/components/ui/Sheet";
 import { CATEGORIES, inferCategoryId, type CategoryId } from "@/lib/course/categories";
+import { formatRecentPosts } from "@/lib/course/format";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import type { LatLng, Place } from "@/lib/course/types";
 import { usePopularPlaces } from "@/lib/course/use-nearby-places";
@@ -39,7 +40,7 @@ const TABS: { id: Tab; label: string }[] = [{ id: "trend", label: "🔥 요즘 �
 /** 탭별 추천 기준 안내 */
 const CRITERIA: Record<"trend" | "category", string> = {
   trend: "화제인 브랜드·메뉴 중 최근 1주 네이버 검색량이 많이 늘어난 순으로, 이 지역 근처 매장을 찾았어요.",
-  category: "네이버 블로그·카페 리뷰가 많은 순이에요. 편의점·병원·미용실 같은 생활 업종은 빼고 보여줘요.",
+  category: "최근 한 달 동안 네이버 블로그 후기가 많은 순이에요. 요즘 사람들이 실제로 많이 가는 곳을 먼저 보여줘요.",
 };
 
 /** 선택한 지역의 요즘 뜨는 곳 + 카테고리별 인기 장소. 카드를 누르면 사진/리뷰 상세, 버튼으로 바로 담기 */
@@ -169,6 +170,15 @@ export default function PopularPlaces({ region, usedIds, courseAnchor, onAdd }: 
                       <span className={`text-xs font-semibold ${fromCourse > FAR_FROM_COURSE_METERS ? "text-danger" : "text-brand"}`}>
                         내 코스에서 {formatDistance(fromCourse)}
                       </span>
+                    )}
+                    {/* 추천 근거: 최근 한 달 후기 수 (+ 새로 생긴 곳 표시) */}
+                    {place.recentPosts !== undefined && place.recentPosts > 0 && (
+                      <span className="text-xs text-ink-sub">
+                        최근 한 달 후기 <b className="font-bold text-ink">{formatRecentPosts(place.recentPosts)}</b>
+                      </span>
+                    )}
+                    {place.isNewHot && (
+                      <span className="mt-1 w-fit rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-strong">🆕 새로 뜨는 곳</span>
                     )}
                     {place.badge && (
                       <span className="mt-1 w-fit max-w-full truncate rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-semibold text-danger">

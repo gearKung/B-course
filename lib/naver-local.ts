@@ -53,6 +53,15 @@ const STATUS_MESSAGES: Record<number, string> = {
 const RATE_LIMIT_RETRIES = 2;
 
 async function hubGet<T>(api: "local" | "image" | "blog", params: Record<string, string>, revalidate: number): Promise<T[]> {
+  return (await hubSearch<T>(api, params, revalidate)).items;
+}
+
+/** 검색 결과 + 전체 결과 수(total). 블로그 글 수를 셀 때 total이 필요하다 */
+async function hubSearch<T>(
+  api: "local" | "image" | "blog",
+  params: Record<string, string>,
+  revalidate: number,
+): Promise<{ items: T[]; total: number }> {
   const clientId = process.env.NAVER_API_HUB_CLIENT_ID;
   const clientSecret = process.env.NAVER_API_HUB_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
@@ -77,8 +86,8 @@ async function hubGet<T>(api: "local" | "image" | "blog", params: Record<string,
     throw new Error(STATUS_MESSAGES[res.status] ?? `네이버 검색 오류 (${res.status})`);
   }
 
-  const data = (await res.json()) as { items?: T[] };
-  return data.items ?? [];
+  const data = (await res.json()) as { items?: T[]; total?: number };
+  return { items: data.items ?? [], total: Number(data.total) || 0 };
 }
 
 /** 검색 결과 기본 캐시 시간(초). 지역 안내 페이지처럼 하루 단위로 갱신하는 곳은 더 길게 넘긴다 */
@@ -265,12 +274,137 @@ export async function searchNearby(category: Category, query: AreaQuery) {
  * 지역 인기 장소: 리뷰 많은 순(sort=comment) 결과를 순위대로 번갈아 합친 뒤 정확도순으로 보충한다.
  * 네이버가 "인기 장소 목록"을 따로 주지 않아 블로그·카페 리뷰 수(누적)를 인기 지표로 쓴다.
  */
-export async function searchPopular(category: Category, query: AreaQuery, limit = 12, revalidate = DEFAULT_REVALIDATE) {
+export async function searchPopular(
+  category: Category,
+  query: AreaQuery,
+  limit = 12,
+  revalidate = DEFAULT_REVALIDATE,
+  /** 최근 후기 수로 다시 정렬할 후보 수 (0이면 누적 리뷰 순 그대로). 많을수록 블로그 검색이 늘어난다 */
+  rerankPool = limit,
+) {
   const lists = await runQueries(queryJobs(areaQueries(category.keywords, query.area)), revalidate);
   const bySort = (sort: Sort) => lists.filter((l) => l.sort === sort).map((l) => l.places);
   const ranked = dedupe([...interleave(bySort("comment")), ...interleave(bySort("random"))]);
   const relevant = ranked.filter((p) => isRelevantPlace(p.category, category.id));
-  return limitPerBrand(withinArea(relevant, query)).slice(0, limit);
+  const candidates = limitPerBrand(withinArea(relevant, query));
+  if (rerankPool <= 0) return candidates.slice(0, limit);
+  // 앞쪽 rerankPool곳만 최근 후기 수로 다시 줄 세우고, 나머지는 누적 리뷰 순서 그대로 뒤에 붙인다
+  const areaWords = query.area.split(/[\s·,|]+/).map((w) => normalize(w).replace(LOCATION_SUFFIX, "")).filter((w) => w.length >= 2);
+  const reranked = await rankByRecentMentions(candidates.slice(0, rerankPool), areaWords);
+  return [...reranked, ...candidates.slice(rerankPool)].slice(0, limit);
+}
+
+/* ---------- 최근 한 달 후기 수로 순위 매기기 ---------- */
+
+/** 며칠 안의 블로그 글을 "최근 후기"로 셀지 */
+const RECENT_DAYS = 30;
+/** 블로그 최신순 검색 한 번에 받을 수 있는 최대 글 수 (이보다 많으면 "100개 이상") */
+const MENTION_SCAN = 100;
+/** 후기 세기 동시 요청 수 (초당 한도 보호) */
+const MENTION_CONCURRENCY = 4;
+const DAY_MS = 86_400_000;
+
+/** "20261105" → 그날 0시 (한국 시간 기준 대략) */
+function postDateMs(postdate: string) {
+  const m = postdate.match(/^(\d{4})(\d{2})(\d{2})$/);
+  return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : 0;
+}
+
+/**
+ * 이 가게 이름이 최근 30일 블로그 글에 몇 번 나왔는지 + 새로 생긴 곳인지.
+ * - "가게 이름 + 동네"를 최신순으로 검색해 30일 안의 글만 센다.
+ * - 이름이 흔하거나 짧으면(예: "카페 봄") 다른 가게 글이 섞이므로 동네 이름까지 함께 나온 글만 센다.
+ * - 새로 생긴 곳: 전체 글이 적고(100개 미만) 그중 대부분(60% 이상)이 최근 글이며 최근 글이 8개 이상
+ */
+const PROVINCE_WORD = /^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)/;
+const LOCATION_SUFFIX = /(점|역|길|동|구|시|군|읍|면|로)$/;
+
+/**
+ * 가게 이름을 브랜드 부분과 위치 부분으로 나눈다.
+ * "듀플릿 부산 해운대 해리단길점" → 브랜드 [듀플릿], 위치 [부산, 해운대, 해리단길]
+ * "어니언 성수" → 브랜드 [어니언], 위치 [성수]   (주소에 들어 있는 단어·지점 표기·시도 이름은 위치로 본다)
+ */
+function splitPlaceName(place: Place, areaWords: string[]) {
+  // 주소 속 지명만 뽑는다: "성수동2가"→"성수", "해운대구"→"해운대", "동교로38길"→"동교로"→"동교"
+  // (주소 끝에 가게 이름이 붙는 경우가 있어 "주소 전체에 들어 있나"로 보면 안 된다: "…1층 헤이죠지")
+  const placeWords = new Set(
+    [
+      ...place.address
+        .split(/\s+/)
+        .map((w) => normalize(w).replace(/\d.*$/, ""))
+        .filter((w) => PROVINCE_WORD.test(w) || /(시|구|군|동|읍|면|로|길)$/.test(w))
+        .map((w) => w.replace(LOCATION_SUFFIX, "")),
+      ...areaWords,
+    ].filter((w) => w.length >= 2),
+  );
+  const isPlaceWord = (t: string) =>
+    PROVINCE_WORD.test(t) || [...placeWords].some((w) => w === t || (w.startsWith(t) && w.length - t.length <= 1));
+
+  const brand: string[] = [];
+  const location: string[] = [];
+  for (const raw of place.name.split(/\s+/)) {
+    const t = normalize(raw);
+    if (t.length < 2 || GENERIC_NAME_WORDS.test(raw)) continue;
+    // 지점 표기("해리단길점", "홍대역")나 지명("성수", "연남")은 위치, 나머지("미쁘동"처럼 '동'으로 끝나도)는 브랜드
+    if (/(점|역)$/.test(t) || isPlaceWord(t)) location.push(t.replace(LOCATION_SUFFIX, ""));
+    else brand.push(t);
+  }
+  return { brand, location: location.filter((t) => t.length >= 2) };
+}
+
+async function recentMentions(place: Place, areaWords: string[]): Promise<{ recent: number; isNew: boolean } | null> {
+  const { brand, location } = splitPlaceName(place, areaWords);
+  // 이름이 위치 단어뿐이면("청사포역") 그 동네 글과 가게 글을 구분할 수 없어 세지 않는다
+  if (brand.length === 0) return null;
+  const { items, total } = await hubSearch<NaverBlogItem>(
+    "blog",
+    { query: placeQuery(place.name, place.address), display: String(MENTION_SCAN), sort: "date" },
+    DAY_SECONDS,
+  );
+  // 브랜드 이름이 짧으면("어니언", "광야") 동네 이름이 함께 나온 글만 센다.
+  // 동네 이름 = 가게 이름 속 위치 단어("성수") + 주소의 동·구 + 사용자가 고른 지역 이름("홍대", "연남")
+  const hints = [...location, ...areaWords, ...areaHints(place.address).map((h) => normalize(h).replace(LOCATION_SUFFIX, ""))].filter(
+    (h) => h.length >= 2,
+  );
+  const needHint = brand.join("").length <= 3 && hints.length > 0;
+  const cutoff = Date.now() - RECENT_DAYS * DAY_MS;
+  const dated = items.map((p) => ({ p, at: postDateMs(p.postdate) }));
+  const inWindow = dated.filter((d) => d.at >= cutoff);
+  const matched = inWindow.filter(({ p }) => {
+    const text = normalize(cleanText(`${p.title} ${p.description}`));
+    // 브랜드 단어가 모두 나와야 그 가게 글로 본다 ("성수 베이킹 스튜디오"면 "베이킹"+"스튜디오", "성수"만 나온 동네 글은 제외)
+    return brand.every((t) => text.includes(t)) && (!needHint || hints.some((h) => text.includes(h)));
+  }).length;
+
+  let recent = matched;
+  // 최신 100개가 전부 30일 안이면 실제로는 더 많다 → 그 100개가 걸친 기간으로 한 달치를 어림잡는다
+  // (예: 100개가 10일 사이 → 한 달 약 300개). 인기 많은 곳끼리도 순서가 갈리도록
+  if (items.length >= MENTION_SCAN && inWindow.length === items.length) {
+    const oldest = Math.min(...dated.map((d) => d.at));
+    const spanDays = Math.max(1, (Date.now() - oldest) / DAY_MS);
+    recent = Math.round((matched * RECENT_DAYS) / spanDays);
+  }
+  const isNew = total < MENTION_SCAN && recent >= 8 && recent >= total * 0.6;
+  return { recent, isNew };
+}
+
+/**
+ * 최근 30일 후기가 많은 순으로 다시 정렬한다 (같으면 원래 순서 = 누적 리뷰 많은 순).
+ * 누적 리뷰 순만 쓰면 몇 년 전부터 유명한 곳이 늘 위에 있어서, "요즘 많이 가는 곳"을 위로 올리려는 것.
+ * 후기 세기에 실패한 곳(네이버 오류)은 맨 뒤로 보낸다.
+ */
+async function rankByRecentMentions<T extends Place>(places: T[], areaWords: string[]): Promise<T[]> {
+  const scored: (T & { recentPosts?: number; isNewHot?: boolean })[] = [];
+  for (let i = 0; i < places.length; i += MENTION_CONCURRENCY) {
+    const batch = places.slice(i, i + MENTION_CONCURRENCY);
+    const results = await Promise.allSettled(batch.map((p) => recentMentions(p, areaWords)));
+    batch.forEach((p, j) => {
+      const r = results[j];
+      scored.push(r.status === "fulfilled" && r.value ? { ...p, recentPosts: r.value.recent, isNewHot: r.value.isNew } : p);
+    });
+  }
+  const rank = new Map(places.map((p, i) => [p.id, i]));
+  return scored.sort((a, b) => (b.recentPosts ?? -1) - (a.recentPosts ?? -1) || rank.get(a.id)! - rank.get(b.id)!);
 }
 
 /** 메뉴 유행(버터떡 등)은 여러 가게가 파니 트렌드당 최대 3곳, 브랜드 유행은 가장 가까운 1곳 */

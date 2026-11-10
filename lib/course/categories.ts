@@ -62,6 +62,8 @@ export function isRelevantPlace(categoryText: string, categoryId?: CategoryId) {
     const inferred = inferCategoryId(categoryText);
     if (inferred === "cafe" || inferred === "bar") return false;
   }
+  // 키즈카페·애견카페 같은 놀이 공간은 "카페" 목록에서 뺀다 (데이트·약속 카페가 아님)
+  if (categoryId === "cafe" && /키즈|놀이|애견카페|고양이카페|만화카페|보드게임카페|룸카페/.test(categoryText)) return false;
   return categoryId ? (PATTERN_BY_ID.get(categoryId)?.test(categoryText) ?? true) : true;
 }
 

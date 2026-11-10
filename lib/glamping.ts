@@ -301,7 +301,8 @@ const NEARBY_SECTIONS: { category: CategoryId; title: string }[] = [
 async function findNearby(area: GlampingArea) {
   const query = { center: { lat: area.lat, lng: area.lng }, area: area.name, radius: AREA_RADIUS, provinceId: area.provinceId };
   const results = await Promise.allSettled(
-    NEARBY_SECTIONS.map((s) => searchPopular(getCategory(s.category)!, query, NEARBY_LIMIT, DAY)),
+    // 코스 채우기용이라 최근 후기 수로 다시 줄 세우지 않는다 (블로그 검색 절약)
+    NEARBY_SECTIONS.map((s) => searchPopular(getCategory(s.category)!, query, NEARBY_LIMIT, DAY, 0)),
   );
   return NEARBY_SECTIONS.map((s, i) => {
     const r = results[i];

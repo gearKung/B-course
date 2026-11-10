@@ -19,6 +19,10 @@ export type Place = LatLng & {
   link?: string;
   /** 추천 이유 표시 (예: "🔥 과일 찹쌀떡 오픈런"). 요즘 뜨는 곳 목록에서만 채워짐 */
   badge?: string;
+  /** 최근 30일 블로그 후기 수 (100이면 100개 이상). 인기 장소 목록에서만 채워짐 */
+  recentPosts?: number;
+  /** 전체 후기는 적은데 대부분 최근 글인 곳 = 새로 생긴(뜨는) 곳 */
+  isNewHot?: boolean;
 };
 
 export type PlacePhoto = {

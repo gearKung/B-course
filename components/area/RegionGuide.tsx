@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { formatRecentPosts } from "@/lib/course/format";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import { PROVINCES } from "@/lib/course/regions";
 import {
@@ -165,7 +166,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
               <h2 className="text-lg font-bold text-ink">
                 {section.category.emoji} {sectionTitle(name, section)} 인기 순위
               </h2>
-              <p className="text-[13px] text-ink-muted">네이버 블로그·카페 리뷰가 많은 순이에요.</p>
+              <p className="text-[13px] text-ink-muted">최근 한 달 동안 네이버 블로그 후기가 많은 순이에요.</p>
             </div>
             {section.places.length === 0 ? (
               <p className="py-4 text-sm text-ink-muted">아직 찾은 장소가 없어요.</p>
@@ -187,6 +188,12 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
                         <span className="truncate text-xs text-ink-muted">
                           {place.category.split(" > ").slice(-1)[0]} · {shortAddress(place.address)}
                         </span>
+                        {(place.recentPosts || place.isNewHot) && (
+                          <span className="text-xs text-ink-sub">
+                            {place.recentPosts ? `최근 한 달 후기 ${formatRecentPosts(place.recentPosts)}` : ""}
+                            {place.isNewHot && <b className="ml-1.5 font-bold text-brand-strong">🆕 새로 뜨는 곳</b>}
+                          </span>
+                        )}
                       </span>
                     </a>
                   </li>

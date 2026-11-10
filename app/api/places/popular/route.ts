@@ -9,6 +9,8 @@ import { getRankedTrends } from "@/lib/trend-ranking";
 const RADIUS_OPTIONS = [5000, 30000];
 /** 한 번에 보내는 최대 개수: 카테고리 인기 장소 / 요즘 뜨는 곳(트렌드 6개 × 최대 3곳) */
 const POPULAR_LIMIT = 30;
+/** 이 중 앞쪽 몇 곳을 "최근 한 달 후기 수"로 다시 줄 세울지 (가게당 블로그 검색 1회, 하루 캐시) */
+const RERANK_POOL = 16;
 const TRENDING_LIMIT = 18;
 
 /**
@@ -44,7 +46,7 @@ export async function GET(req: NextRequest) {
     // 요즘 뜨는 곳: 트렌드 후보 중 최근 네이버 검색량이 많이 오른 순 (lib/trend-ranking.ts)
     // 화면에선 8개씩 "더 보기"로 펼치므로 넉넉히 보낸다 (네이버 호출 수는 그대로, 거른 결과를 덜 자를 뿐)
     const places = category
-      ? await searchPopular(category, query, POPULAR_LIMIT)
+      ? await searchPopular(category, query, POPULAR_LIMIT, undefined, RERANK_POOL)
       : await searchTrending(await getRankedTrends(), query, TRENDING_LIMIT);
     return cachedJson({ places }, 60 * 60);
   } catch (err) {
