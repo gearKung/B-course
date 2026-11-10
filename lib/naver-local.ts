@@ -49,6 +49,9 @@ const STATUS_MESSAGES: Record<number, string> = {
   429: "오늘 검색 호출 한도를 초과했어요. 내일 다시 시도해주세요",
 };
 
+/** 초당 호출 한도(429)에 걸렸을 때 다시 시도하는 횟수 */
+const RATE_LIMIT_RETRIES = 2;
+
 async function hubGet<T>(api: "local" | "image" | "blog", params: Record<string, string>, revalidate: number): Promise<T[]> {
   const clientId = process.env.NAVER_API_HUB_CLIENT_ID;
   const clientSecret = process.env.NAVER_API_HUB_CLIENT_SECRET;
@@ -59,10 +62,16 @@ async function hubGet<T>(api: "local" | "image" | "blog", params: Record<string,
   const url = new URL(`${HUB_URL}/${api}`);
   for (const [k, v] of Object.entries({ ...params, format: "json" })) url.searchParams.set(k, v);
 
-  const res = await fetch(url, {
-    headers: { "X-NCP-APIGW-API-KEY-ID": clientId, "X-NCP-APIGW-API-KEY": clientSecret },
-    next: { revalidate },
-  });
+  // 한꺼번에 많이 부르면 네이버가 초당 한도로 429를 돌려준다 → 잠깐 쉬었다가 최대 2번 다시 시도
+  let res: Response;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(url, {
+      headers: { "X-NCP-APIGW-API-KEY-ID": clientId, "X-NCP-APIGW-API-KEY": clientSecret },
+      next: { revalidate },
+    });
+    if (res.status !== 429 || attempt >= RATE_LIMIT_RETRIES) break;
+    await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) + Math.random() * 300));
+  }
 
   if (!res.ok) {
     throw new Error(STATUS_MESSAGES[res.status] ?? `네이버 검색 오류 (${res.status})`);

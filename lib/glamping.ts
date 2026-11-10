@@ -69,6 +69,43 @@ export const GLAMPING_AREAS: GlampingArea[] = [
     intro: "홍천강 강변을 따라 물놀이와 캠핑을 함께 즐기는 글램핑장이 많아요. 조금 멀지만 그만큼 한적하게 쉬기 좋아요.",
     sights: ["홍천강", "비발디파크", "알파카월드"],
   },
+  {
+    id: "ganghwa",
+    name: "강화도",
+    provinceId: "incheon",
+    lat: 37.7466,
+    lng: 126.488,
+    fromSeoul: "차로 약 1시간~1시간 30분",
+    intro: "바다와 갯벌을 끼고 있어 노을이 예쁜 글램핑장이 많아요. 서울 서쪽에서 가깝고, 오래된 절과 바닷가 카페를 함께 둘러보기 좋아요.",
+    sights: ["전등사", "동막해변", "강화 조양방직"],
+  },
+  {
+    id: "paju",
+    name: "파주",
+    provinceId: "gyeonggi",
+    lat: 37.7599,
+    lng: 126.7802,
+    fromSeoul: "차로 약 1시간",
+    intro: "서울 서북쪽에서 가까워 짧게 다녀오기 좋은 곳이에요. 호수와 예술마을, 대형 카페가 많아 글램핑 앞뒤 일정을 채우기 쉬워요.",
+    sights: ["헤이리 예술마을", "마장호수 출렁다리", "파주 프로방스"],
+  },
+  {
+    id: "chuncheon",
+    name: "춘천",
+    provinceId: "gangwon",
+    lat: 37.8813,
+    lng: 127.7298,
+    fromSeoul: "차로 약 1시간 30분 (기차로도 갈 수 있어요)",
+    intro: "호수와 강을 따라 글램핑장이 모여 있어요. 닭갈비·막국수 같은 먹거리와 레일바이크까지 1박 2일 코스를 짜기 좋아요.",
+    sights: ["소양강 스카이워크", "김유정 레일바이크", "공지천"],
+  },
+];
+
+/** 글램핑장 특징 중 따로 모아 보여줄 것 (사람들이 많이 찾는 "가평 애견동반 글램핑" 같은 검색어용) */
+export const FEATURE_SECTIONS: { label: string; title: string }[] = [
+  { label: "🐶 반려견 동반", title: "애견동반 글램핑" },
+  { label: "🏊 수영장", title: "수영장·온수풀 글램핑" },
+  { label: "💧 계곡·강 물놀이", title: "계곡·강 글램핑" },
 ];
 
 export function findGlampingArea(id: string) {
@@ -96,6 +133,7 @@ const FEATURES: { label: string; pattern: RegExp }[] = [
   { label: "♨️ 개별 화장실·샤워", pattern: /개별\s?(화장실|샤워)/ },
 ];
 const FEATURE_MIN_POSTS = 2;
+const FEATURE_CONCURRENCY = 3;
 
 export type Glamping = Place & { features: string[] };
 export type GlampingGuide = {
@@ -125,8 +163,11 @@ async function findGlampings(area: GlampingArea): Promise<Glamping[]> {
   const glampings = inArea(area, found)
     .filter((p) => GLAMPING_PATTERN.test(p.category) || GLAMPING_PATTERN.test(p.name))
     .slice(0, GLAMPING_LIMIT);
-  // 글램핑장마다 블로그 글 1번 검색 (하루 캐시)
-  const features = await Promise.all(glampings.map(featuresOf));
+  // 글램핑장마다 블로그 글 1번 검색 (하루 캐시). 한꺼번에 부르면 초당 한도에 걸려서 3개씩
+  const features: string[][] = [];
+  for (let i = 0; i < glampings.length; i += FEATURE_CONCURRENCY) {
+    features.push(...(await Promise.all(glampings.slice(i, i + FEATURE_CONCURRENCY).map(featuresOf))));
+  }
   return glampings.map((g, i) => ({ ...g, features: features[i] }));
 }
 
@@ -141,7 +182,7 @@ async function findMarts(area: GlampingArea) {
 const NOT_A_STOP = /휴게소|열린매장|졸음쉼터/;
 
 const NEARBY_SECTIONS: { category: CategoryId; title: string }[] = [
-  { category: "tour", title: "가볼만한 곳" },
+  { category: "tour", title: "가볼만한곳" },
   { category: "cafe", title: "카페" },
   { category: "food", title: "맛집" },
 ];
@@ -164,9 +205,10 @@ function asPlace(g: Place): Place {
   return { id: g.id, name: g.name, category: g.category, address: g.address, lat: g.lat, lng: g.lng, link: g.link };
 }
 
-/** 기준(글램핑장)에서 가장 가까운 곳 */
-function nearestTo(base: Place, places: Place[]) {
-  return [...places].sort((a, b) => distanceMeters(base, a) - distanceMeters(base, b))[0] ?? null;
+/** 기준(글램핑장)에서 가장 가까운 곳. exclude: 이미 코스에 넣은 곳 (카페·맛집 목록에 같은 가게가 겹칠 수 있다) */
+function nearestTo(base: Place, places: Place[], exclude: Place[] = []) {
+  const used = new Set(exclude.flatMap((p) => [p.id, p.name]));
+  return [...places].filter((p) => !used.has(p.id) && !used.has(p.name)).sort((a, b) => distanceMeters(base, a) - distanceMeters(base, b))[0] ?? null;
 }
 
 function stop(place: Place, categoryId: CategoryId | null, extra: Partial<CourseStop> = {}): CourseStop {
@@ -180,11 +222,17 @@ function stop(place: Place, categoryId: CategoryId | null, extra: Partial<Course
 function buildCourse(area: GlampingArea, glampings: Glamping[], marts: Place[], nearby: GlampingGuide["nearby"]): CourseSnapshot | null {
   const camp = glampings[0];
   if (!camp) return null;
-  const pick = (category: CategoryId) => nearestTo(camp, nearby.find((n) => n.category === category)?.places ?? []);
-  const sight = pick("tour");
-  const mart = nearestTo(camp, marts);
-  const cafe = pick("cafe");
-  const food = pick("food");
+  const picked: Place[] = [camp];
+  const pick = (places: Place[]) => {
+    const place = nearestTo(camp, places, picked);
+    if (place) picked.push(place);
+    return place;
+  };
+  const listOf = (category: CategoryId) => nearby.find((n) => n.category === category)?.places ?? [];
+  const sight = pick(listOf("tour"));
+  const mart = pick(marts);
+  const cafe = pick(listOf("cafe"));
+  const food = pick(listOf("food"));
 
   const stops: CourseStop[] = [
     ...(sight ? [stop(asPlace(sight), "tour")] : []),

@@ -1,10 +1,22 @@
 import type { Metadata } from "next";
 import CourseBuilder from "@/components/course/CourseBuilder";
+import HomeGuideLinks from "@/components/HomeGuideLinks";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { RegionSelection } from "@/lib/course/types";
 import { findRegion } from "@/lib/region-guide";
 import { isNaverSearchEnabled } from "@/lib/naver-local";
 import { ogImage, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+
+/** 검색엔진에 사이트 이름·대표 주소를 알려 준다 (검색 결과에 "B - Course"로 표시되도록) */
+const WEBSITE_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: SITE_NAME,
+  alternateName: ["비코스", "B코스"],
+  url: SITE_URL,
+  description: SITE_DESCRIPTION,
+  inLanguage: "ko-KR",
+};
 
 /** ?region=seoul.seongsu (지역 가이드 페이지의 "코스 만들기") → 그 지역을 골라 둔 채 시작 */
 function parseRegion(value: string | string[] | undefined): RegionSelection | null {
@@ -62,6 +74,14 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         naverSearchEnabled={isNaverSearchEnabled()}
         siteUrl={SITE_URL}
       />
+
+      {/* 공유 링크로 들어온 화면엔 빼고, 처음 들어온 홈에만 지역 가이드 바로가기 */}
+      {!sharedCourse && (
+        <>
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(WEBSITE_JSON_LD).replace(/</g, "\\u003c") }} />
+          <HomeGuideLinks />
+        </>
+      )}
     </main>
   );
 }

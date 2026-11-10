@@ -5,7 +5,7 @@ import { formatDistance, formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import type { Place } from "@/lib/course/types";
-import { findGlampingArea, getGlampingGuide, GLAMPING_AREAS, type GlampingArea } from "@/lib/glamping";
+import { FEATURE_SECTIONS, findGlampingArea, getGlampingGuide, GLAMPING_AREAS, type GlampingArea } from "@/lib/glamping";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export function resolveAreaOrNotFound(id: string) {
@@ -15,8 +15,9 @@ export function resolveAreaOrNotFound(id: string) {
 }
 
 export function glampingMetadata(area: GlampingArea): Metadata {
-  const title = `${area.name} 글램핑 추천 · 1박 2일 코스`;
-  const description = `${area.name} 인기 글램핑장과 근처 장보기·카페·맛집·가볼만한 곳을 1박 2일 코스로 묶었어요. ${area.intro}`;
+  // 검색창에 치는 형태로: "가평 글램핑 추천 · 애견동반·수영장 글램핑장 · 1박 2일 코스"
+  const title = `${area.name} 글램핑 추천 · 애견동반·수영장 글램핑장 · 1박 2일 코스`;
+  const description = `${area.name} 글램핑장 인기 순위와 애견동반·수영장·계곡 글램핑, 근처 마트·카페·맛집·가볼만한곳을 1박 2일 코스로 묶었어요. ${area.intro}`;
   const path = `/glamping/${area.id}`;
   const image = ogImage({ glamping: area.id });
   return {
@@ -224,6 +225,29 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
           </ol>
         )}
       </section>
+
+      {/* "가평 애견동반 글램핑"처럼 많이 찾는 조건별로 따로 모아 보여준다 (해당하는 곳이 있을 때만) */}
+      {FEATURE_SECTIONS.map(({ label, title }) => {
+        const matched = guide.glampings.filter((g) => g.features.includes(label));
+        if (matched.length === 0) return null;
+        return (
+          <section key={label} className={card}>
+            <div className="flex flex-col gap-1">
+              <h2 className="text-lg font-bold text-ink">
+                {area.name} {title}
+              </h2>
+              <p className="text-[13px] text-ink-muted">블로그 후기에서 {label.replace(/^\S+\s/, "")} 이야기가 나온 글램핑장이에요. 조건은 예약 전에 꼭 확인하세요.</p>
+            </div>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {matched.map((g) => (
+                <li key={g.id}>
+                  <PlaceRow place={g} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
       {guide.marts.length > 0 && (
         <section className={card}>

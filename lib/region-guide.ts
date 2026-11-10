@@ -9,8 +9,11 @@ import { isNaverSearchEnabled, searchPopular } from "@/lib/naver-local";
  * 검색 노출(SEO)과 애드센스 심사를 위해 지역마다 실제 장소 목록이 담긴 페이지를 만든다.
  */
 
-/** 페이지에 싣는 카테고리 (페이지당 네이버 호출 수를 줄이려고 3개만) */
-const GUIDE_CATEGORIES: CategoryId[] = ["food", "cafe", "tour"];
+/**
+ * 페이지에 싣는 카테고리. 맛집·카페·가볼만한곳 + 실내 데이트(전시·박물관: "실내 데이트", "비오는날 데이트" 검색용).
+ * 카테고리 하나당 네이버 호출 6~12회라 4개까지만.
+ */
+const GUIDE_CATEGORIES: CategoryId[] = ["food", "cafe", "tour", "culture"];
 const PLACES_PER_SECTION = 8;
 
 /** 페이지 갱신 주기와 같게: 하루 한 번만 네이버를 다시 부른다 (route의 revalidate와 맞출 것) */
@@ -30,6 +33,14 @@ export function findRegion(provinceId: string, hotspotId?: string): RegionRef | 
 /** "성수·서울숲" / "서울" */
 export function regionName({ province, hotspot }: RegionRef) {
   return hotspot?.name ?? province.name;
+}
+
+/**
+ * 사람들이 검색창에 치는 형태의 지역 이름: "성수·서울숲" → "성수 서울숲", 시·도면 "서울".
+ * 제목·첫 문장에 쓴다 (가운뎃점보다 띄어쓰기가 검색어와 잘 맞는다)
+ */
+export function regionKeyword({ province, hotspot }: RegionRef) {
+  return hotspot ? hotspot.name.replace(/·/g, " ") : province.name;
 }
 
 /** "서울 성수·서울숲" — 제목·설명용 (핫스팟 이름에 시·도가 없으니 앞에 붙인다) */

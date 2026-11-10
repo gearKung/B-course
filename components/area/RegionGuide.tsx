@@ -7,6 +7,7 @@ import {
   findRegion,
   getGuideSections,
   regionFullName,
+  regionKeyword,
   regionName,
   regionPath,
   regionStartPath,
@@ -15,11 +16,12 @@ import {
 } from "@/lib/region-guide";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 
-/** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한 곳") */
+/** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한곳", "성수 실내 데이트") — 사람들이 치는 그대로 */
 const SECTION_LABEL: Record<string, string> = {
   food: "맛집",
   cafe: "카페",
-  tour: "가볼만한 곳",
+  tour: "가볼만한곳",
+  culture: "실내 데이트 (전시·박물관)",
 };
 
 function sectionTitle(name: string, section: GuideSection) {
@@ -38,10 +40,10 @@ export function resolveRegionOrNotFound(provinceId: string, hotspotId?: string) 
 }
 
 export function regionMetadata(ref: RegionRef): Metadata {
-  const full = regionFullName(ref);
-  const name = regionName(ref);
-  const title = `${full} 데이트 코스 · 가볼만한 곳 추천`;
-  const description = `${full}에서 데이트·친구 약속 장소를 찾는다면? 리뷰 많은 ${name} 맛집, 카페, 가볼만한 곳을 모았어요. 마음에 드는 곳을 골라 동선과 시간표까지 한 번에 짜 보세요.`;
+  // 제목은 검색창에 치는 형태로: "성수 서울숲 데이트 코스 추천 · 가볼만한곳 · 맛집 · 카페"
+  const kw = regionKeyword(ref);
+  const title = `${kw} 데이트 코스 추천 · 가볼만한곳 · 맛집 · 카페`;
+  const description = `${kw} 데이트 코스 짜기: 리뷰 많은 ${kw} 맛집·카페·가볼만한곳과 비 오는 날 실내 데이트(전시·박물관)까지 모았어요. 고른 곳으로 동선과 시간표를 짜고 링크로 공유하세요.`;
   const path = regionPath(ref);
   const image = ogImage({ region: `${ref.province.id}${ref.hotspot ? `.${ref.hotspot.id}` : ""}` });
   return {
@@ -89,7 +91,7 @@ const chip =
 /** 지역 안내 페이지 본문 (서버 컴포넌트) */
 export default async function RegionGuide({ region }: { region: RegionRef }) {
   const sections = await getGuideSections(region);
-  const name = regionName(region);
+  const name = regionKeyword(region);
   const full = regionFullName(region);
   const { province, hotspot } = region;
   // 시·도 페이지: 세부 지역 / 세부 지역 페이지: 같은 시·도의 다른 동네
@@ -123,13 +125,13 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
       <header className="flex flex-col gap-4">
         <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">지역별 코스 가이드</span>
         <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
-          {full} 데이트 코스
+          {name} 데이트 코스
           <br />
-          가볼만한 곳 추천
+          가볼만한곳 · 맛집 추천
         </h1>
         <p className="max-w-2xl text-base leading-7 text-ink-sub">
-          {full}에서 데이트나 친구 약속 장소를 찾고 있다면, 네이버 리뷰가 많은 {name} 맛집·카페·가볼만한 곳부터 살펴보세요. 마음에 드는
-          곳을 골라 앞뒤 코스와 시간표까지 한 번에 짤 수 있어요.
+          {full}에서 데이트나 친구 약속 장소를 찾고 있다면, 네이버 리뷰가 많은 {name} 맛집·카페·가볼만한곳부터 살펴보세요. 비 오는 날엔
+          전시·박물관 같은 실내 데이트 장소도 모아 뒀어요. 마음에 드는 곳을 골라 앞뒤 코스와 시간표까지 한 번에 짤 수 있어요.
         </p>
         <Link
           href={regionStartPath(region)}

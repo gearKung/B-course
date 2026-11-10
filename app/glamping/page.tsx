@@ -3,9 +3,10 @@ import Link from "next/link";
 import { GLAMPING_AREAS } from "@/lib/glamping";
 import { ogImage, SITE_NAME } from "@/lib/site";
 
-const TITLE = "서울 근교 글램핑 추천 · 1박 2일 코스";
+// "경기도 글램핑", "서울 근교 글램핑"이 많이 검색된다 (네이버 데이터랩: "가평 글램핑"의 약 70%)
+const TITLE = "경기도 글램핑 · 서울 근교 글램핑 추천 · 애견동반 글램핑 · 1박 2일 코스";
 const DESCRIPTION =
-  "가평·양평·포천·홍천 글램핑장과 근처 장보기·카페·맛집·볼거리를 1박 2일 코스로 묶었어요. 입실·퇴실 시간에 맞춘 시간표까지 한 번에 짜 보세요.";
+  "가평·포천·양평·파주·강화도·홍천·춘천 글램핑장 인기 순위와 애견동반·수영장 글램핑, 근처 마트·카페·맛집·볼거리를 1박 2일 코스로 묶었어요.";
 const IMAGE = ogImage({ glamping: "all" });
 
 export const metadata: Metadata = {
@@ -23,7 +24,7 @@ export default function GlampingHub() {
       <header className="flex flex-col gap-3">
         <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">🏕️ 1박 2일 글램핑 가이드</span>
         <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
-          서울 근교 글램핑
+          경기도·서울 근교 글램핑
           <br />
           1박 2일 코스까지 한 번에
         </h1>

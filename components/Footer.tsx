@@ -51,9 +51,10 @@ export default function Footer() {
         <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
           {PROVINCES.map((p) => (
             <li key={p.id}>
-              <a href={`/area/${p.id}`} className="text-ink-sub transition-colors hover:text-brand">
-                {p.name}
-              </a>
+              {/* 링크 글자도 검색어 형태로 ("서울 데이트 코스") — 검색엔진이 링크 대상 페이지의 주제로 읽는다 */}
+              <Link href={`/area/${p.id}`} className="text-ink-sub transition-colors hover:text-brand">
+                {p.name} 데이트 코스
+              </Link>
             </li>
           ))}
         </ul>

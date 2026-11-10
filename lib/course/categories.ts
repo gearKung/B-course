@@ -57,6 +57,11 @@ const EXCLUDED_PATTERN =
 /** 추천 목록에 보여줄 장소인지: 생활 편의 업종이 아니고, 요청한 카테고리의 업종일 것 */
 export function isRelevantPlace(categoryText: string, categoryId?: CategoryId) {
   if (EXCLUDED_PATTERN.test(categoryText)) return false;
+  // 네이버는 카페·술집도 "음식점 > 카페,디저트"처럼 분류해서 "음식" 규칙에 걸린다. 맛집 목록엔 카페·바를 빼고
+  if (categoryId === "food") {
+    const inferred = inferCategoryId(categoryText);
+    if (inferred === "cafe" || inferred === "bar") return false;
+  }
   return categoryId ? (PATTERN_BY_ID.get(categoryId)?.test(categoryText) ?? true) : true;
 }
 
