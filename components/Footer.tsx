@@ -36,7 +36,7 @@ export default function Footer() {
         <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
           <li>
             <Link href="/glamping" className="text-ink-sub transition-colors hover:text-brand">
-              서울 근교 글램핑
+              경기·강원·충청 글램핑
             </Link>
           </li>
           {GLAMPING_AREAS.map((a) => (

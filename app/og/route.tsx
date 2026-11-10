@@ -67,7 +67,7 @@ function courseContent(encoded: string): Content | null {
 
 function glampingContent(value: string): Content | null {
   if (value === "all") {
-    return { badge: "1박 2일 글램핑 가이드", title: "서울 근교 글램핑\n1박 2일 코스까지 한 번에", lines: ["글램핑장 · 장보기 · 볼거리 · 다음 날 브런치까지"] };
+    return { badge: "1박 2일 글램핑 가이드", title: "경기·강원·충청 글램핑\n1박 2일 코스까지 한 번에", lines: ["글램핑장 · 장보기 · 볼거리 · 다음 날 브런치까지"] };
   }
   const area = findGlampingArea(value);
   if (!area) return null;

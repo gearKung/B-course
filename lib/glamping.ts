@@ -27,7 +27,10 @@ export type GlampingArea = {
   sights: string[];
 };
 
-/** 처음엔 서울 근교 4곳으로 시작 (반응을 보고 늘린다) */
+/**
+ * 글램핑 지역. 서울·경기 근교 → 강원 → 충청 순으로 넓혔다.
+ * 고른 기준: 네이버 데이터랩 최근 1년 "OO 글램핑" 검색량 (가평 = 100일 때 태안 36, 천안 22, 청주 16, 공주 15, 강릉·제천 10 …)
+ */
 export const GLAMPING_AREAS: GlampingArea[] = [
   {
     id: "gapyeong",
@@ -99,7 +102,109 @@ export const GLAMPING_AREAS: GlampingArea[] = [
     intro: "호수와 강을 따라 글램핑장이 모여 있어요. 닭갈비·막국수 같은 먹거리와 레일바이크까지 1박 2일 코스를 짜기 좋아요.",
     sights: ["소양강 스카이워크", "김유정 레일바이크", "공지천"],
   },
+  // ---------- 강원 ----------
+  {
+    id: "gangneung",
+    name: "강릉",
+    provinceId: "gangwon",
+    lat: 37.7519,
+    lng: 128.8761,
+    fromSeoul: "차로 약 2시간 30분 (KTX로도 가요)",
+    intro: "동해 바다를 보며 쉬는 바닷가 글램핑장이 많아요. 해변 산책과 커피거리, 순두부 같은 먹거리까지 1박 2일이 금방 채워져요.",
+    sights: ["경포해변", "안목해변 커피거리", "오죽헌"],
+  },
+  {
+    id: "wonju",
+    name: "원주",
+    provinceId: "gangwon",
+    lat: 37.3422,
+    lng: 127.9202,
+    fromSeoul: "차로 약 1시간 30분",
+    intro: "강원도 중에서도 서울에서 가까운 편이라 부담 없이 다녀오기 좋아요. 출렁다리와 미술관 같은 볼거리도 함께 넣을 수 있어요.",
+    sights: ["소금산 그랜드밸리", "뮤지엄 산", "간현관광지"],
+  },
+  {
+    id: "sokcho",
+    name: "속초",
+    provinceId: "gangwon",
+    lat: 38.207,
+    lng: 128.5918,
+    fromSeoul: "차로 약 2시간 30분",
+    intro: "설악산과 동해 바다를 함께 즐길 수 있는 곳이에요. 바다가 보이는 글램핑장과 수산시장, 해변 산책 코스가 잘 어울려요.",
+    sights: ["설악산", "속초해변", "영금정"],
+  },
+  // ---------- 충청 ----------
+  {
+    id: "taean",
+    name: "태안",
+    provinceId: "chungnam",
+    lat: 36.7456,
+    lng: 126.298,
+    fromSeoul: "차로 약 2시간~2시간 30분",
+    intro: "서해 바다를 끼고 해변 글램핑장이 많아요. 해수욕장 노을과 갯벌 체험까지, 바다에서 보내는 1박 2일에 잘 맞아요.",
+    sights: ["꽃지해수욕장", "안면도 자연휴양림", "신두리 해안사구"],
+  },
+  {
+    id: "cheonan",
+    name: "천안",
+    provinceId: "chungnam",
+    lat: 36.8151,
+    lng: 127.1139,
+    fromSeoul: "차로 약 1시간 30분 (KTX·전철로도 가요)",
+    intro: "수도권에서 가깝고 산을 낀 조용한 글램핑장이 많아요. 역사 볼거리와 시내 맛집을 함께 넣기 좋아요.",
+    sights: ["독립기념관", "각원사", "광덕산"],
+  },
+  {
+    id: "cheongju",
+    name: "청주",
+    provinceId: "chungbuk",
+    lat: 36.6424,
+    lng: 127.489,
+    fromSeoul: "차로 약 1시간 30분~2시간",
+    intro: "대청호와 산성을 끼고 자연 속 글램핑장이 있어요. 호숫가 드라이브와 벽화마을 산책을 곁들이기 좋아요.",
+    sights: ["청남대", "상당산성", "수암골"],
+  },
+  {
+    id: "gongju",
+    name: "공주",
+    provinceId: "chungnam",
+    lat: 36.4466,
+    lng: 127.119,
+    fromSeoul: "차로 약 2시간",
+    intro: "백제 옛 도읍이라 역사 유적과 오래된 절이 많아요. 금강 강변과 산속 글램핑장에서 조용히 쉬어 가기 좋아요.",
+    sights: ["공산성", "무령왕릉과 왕릉원", "마곡사"],
+  },
+  {
+    id: "jecheon",
+    name: "제천",
+    provinceId: "chungbuk",
+    lat: 37.1326,
+    lng: 128.191,
+    fromSeoul: "차로 약 2시간",
+    intro: "청풍호를 둘러싼 산과 호수 풍경이 좋아요. 호숫가 글램핑장에서 쉬고 케이블카나 저수지 산책을 곁들이기 좋아요.",
+    sights: ["청풍호반 케이블카", "의림지", "배론성지"],
+  },
+  {
+    id: "chungju",
+    name: "충주",
+    provinceId: "chungbuk",
+    lat: 36.991,
+    lng: 127.9259,
+    fromSeoul: "차로 약 1시간 30분~2시간",
+    intro: "충주호를 따라 호숫가 글램핑장이 많아요. 동굴 카페·호수 유람처럼 색다른 볼거리를 함께 넣을 수 있어요.",
+    sights: ["충주호", "활옥동굴", "탄금대"],
+  },
 ];
+
+export type GlampingGroup = "서울·경기 근교" | "강원" | "충청";
+export const GLAMPING_GROUPS: GlampingGroup[] = ["서울·경기 근교", "강원", "충청"];
+
+/** 시·도로 묶음을 정한다 (목록 페이지에서 지역별로 나눠 보여줄 때) */
+export function glampingGroup(area: GlampingArea): GlampingGroup {
+  if (area.provinceId === "gangwon") return "강원";
+  if (area.provinceId === "chungbuk" || area.provinceId === "chungnam") return "충청";
+  return "서울·경기 근교";
+}
 
 /** 글램핑장 특징 중 따로 모아 보여줄 것 (사람들이 많이 찾는 "가평 애견동반 글램핑" 같은 검색어용) */
 export const FEATURE_SECTIONS: { label: string; title: string }[] = [
@@ -160,9 +265,13 @@ async function featuresOf(place: Place) {
 
 async function findGlampings(area: GlampingArea): Promise<Glamping[]> {
   const found = await searchLocalMany([`${area.name} 글램핑`, `${area.name} 글램핑장`, `${area.name} 카라반`], DAY);
-  const glampings = inArea(area, found)
-    .filter((p) => GLAMPING_PATTERN.test(p.category) || GLAMPING_PATTERN.test(p.name))
-    .slice(0, GLAMPING_LIMIT);
+  // 그 시·군 주소인 곳을 먼저 (25km 안이라도 "강릉" 페이지 맨 위에 평창 글램핑장이 오지 않게)
+  const district = area.name.replace(/도$/, "");
+  const candidates = inArea(area, found).filter((p) => GLAMPING_PATTERN.test(p.category) || GLAMPING_PATTERN.test(p.name));
+  const glampings = [...candidates.filter((p) => p.address.includes(district)), ...candidates.filter((p) => !p.address.includes(district))].slice(
+    0,
+    GLAMPING_LIMIT,
+  );
   // 글램핑장마다 블로그 글 1번 검색 (하루 캐시). 한꺼번에 부르면 초당 한도에 걸려서 3개씩
   const features: string[][] = [];
   for (let i = 0; i < glampings.length; i += FEATURE_CONCURRENCY) {
@@ -180,6 +289,8 @@ async function findMarts(area: GlampingArea) {
 
 /** 근처 장소 목록에서 뺄 이름 (지나가는 길에 있는 곳이지 일부러 들를 곳이 아님) */
 const NOT_A_STOP = /휴게소|열린매장|졸음쉼터/;
+/** 자동 1박 2일 코스에는 넣지 않는 곳: 어디에나 있는 패스트푸드 체인 (목록에는 그대로 둔다) */
+const NOT_FOR_COURSE = /롯데리아|맥도날드|버거킹|맘스터치|KFC|서브웨이|노브랜드버거/i;
 
 const NEARBY_SECTIONS: { category: CategoryId; title: string }[] = [
   { category: "tour", title: "가볼만한곳" },
@@ -224,7 +335,7 @@ function buildCourse(area: GlampingArea, glampings: Glamping[], marts: Place[], 
   if (!camp) return null;
   const picked: Place[] = [camp];
   const pick = (places: Place[]) => {
-    const place = nearestTo(camp, places, picked);
+    const place = nearestTo(camp, places.filter((p) => !NOT_FOR_COURSE.test(p.name)), picked);
     if (place) picked.push(place);
     return place;
   };

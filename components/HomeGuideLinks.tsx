@@ -47,7 +47,7 @@ export default function HomeGuideLinks() {
 
       <div className="flex flex-col gap-2 border-t border-line-soft pt-5">
         <Link href="/glamping" className="w-fit text-[15px] font-bold text-ink hover:text-brand">
-          🏕️ 경기도·서울 근교 글램핑 1박 2일 →
+          🏕️ 경기·강원·충청 글램핑 1박 2일 →
         </Link>
         <ul className="flex flex-wrap gap-2">
           {GLAMPING_AREAS.map((a) => (

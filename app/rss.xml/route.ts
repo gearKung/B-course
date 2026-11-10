@@ -15,9 +15,9 @@ type Item = { title: string; path: string; description: string; category: string
 function items(): Item[] {
   const glamping: Item[] = [
     {
-      title: "경기도 글램핑 · 서울 근교 글램핑 추천 · 1박 2일 코스",
+      title: "경기도·강원도·충청도 글램핑 추천 · 서울 근교 글램핑 · 1박 2일 코스",
       path: "/glamping",
-      description: "가평·포천·양평·파주·강화도·홍천·춘천 글램핑장과 근처 마트·카페·맛집을 1박 2일 코스로 묶었어요.",
+      description: `${GLAMPING_AREAS.map((a) => a.name).join("·")} 글램핑장과 근처 마트·카페·맛집을 1박 2일 코스로 묶었어요.`,
       category: "글램핑",
     },
     ...GLAMPING_AREAS.map((a) => ({

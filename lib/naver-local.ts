@@ -301,14 +301,17 @@ export async function isFoodTerm(term: string, revalidate: number) {
   return places.filter(isFoodPlace).length >= FOOD_TERM_MIN_HITS;
 }
 
+/** 이만큼(최근 1주가 직전 3주의 1.5배) 이상 검색이 늘었으면 "요즘 뜨는"을 붙인다 */
+const HOT_GROWTH = 1.5;
+
 /**
- * "🔥 빼빼로데이 +393%" — 모바일 카드에서도 잘리지 않게 짧게. 증가율은 20% 이상일 때만.
+ * 추천 이유 배지: "🔥 요즘 뜨는 딸기 뷔페" / "🔥 베이글 맛집".
+ * 예전엔 "+161%" 같은 증가율을 붙였는데 무슨 숫자인지 알기 어려워서, 많이 오른 것만 "요즘 뜨는"으로 말로 표시한다.
  * 자동 후보는 키워드 자체, 운영자 후보는 운영자가 적은 설명(label)을 쓴다.
  */
 function trendBadge(trend: Trend & { growth?: number | null }) {
   const name = trend.source === "blog" ? trend.keyword : trend.label;
-  const growth = trend.growth ?? 0;
-  return growth >= 1.2 ? `🔥 ${name} +${Math.round((growth - 1) * 100)}%` : `🔥 ${name}`;
+  return (trend.growth ?? 0) >= HOT_GROWTH ? `🔥 요즘 뜨는 ${name}` : `🔥 ${name}`;
 }
 
 /** 블로그 근거 확인: 가게당 블로그 글 몇 개를 볼지 / 그중 몇 개가 가게 이름과 키워드를 함께 언급해야 하는지 */
