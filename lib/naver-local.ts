@@ -459,7 +459,7 @@ export async function isFoodTerm(term: string, revalidate: number) {
 const HOT_GROWTH = 1.5;
 
 /**
- * 추천 이유 배지: "🔥 요즘 뜨는 딸기 뷔페" / "🔥 베이글 맛집".
+ * 추천 이유 배지: "🔥 요즘 뜨는 딸기 디저트" / "🔥 베이글 맛집".
  * 예전엔 "+161%" 같은 증가율을 붙였는데 무슨 숫자인지 알기 어려워서, 많이 오른 것만 "요즘 뜨는"으로 말로 표시한다.
  * 자동 후보는 키워드 자체, 운영자 후보는 운영자가 적은 설명(label)을 쓴다.
  */
@@ -489,7 +489,7 @@ function nameTokens(place: Place) {
  * 이 가게가 정말 이 트렌드(메뉴)와 관련 있는지:
  * 1) 가게 이름·업종에 키워드가 있으면 바로 통과 ("OO베이글" ↔ 베이글)
  * 2) 아니면 "가게 이름 + 키워드" 블로그 글 중 둘을 함께 언급한 글이 EVIDENCE_MIN_POSTS개 이상이어야 통과
- *    (그냥 뷔페인 곳이 "딸기뷔페" 검색에 섞여 나오는 경우를 거른다)
+ *    (그냥 카페인 곳이 "딸기 디저트" 검색에 섞여 나오는 경우를 거른다)
  */
 async function hasTrendEvidence(place: Place, trend: Trend) {
   const keys = [trend.keyword, ...(trend.searchTerms ?? [])].map(normalize);
@@ -539,7 +539,7 @@ export async function searchTrending(trends: (Trend & { growth?: number | null }
     const badge = trendBadge(trend);
     // 브랜드(한정선 등)는 매장 이름으로 이미 확인됨
     if (trend.match) return nearest.slice(0, 1).map((p) => ({ ...p, badge }));
-    // 메뉴 유행(딸기뷔페·소금빵 등)과 자동 후보는 근거가 있는 곳만. 애매하면 이 키워드에서 뺀다
+    // 메뉴 유행(딸기 디저트·소금빵 등)과 자동 후보는 근거가 있는 곳만. 애매하면 이 키워드에서 뺀다
     const picked = await pickWithEvidence(nearest, trend, MAX_PER_MENU_TREND);
     return picked.map((p) => ({ ...p, badge }));
   }));
@@ -567,6 +567,16 @@ function isPhotoShape(item: NaverImageItem) {
 }
 
 /**
+ * 세로로 긴 사진(휴대폰 세로 촬영)은 손님·인물 사진인 경우가 많고 가로 카드에서 많이 잘린다.
+ * 가로·정사각형 사진을 앞에 두고, 같은 모양끼리는 검색 순서를 유지한다.
+ */
+function isPortrait(item: NaverImageItem) {
+  const w = Number(item.sizewidth);
+  const h = Number(item.sizeheight);
+  return Boolean(w && h) && h > w * 1.1;
+}
+
+/**
  * 장소 사진: 이미지 검색 후보 20장 중 "제목에 가게 이름(브랜드 부분)이 들어간" 정상 모양 사진만 쓴다.
  * 예전엔 상위 6장을 그대로 써서 다른 가게·글자만 잘린 사진이 섞였다.
  * 맞는 사진이 하나도 없으면 엉뚱한 사진 대신 빈 목록 → 화면엔 업종 아이콘이 나온다.
@@ -577,6 +587,7 @@ export async function searchPlacePhotos(name: string, address: string): Promise<
   const words = brand.length > 0 ? brand : [normalize(name)];
   return items
     .filter((i) => isPhotoShape(i) && words.every((w) => normalize(cleanText(i.title)).includes(w)))
+    .sort((a, b) => Number(isPortrait(a)) - Number(isPortrait(b)))
     .slice(0, PHOTO_COUNT)
     .map((i) => ({ thumbnail: i.thumbnail, url: i.link }));
 }

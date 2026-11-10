@@ -32,7 +32,7 @@ export type RankedTrend = Trend & { growth: number | null };
  * 자동 수집에서 제외할 단어 (이 단어가 들어간 말도 함께 빠진다: "마라탕" → "로제마라탕"). 블로그에서 자주 나오지만 유행 키워드가 아닌 말이 "요즘 뜨는"에 걸리면 여기 추가한다.
  * (/api/trends 에서 오늘 뽑힌 후보와 점수를 볼 수 있다)
  */
-export const EXCLUDED_TREND_TERMS: string[] = ["마라탕"];
+export const EXCLUDED_TREND_TERMS: string[] = ["마라탕", "딸기뷔페"];
 
 /** "요즘 뜨는" 탭에 한 번에 싣는 트렌드 수 (트렌드 1개당 지역 검색 2회) */
 export const TRENDING_SLOTS = 6;
@@ -45,6 +45,7 @@ export const TRENDS: Trend[] = [
   { keyword: "소금빵", label: "소금빵 맛집", categoryId: "cafe" },
   { keyword: "베이글", label: "베이글 맛집", categoryId: "cafe" },
   { keyword: "빙수", label: "빙수 맛집", categoryId: "cafe" },
-  { keyword: "딸기뷔페", label: "딸기 뷔페", searchTerms: ["딸기뷔페", "딸기 뷔페"], categoryId: "food" },
+  // 겨울~봄 딸기 철. 검색량이 오르는 시기에만 앞으로 올라온다
+  { keyword: "딸기 디저트", label: "딸기 디저트", searchTerms: ["딸기디저트", "딸기케이크", "딸기타르트"], categoryId: "cafe" },
   { keyword: "오마카세", label: "오마카세", categoryId: "food" },
 ];
