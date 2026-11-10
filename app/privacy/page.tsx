@@ -1,0 +1,127 @@
+import type { Metadata } from "next";
+import InfoPage, { InfoSection } from "@/components/InfoPage";
+import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
+
+export const metadata: Metadata = {
+  title: "개인정보처리방침",
+  description: `${SITE_NAME}이 이용자 정보를 어떻게 다루는지 안내합니다. 회원가입 없이 이용하며, 만든 코스는 이용자 브라우저에만 저장됩니다.`,
+  alternates: { canonical: "/privacy" },
+};
+
+const UPDATED = "2026년 11월 10일";
+
+/**
+ * 개인정보처리방침. 실제 동작과 맞게 쓸 것:
+ * 회원가입 없음 / 코스는 브라우저 저장소(localStorage) / 공유 링크(?c=)에 코스 내용 / 호스팅 접속 기록 /
+ * 과도한 요청 차단용 IP 횟수(서버 메모리, 최대 하루) / 애드센스 쿠키 / 카카오·네이버 연동
+ */
+export default function PrivacyPage() {
+  return (
+    <InfoPage
+      title="개인정보처리방침"
+      updated={UPDATED}
+      intro={`${SITE_NAME}(이하 "서비스")는 회원가입 없이 이용하는 코스 짜기 서비스입니다. 이름·전화번호·이메일 같은 개인정보를 이용자에게 직접 받지 않으며, 서비스 이용 중 처리되는 정보와 그 목적을 아래와 같이 안내합니다.`}
+    >
+      <InfoSection title="1. 처리하는 정보와 목적">
+        <p>
+          <b>만든 코스 (이용자 기기에만 저장)</b>
+          <br />
+          만들던 코스와 &lsquo;내 코스&rsquo;에 저장한 코스는 이용자 브라우저의 저장 공간에만 보관되며 서비스 서버로 보내지 않습니다. 브라우저의 사이트
+          데이터를 지우거나 화면에서 코스를 삭제하면 사라집니다.
+        </p>
+        <p>
+          <b>공유 링크</b>
+          <br />
+          코스를 공유하면 코스 내용(장소, 메모, 시간표)이 링크 주소 안에 담깁니다. 서비스는 이 내용을 서버에 따로 저장하지 않지만, 링크를 받은 사람은 내용을 볼 수
+          있으므로 메모에 다른 사람의 개인정보를 적지 마세요.
+        </p>
+        <p>
+          <b>접속 기록</b>
+          <br />
+          사이트를 운영하는 호스팅 업체(Vercel) 서버에 접속 IP 주소, 브라우저 종류, 접속 시각, 요청한 페이지가 자동으로 기록됩니다. 서비스 장애 대응과 보안을 위해
+          사용됩니다. 또한 과도한 반복 요청을 막기 위해 IP 주소별 요청 횟수를 서버 메모리에 최대 하루 동안만 셉니다.
+        </p>
+        <p>
+          <b>검색어</b>
+          <br />
+          장소를 검색하거나 추천을 볼 때, 검색어와 지역 이름이 장소 정보를 가져오기 위해 네이버 검색 서비스로 전달됩니다. 이 과정에서 이용자를 알아볼 수 있는 정보는
+          함께 보내지 않습니다.
+        </p>
+      </InfoSection>
+
+      <InfoSection title="2. 외부 서비스와 쿠키">
+        <p>서비스는 아래 외부 서비스를 이용하며, 각 회사의 개인정보 처리 방침이 함께 적용됩니다.</p>
+        <ul>
+          <li>
+            <b>Google 애드센스</b>: 광고를 보여주기 위해 쿠키를 사용할 수 있습니다. Google과 협력사는 이용자의 이 사이트 및 다른 사이트 방문 기록을 바탕으로 광고를
+            보여줄 수 있습니다. 맞춤 광고는{" "}
+            <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">
+              Google 광고 설정
+            </a>
+            에서 끌 수 있으며, 자세한 내용은{" "}
+            <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">
+              Google 광고 정책
+            </a>
+            에서 확인할 수 있습니다.
+          </li>
+          <li>
+            <b>카카오</b>: &lsquo;카카오톡으로 공유&rsquo;를 누르면 카카오의 공유 기능이 열립니다.
+          </li>
+          <li>
+            <b>네이버</b>: 지도 표시와 장소·블로그·이미지 검색에 네이버 지도 및 검색 서비스를 이용합니다.
+          </li>
+          <li>
+            <b>Vercel</b>: 사이트를 운영하는 호스팅 서비스입니다.
+          </li>
+        </ul>
+        <p>
+          쿠키는 브라우저 설정에서 저장을 거부하거나 삭제할 수 있습니다. 다만 거부하면 일부 기능(광고, 공유 등)이 제대로 동작하지 않을 수 있습니다.
+        </p>
+      </InfoSection>
+
+      <InfoSection title="3. 해외에서 처리되는 정보">
+        <p>
+          서비스 운영 과정에서 접속 기록과 쿠키 정보가 해외 서버에서 처리될 수 있습니다. 호스팅은 Vercel Inc.(미국), 광고는 Google LLC(미국)가 맡고 있으며, 각 회사의
+          보관 기간과 보호 조치는 해당 회사 정책을 따릅니다.
+        </p>
+      </InfoSection>
+
+      <InfoSection title="4. 보관 기간과 파기">
+        <p>
+          서비스는 이용자의 개인정보를 서버에 따로 저장하지 않습니다. 호스팅 업체의 접속 기록은 해당 업체 정책에 따라 일정 기간 보관 후 삭제되며, 요청 횟수 기록은
+          하루가 지나면 사라집니다. 브라우저에 저장된 코스는 이용자가 직접 지울 수 있습니다.
+        </p>
+      </InfoSection>
+
+      <InfoSection title="5. 이용자의 권리">
+        <p>
+          이용자는 브라우저 설정에서 쿠키와 사이트 데이터를 언제든지 삭제하거나 거부할 수 있습니다. 개인정보와 관련한 열람·정정·삭제 요청이나 궁금한 점은 아래 연락처로
+          문의해 주세요.
+        </p>
+      </InfoSection>
+
+      <InfoSection title="6. 만 14세 미만 아동">
+        <p>서비스는 만 14세 미만 아동의 개인정보를 따로 수집하지 않습니다.</p>
+      </InfoSection>
+
+      <InfoSection title="7. 개인정보 보호책임자 및 문의">
+        <p>
+          개인정보 보호책임자: {SITE_NAME} 운영자
+          <br />
+          이메일: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+        </p>
+        <p>
+          개인정보 침해에 대한 신고나 상담은 개인정보침해신고센터(국번 없이 118,{" "}
+          <a href="https://privacy.kisa.or.kr" target="_blank" rel="noopener noreferrer">
+            privacy.kisa.or.kr
+          </a>
+          )에도 할 수 있습니다.
+        </p>
+      </InfoSection>
+
+      <InfoSection title="8. 방침의 변경">
+        <p>이 방침이 바뀌면 이 페이지에 바뀐 내용과 시행일을 알립니다. 이 방침은 {UPDATED}부터 적용됩니다.</p>
+      </InfoSection>
+    </InfoPage>
+  );
+}

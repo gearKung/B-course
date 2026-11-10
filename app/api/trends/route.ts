@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { cachedJson, guardRequest } from "@/lib/api-guard";
+import { guardRequest } from "@/lib/api-guard";
 import { getTrendReport, pickDistinct } from "@/lib/trend-ranking";
 
 /**
@@ -13,6 +13,13 @@ export async function GET(req: NextRequest) {
   const blocked = guardRequest(req, "trends");
   if (blocked) return blocked;
 
+  // 운영자 확인용이라 비밀값(TRENDS_ADMIN_KEY, Vercel 환경변수)을 아는 사람만 본다: /api/trends?key=...
+  // 비밀값을 정하지 않았거나 틀리면 없는 주소처럼 404
+  const adminKey = process.env.TRENDS_ADMIN_KEY;
+  if (!adminKey || req.nextUrl.searchParams.get("key") !== adminKey) {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
+
   const report = await getTrendReport();
   if (!report) {
     return Response.json(
@@ -21,7 +28,7 @@ export async function GET(req: NextRequest) {
     );
   }
   const round = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
-  return cachedJson(
+  return Response.json(
     {
       updatedAt: report.updatedAt,
       shown: pickDistinct(report.ranked).map((t) => ({ keyword: t.keyword, source: t.source, growth: round(t.growth) })),
@@ -29,6 +36,6 @@ export async function GET(req: NextRequest) {
       discovered: report.discovered,
       discoveryError: report.discoveryError,
     },
-    60 * 60,
+    { headers: { "Cache-Control": "private, no-store" } },
   );
 }

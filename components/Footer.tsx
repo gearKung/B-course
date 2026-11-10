@@ -2,12 +2,13 @@ import Link from "next/link";
 import Logo from "@/components/Logo";
 import { PROVINCES } from "@/lib/course/regions";
 import { GLAMPING_AREAS } from "@/lib/glamping";
-import { SITE_NAME } from "@/lib/site";
+import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 
 const LINKS = [
   { href: "/", label: "코스 만들기" },
-  { href: "/rss.xml", label: "RSS" },
-  { href: "/sitemap.xml", label: "사이트맵" },
+  { href: "/about", label: "서비스 소개·문의" },
+  { href: "/privacy", label: "개인정보처리방침" },
+  { href: "/terms", label: "이용약관" },
 ];
 
 export default function Footer() {
@@ -21,11 +22,15 @@ export default function Footer() {
           </p>
         </div>
 
-        <nav aria-label="푸터 메뉴" className="flex gap-5 text-sm">
+        <nav aria-label="푸터 메뉴" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
           {LINKS.map((link) => (
-            <a key={link.href} href={link.href} className="font-medium text-ink-sub transition-colors hover:text-brand">
+            <Link
+              key={link.href}
+              href={link.href}
+              className={`font-medium transition-colors hover:text-brand ${link.href === "/privacy" ? "font-bold text-ink" : "text-ink-sub"}`}
+            >
               {link.label}
-            </a>
+            </Link>
           ))}
         </nav>
       </div>
@@ -65,7 +70,9 @@ export default function Footer() {
           <span>
             © {new Date().getFullYear()} {SITE_NAME}. All rights reserved.
           </span>
-          <span>지도 · 장소 정보 © NAVER Corp.</span>
+          <span>
+            문의 <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-brand">{CONTACT_EMAIL}</a> · 지도 · 장소 정보 © NAVER Corp.
+          </span>
         </div>
       </div>
     </footer>

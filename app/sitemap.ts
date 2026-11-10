@@ -21,5 +21,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/glamping`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.8 },
     ...GLAMPING_AREAS.map((a) => ({ url: `${SITE_URL}/glamping/${a.id}`, lastModified: now, changeFrequency: "daily" as const, priority: 0.8 })),
   ];
-  return [{ url: SITE_URL, lastModified: now, changeFrequency: "weekly", priority: 1 }, ...glamping, ...areas];
+  // 소개·정책 페이지 (애드센스 심사에서 확인하는 페이지)
+  const info: MetadataRoute.Sitemap = ["/about", "/privacy", "/terms"].map((path) => ({
+    url: `${SITE_URL}${path}`,
+    lastModified: now,
+    changeFrequency: "yearly" as const,
+    priority: 0.3,
+  }));
+  return [{ url: SITE_URL, lastModified: now, changeFrequency: "weekly", priority: 1 }, ...glamping, ...areas, ...info];
 }
