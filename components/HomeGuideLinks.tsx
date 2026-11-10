@@ -45,6 +45,13 @@ export default function HomeGuideLinks() {
         ))}
       </div>
 
+      <div className="flex flex-col gap-1 border-t border-line-soft pt-5">
+        <Link href="/midpoint" className="w-fit text-[15px] font-bold text-ink hover:text-brand">
+          📍 약속 장소 중간 지점 찾기 →
+        </Link>
+        <p className="text-[13px] text-ink-muted">각자 출발지를 넣으면 모두에게 공평한 약속 동네를 찾아 드려요.</p>
+      </div>
+
       <div className="flex flex-col gap-2 border-t border-line-soft pt-5">
         <Link href="/glamping" className="w-fit text-[15px] font-bold text-ink hover:text-brand">
           🏕️ 경기·강원·충청 글램핑 1박 2일 →

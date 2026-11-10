@@ -20,6 +20,10 @@ export default function Header() {
               🔥 인기 장소
             </Link>
           )}
+          {/* 좁은 휴대폰 화면에선 메뉴가 두 줄로 깨지지 않게 숨김 (하단·홈에서 들어갈 수 있음) */}
+          <Link href="/midpoint" className={`${navLink} hidden text-ink-sub hover:bg-surface md:block`}>
+            중간 지점 찾기
+          </Link>
           <Link href="/glamping" className={`${navLink} text-ink-sub hover:bg-surface`}>
             🏕️ 글램핑
           </Link>

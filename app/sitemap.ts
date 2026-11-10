@@ -28,5 +28,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     changeFrequency: "yearly" as const,
     priority: 0.3,
   }));
-  return [{ url: SITE_URL, lastModified: now, changeFrequency: "weekly", priority: 1 }, ...glamping, ...areas, ...info];
+  const tools: MetadataRoute.Sitemap = [{ url: `${SITE_URL}/midpoint`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.8 }];
+  return [{ url: SITE_URL, lastModified: now, changeFrequency: "weekly", priority: 1 }, ...tools, ...glamping, ...areas, ...info];
 }

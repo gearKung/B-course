@@ -172,11 +172,15 @@ export default function PopularPlaces({ region, usedIds, courseAnchor, onAdd }: 
                       </span>
                     )}
                     {/* 추천 근거: 최근 한 달 후기 수 (+ 새로 생긴 곳 표시) */}
-                    {place.recentPosts !== undefined && place.recentPosts > 0 && (
-                      <span className="text-xs text-ink-sub">
-                        최근 한 달 후기 <b className="font-bold text-ink">{formatRecentPosts(place.recentPosts)}</b>
-                      </span>
-                    )}
+                    {place.recentPosts !== undefined &&
+                      (place.recentPosts > 0 ? (
+                        <span className="text-xs text-ink-sub">
+                          최근 한 달 후기 <b className="font-bold text-ink">{formatRecentPosts(place.recentPosts)}</b>
+                        </span>
+                      ) : (
+                        // 후기가 끊긴 곳은 문을 닫았거나 영업이 바뀌었을 수 있어 알려 준다
+                        <span className="text-xs text-ink-muted">최근 한 달 후기 적음 · 방문 전 확인</span>
+                      ))}
                     {place.isNewHot && (
                       <span className="mt-1 w-fit rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-strong">🆕 새로 뜨는 곳</span>
                     )}

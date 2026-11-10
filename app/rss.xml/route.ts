@@ -44,7 +44,15 @@ function items(): Item[] {
       };
     }),
   ]);
-  return [...glamping, ...areas];
+  const tools: Item[] = [
+    {
+      title: "약속 장소 중간 지점 찾기 · 친구와 만나기 좋은 곳 추천",
+      path: "/midpoint",
+      description: "각자 출발지를 넣으면 가장 멀리서 오는 사람도 덜 걸리는 공평한 약속 장소를 찾아 드려요.",
+      category: "약속 장소",
+    },
+  ];
+  return [...tools, ...glamping, ...areas];
 }
 
 export function GET() {

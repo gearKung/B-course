@@ -6,6 +6,7 @@ import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 
 const LINKS = [
   { href: "/", label: "코스 만들기" },
+  { href: "/midpoint", label: "약속 장소 중간 찾기" },
   { href: "/about", label: "서비스 소개·문의" },
   { href: "/privacy", label: "개인정보처리방침" },
   { href: "/terms", label: "이용약관" },

@@ -7,6 +7,7 @@ import { filledStops } from "@/lib/course/reducer";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { buildShareUrl } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
+import { logEvent } from "@/lib/analytics";
 import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-share";
 
 type Props = {
@@ -65,6 +66,7 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
 
   function handleKakao() {
     if (!kakao) return;
+    logEvent("share_kakao", { places: places.length });
     const { url, title } = shareContent();
     // 공유 링크와 같은 ?c= 로 미리보기 이미지를 만든다 (app/og/route.tsx)
     const imageUrl = `${siteUrl.replace(/\/+$/, "")}/og${new URL(url).search}`;
@@ -76,6 +78,7 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
   }
 
   async function handleLink() {
+    logEvent("share_link", { places: places.length });
     const { url, title, text } = shareContent();
     if (navigator.share && isMobile()) {
       try {
@@ -99,6 +102,7 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
       return;
     }
     if (dropped > 0) flash(`네이버 지도는 경유지를 ${MAX_WAYPOINTS}곳까지만 지원해 뒤쪽 ${dropped}곳은 빠져요`);
+    logEvent("open_route", { places: places.length });
     openNaverRoute(places);
   }
 

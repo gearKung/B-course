@@ -18,6 +18,7 @@ import { listSaved, loadDraft, loadSaved, removeSaved, saveDraft, upsertSaved, t
 import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, RegionSelection, SearchOrigin } from "@/lib/course/types";
 import { useIsDesktop } from "@/lib/course/use-media";
 import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
+import { logEvent } from "@/lib/analytics";
 
 type Props = {
   /** 공유 링크(?c=)로 진입한 경우 복원된 코스 */
@@ -118,6 +119,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
   const upToDate = savedId !== null && currentData === savedData;
 
   function saveCourse() {
+    logEvent("save_course", { places: filledStops(stops).length });
     const id = upsertSaved(snapshot, region, savedId);
     if (!id) {
       window.alert("이 브라우저에 저장할 수 없어요. 시크릿 모드이거나 저장 공간이 가득 찼을 수 있어요. 링크 복사로 보관해주세요.");
@@ -226,7 +228,10 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
         region={region}
         onRegionChange={(r) => act({ type: "setRegion", region: r })}
         startTime={startTime}
-        onStartTimeChange={(time) => act({ type: "setStartTime", time })}
+        onStartTimeChange={(time) => {
+          if (time) logEvent("set_start_time");
+          act({ type: "setStartTime", time });
+        }}
         travelPref={travelPref}
         onTravelPrefChange={(pref) => act({ type: "setTravelPref", pref })}
         summary={summary}
@@ -299,7 +304,10 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
           usedIds={usedIds}
           // 인기 장소에서 담으면 코스 맨 뒤에 붙으므로, 마지막 장소 기준으로 거리를 보여준다
           courseAnchor={mapStops.at(-1)?.place ?? null}
-          onAdd={(place, categoryId) => act({ type: "appendPlace", place, categoryId })}
+          onAdd={(place, categoryId) => {
+            logEvent("add_from_popular", { category: categoryId ?? "trend" });
+            act({ type: "appendPlace", place, categoryId });
+          }}
         />
       )}
 
@@ -337,7 +345,10 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
           defaultTab="nearby"
           onCategoryChange={(categoryId) => act({ type: "setPickerCategory", categoryId })}
           onRadiusChange={(r) => act({ type: "setRadius", radius: r })}
-          onPick={(place, categoryId) => act({ type: "pickPlace", place, categoryId })}
+          onPick={(place, categoryId) => {
+            logEvent("add_place", { target: picker.target.type });
+            act({ type: "pickPlace", place, categoryId });
+          }}
           onClose={closePicker}
         />
       )}

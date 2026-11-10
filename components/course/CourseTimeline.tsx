@@ -2,6 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 import { CloseIcon, PlusIcon } from "@/components/ui/icons";
+import { logEvent } from "@/lib/analytics";
 import { getCategory } from "@/lib/course/categories";
 import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS, walkMinutes, type TravelEstimate } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
@@ -425,7 +426,10 @@ export default function CourseTimeline({ state, dispatch, notice, footer }: Prop
                         </a>
                         <button
                           type="button"
-                          onClick={() => dispatch({ type: "useAlternate", key: stop.key, placeId: alt.id })}
+                          onClick={() => {
+                            logEvent("use_plan_b");
+                            dispatch({ type: "useAlternate", key: stop.key, placeId: alt.id });
+                          }}
                           className="h-7 shrink-0 rounded-lg bg-brand-soft px-2.5 text-xs font-bold text-brand-strong hover:bg-brand hover:text-white"
                         >
                           여기로

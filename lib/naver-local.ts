@@ -26,6 +26,8 @@ type NaverImageItem = {
   title: string;
   link: string;
   thumbnail: string;
+  sizewidth?: string;
+  sizeheight?: string;
 };
 
 type NaverBlogItem = {
@@ -352,7 +354,15 @@ function splitPlaceName(place: Place, areaWords: string[]) {
   return { brand, location: location.filter((t) => t.length >= 2) };
 }
 
-async function recentMentions(place: Place, areaWords: string[]): Promise<{ recent: number; isNew: boolean } | null> {
+/** 이 말이 들어간 최근 글이 있으면 문 닫은 가게로 의심한다 */
+const CLOSED_PATTERN = /폐업|문을닫|문닫았|영업종료|영업을종료|가게를접|장사를접/;
+/** 며칠 안의 글에서 폐업 이야기를 찾을지 / 몇 개 이상이면 폐업으로 볼지 */
+const CLOSED_WINDOW_DAYS = 90;
+const CLOSED_MIN_POSTS = 2;
+/** 최근 한 달 후기가 이만큼 이상이면 "폐업" 글이 있어도 영업 중으로 본다 (다른 지점 폐업·"폐업 위기" 같은 글이 섞이므로) */
+const OPEN_IF_RECENT = 5;
+
+async function recentMentions(place: Place, areaWords: string[]): Promise<{ recent: number; isNew: boolean; closed: boolean } | null> {
   const { brand, location } = splitPlaceName(place, areaWords);
   // 이름이 위치 단어뿐이면("청사포역") 그 동네 글과 가게 글을 구분할 수 없어 세지 않는다
   if (brand.length === 0) return null;
@@ -385,7 +395,15 @@ async function recentMentions(place: Place, areaWords: string[]): Promise<{ rece
     recent = Math.round((matched * RECENT_DAYS) / spanDays);
   }
   const isNew = total < MENTION_SCAN && recent >= 8 && recent >= total * 0.6;
-  return { recent, isNew };
+
+  // 폐업 의심: 최근 3개월 글 중 가게 이름과 "폐업·영업 종료"가 함께 나온 글이 2개 이상이고, 최근 한 달 후기도 거의 없을 때
+  const closedCutoff = Date.now() - CLOSED_WINDOW_DAYS * DAY_MS;
+  const closedPosts = dated.filter(({ p, at }) => {
+    if (at < closedCutoff) return false;
+    const text = normalize(cleanText(`${p.title} ${p.description}`));
+    return brand.every((t) => text.includes(t)) && CLOSED_PATTERN.test(text);
+  }).length;
+  return { recent, isNew, closed: closedPosts >= CLOSED_MIN_POSTS && recent < OPEN_IF_RECENT };
 }
 
 /**
@@ -400,6 +418,8 @@ async function rankByRecentMentions<T extends Place>(places: T[], areaWords: str
     const results = await Promise.allSettled(batch.map((p) => recentMentions(p, areaWords)));
     batch.forEach((p, j) => {
       const r = results[j];
+      // 폐업 의심 가게는 목록에서 뺀다
+      if (r.status === "fulfilled" && r.value?.closed) return;
       scored.push(r.status === "fulfilled" && r.value ? { ...p, recentPosts: r.value.recent, isNewHot: r.value.isNew } : p);
     });
   }
@@ -534,9 +554,31 @@ function placeQuery(name: string, address: string) {
 }
 
 /** 장소 사진 (이미지 검색 상위 결과). 하루 캐시 */
+/** 사진으로 쓸 장 수 / 고를 후보 수 */
+const PHOTO_COUNT = 6;
+const PHOTO_CANDIDATES = "20";
+
+/** 너무 작거나 지나치게 가로·세로로 긴 이미지(배너·글자 캡처)는 뺀다 */
+function isPhotoShape(item: NaverImageItem) {
+  const w = Number(item.sizewidth);
+  const h = Number(item.sizeheight);
+  if (!w || !h) return true; // 크기 정보가 없으면 판단 보류
+  return w >= 300 && h >= 300 && w / h <= 1.9 && w / h >= 0.55;
+}
+
+/**
+ * 장소 사진: 이미지 검색 후보 20장 중 "제목에 가게 이름(브랜드 부분)이 들어간" 정상 모양 사진만 쓴다.
+ * 예전엔 상위 6장을 그대로 써서 다른 가게·글자만 잘린 사진이 섞였다.
+ * 맞는 사진이 하나도 없으면 엉뚱한 사진 대신 빈 목록 → 화면엔 업종 아이콘이 나온다.
+ */
 export async function searchPlacePhotos(name: string, address: string): Promise<PlacePhoto[]> {
-  const items = await hubGet<NaverImageItem>("image", { query: placeQuery(name, address), display: "6", sort: "sim" }, 60 * 60 * 24);
-  return items.map((i) => ({ thumbnail: i.thumbnail, url: i.link }));
+  const items = await hubGet<NaverImageItem>("image", { query: placeQuery(name, address), display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
+  const { brand } = splitPlaceName({ id: "", name, address, category: "", lat: 0, lng: 0 }, []);
+  const words = brand.length > 0 ? brand : [normalize(name)];
+  return items
+    .filter((i) => isPhotoShape(i) && words.every((w) => normalize(cleanText(i.title)).includes(w)))
+    .slice(0, PHOTO_COUNT)
+    .map((i) => ({ thumbnail: i.thumbnail, url: i.link }));
 }
 
 /** 장소 블로그 리뷰 (블로그 검색 상위 결과). 하루 캐시 */

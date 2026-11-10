@@ -24,6 +24,8 @@ type Props = {
   className?: string;
   /** 작은 지도(모달 등)용 작은 확대/축소 버튼 */
   compact?: boolean;
+  /** 장소들을 순서대로 잇는 선. 코스엔 켜고, 순서가 없는 점들(중간 지점 찾기의 출발지)엔 끈다 */
+  showRoute?: boolean;
 };
 
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 };
@@ -50,7 +52,17 @@ function infoWindowHtml(stop: MapStop) {
   </div>`;
 }
 
-export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], onCandidateClick, center, className = "h-80 sm:h-[420px]", compact = false }: Props) {
+export default function NaverMap({
+  stops,
+  focusedKey,
+  onFocus,
+  candidates = [],
+  onCandidateClick,
+  center,
+  className = "h-80 sm:h-[420px]",
+  compact = false,
+  showRoute = true,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<naver.maps.Map | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +135,7 @@ export default function NaverMap({ stops, focusedKey, onFocus, candidates = [], 
     }
 
     const polyline =
-      path.length > 1
+      showRoute && path.length > 1
         ? new maps.Polyline({
             map,
             path,

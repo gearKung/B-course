@@ -188,6 +188,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
                         <span className="truncate text-xs text-ink-muted">
                           {place.category.split(" > ").slice(-1)[0]} · {shortAddress(place.address)}
                         </span>
+                        {place.recentPosts === 0 && <span className="text-xs text-ink-muted">최근 한 달 후기 적음 · 방문 전 확인</span>}
                         {(place.recentPosts || place.isNewHot) && (
                           <span className="text-xs text-ink-sub">
                             {place.recentPosts ? `최근 한 달 후기 ${formatRecentPosts(place.recentPosts)}` : ""}
