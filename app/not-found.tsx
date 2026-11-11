@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PROVINCES } from "@/lib/course/regions";
+
+// 브라우저 탭에 홈 제목 대신 "없는 페이지"임을 보여준다
+export const metadata: Metadata = {
+  title: "페이지를 찾을 수 없어요",
+  robots: { index: false, follow: true },
+};
 
 /** 없는 주소 (예: /area/nowhere) — 홈과 지역 가이드로 이어 준다. Next.js가 404 상태와 noindex를 붙인다 */
 export default function NotFound() {

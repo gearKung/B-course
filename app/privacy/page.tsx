@@ -4,7 +4,7 @@ import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "개인정보처리방침",
-  description: `${SITE_NAME}이 이용자 정보를 어떻게 다루는지 안내합니다. 회원가입 없이 이용하며, 만든 코스는 이용자 브라우저에만 저장됩니다.`,
+  description: `${SITE_NAME}가 이용자 정보를 어떻게 다루는지 안내합니다. 회원가입 없이 이용하며, 만든 코스는 이용자 브라우저에만 저장됩니다.`,
   alternates: { canonical: "/privacy" },
 };
 
@@ -69,6 +69,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>네이버</b>: 지도 표시와 장소·블로그·이미지 검색에 네이버 지도 및 검색 서비스를 이용합니다.
+          </li>
+          <li>
+            <b>기상청(공공데이터포털)</b>: 오늘 비 소식을 알려 드리기 위해 고른 지역의 중심 좌표로 날씨 예보를 조회합니다. 이용자의 실제 위치나 개인정보는 보내지
+            않습니다.
           </li>
           <li>
             <b>Vercel</b>: 사이트를 운영하는 호스팅 서비스입니다. 서비스 개선을 위해 Vercel 방문 통계로 페이지 방문 수와 버튼 사용 횟수(공유·저장 등)를 집계하며, 이

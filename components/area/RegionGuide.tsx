@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatRecentPosts } from "@/lib/course/format";
+import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
+import { formatClock } from "@/lib/course/schedule";
+import { buildSampleCourse, type SampleCourse } from "@/lib/sample-course";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import { PROVINCES } from "@/lib/course/regions";
 import {
@@ -86,6 +89,53 @@ function jsonLd(ref: RegionRef, sections: GuideSection[]) {
   ];
 }
 
+/** 인기 순위로 자동으로 묶은 반나절 코스 예시 (시간표 + Plan B + 그대로 열기) */
+function SampleCourseCard({ name, sample }: { name: string; sample: SampleCourse }) {
+  return (
+    <section className="flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-bold text-ink">🗓️ {name} 데이트 코스 예시 (반나절)</h2>
+        <p className="text-[13px] text-ink-muted">위 인기 순위에서 서로 가까운 곳끼리 묶었어요. 열어서 장소를 바꾸거나 시간을 고칠 수 있어요.</p>
+      </div>
+      <ol className="flex flex-col">
+        {sample.schedule.items.map((item, i) => {
+          const alt = item.stop.alternates?.[0];
+          return (
+            <li key={item.stop.key} className="flex gap-3">
+              <div className="flex w-14 shrink-0 flex-col items-end pt-0.5">
+                <span className="text-sm font-extrabold tabular-nums text-ink">{formatClock(item.arrive).text}</span>
+              </div>
+              <div className="flex flex-col items-center">
+                <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-brand" />
+                {item.next && <span className="w-px flex-1 bg-line" />}
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 pb-4">
+                <span className="text-xs font-bold text-brand">{sample.labels[i]}</span>
+                <span className="truncate text-[15px] font-bold text-ink">{item.stop.place.name}</span>
+                <span className="truncate text-xs text-ink-muted">
+                  {item.stop.place.category.split(" > ").slice(-1)[0]} · {shortAddress(item.stop.place.address)} · {formatMinutes(item.stay)} 머무르기
+                </span>
+                {alt && <span className="text-xs text-ink-sub">☔ 비 오면 Plan B: {alt.name}</span>}
+                {item.next && (
+                  <span className="mt-1.5 w-fit rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink-sub">
+                    {TRAVEL_LABELS[item.next.mode].icon} {TRAVEL_LABELS[item.next.mode].label} {formatMinutes(item.next.minutes)}
+                  </span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <Link
+        href={sample.href}
+        className="flex h-12 w-full items-center justify-center rounded-2xl bg-brand-soft text-[15px] font-bold text-brand transition-colors hover:bg-brand hover:text-white sm:w-fit sm:px-6"
+      >
+        이 코스 그대로 열어서 고치기 →
+      </Link>
+    </section>
+  );
+}
+
 const chip =
   "inline-flex h-9 items-center rounded-full bg-white px-3.5 text-sm font-semibold text-ink-sub shadow-sm transition-colors hover:bg-brand-soft hover:text-brand";
 
@@ -93,6 +143,7 @@ const chip =
 export default async function RegionGuide({ region }: { region: RegionRef }) {
   const sections = await getGuideSections(region);
   const name = regionKeyword(region);
+  const sample = buildSampleCourse(name, Object.fromEntries(sections.map((s) => [s.category.id, s.places])));
   const full = regionFullName(region);
   const { province, hotspot } = region;
   // 시·도 페이지: 세부 지역 / 세부 지역 페이지: 같은 시·도의 다른 동네
@@ -204,6 +255,8 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
           </section>
         ))
       )}
+
+      {sample && <SampleCourseCard name={name} sample={sample} />}
 
       <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
         <h2 className="text-lg font-bold text-ink">{name} 코스, 이렇게 짜 보세요</h2>

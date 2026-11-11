@@ -29,7 +29,7 @@ export default function HomeGuideLinks() {
       <div className="flex flex-col gap-4">
         {featured.map((p) => (
           <div key={p.id} className="flex flex-col gap-2">
-            <Link href={`/area/${p.id}`} className="w-fit text-[15px] font-bold text-ink hover:text-brand">
+            <Link href={`/area/${p.id}`} className="w-fit py-1.5 text-[15px] font-bold text-ink hover:text-brand">
               {p.name} 데이트 코스 →
             </Link>
             <ul className="flex flex-wrap gap-2">
@@ -46,14 +46,21 @@ export default function HomeGuideLinks() {
       </div>
 
       <div className="flex flex-col gap-1 border-t border-line-soft pt-5">
-        <Link href="/midpoint" className="w-fit text-[15px] font-bold text-ink hover:text-brand">
+        <Link href="/christmas" className="w-fit py-1.5 text-[15px] font-bold text-ink hover:text-brand">
+          🎄 크리스마스 데이트 코스 · 트리 명소 →
+        </Link>
+        <p className="text-[13px] text-ink-muted">명동·종로·잠실·성수 등 트리·일루미네이션 명소와 근처 저녁 맛집을 모았어요.</p>
+      </div>
+
+      <div className="flex flex-col gap-1 border-t border-line-soft pt-5">
+        <Link href="/midpoint" className="w-fit py-1.5 text-[15px] font-bold text-ink hover:text-brand">
           📍 약속 장소 중간 지점 찾기 →
         </Link>
         <p className="text-[13px] text-ink-muted">각자 출발지를 넣으면 모두에게 공평한 약속 동네를 찾아 드려요.</p>
       </div>
 
       <div className="flex flex-col gap-2 border-t border-line-soft pt-5">
-        <Link href="/glamping" className="w-fit text-[15px] font-bold text-ink hover:text-brand">
+        <Link href="/glamping" className="w-fit py-1.5 text-[15px] font-bold text-ink hover:text-brand">
           🏕️ 경기·강원·충청 글램핑 1박 2일 →
         </Link>
         <ul className="flex flex-wrap gap-2">

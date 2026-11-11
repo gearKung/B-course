@@ -51,6 +51,12 @@ function items(): Item[] {
       description: "각자 출발지를 넣으면 가장 멀리서 오는 사람도 덜 걸리는 공평한 약속 장소를 찾아 드려요.",
       category: "약속 장소",
     },
+    {
+      title: "크리스마스 데이트 코스 추천 · 서울 트리·일루미네이션 명소 · 연말 데이트",
+      path: "/christmas",
+      description: "명동·종로·잠실·여의도·성수·강남·해운대·서면의 크리스마스 트리, 일루미네이션, 크리스마스 마켓과 근처 저녁 맛집을 모았어요.",
+      category: "크리스마스 데이트",
+    },
   ];
   return [...tools, ...glamping, ...areas];
 }

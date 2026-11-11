@@ -520,6 +520,33 @@ async function pickWithEvidence<T extends Place>(places: T[], trend: Trend, max:
   return picked;
 }
 
+/** 시즌 명소 하나를 찾을 때 블로그 근거를 확인해 볼 최대 장소 수 */
+const SEASONAL_MAX_CHECKS = 10;
+
+/**
+ * 시즌 명소(크리스마스 트리·일루미네이션 등): "지역 + 검색어"로 찾은 곳 중
+ * 블로그에 "장소 이름 + 시즌 키워드"가 함께 나온 곳만 검색 순위대로 max곳.
+ * (이름에 "크리스마스"가 들어간 소품 가게처럼 시즌과 상관없는 곳을 거른다)
+ */
+export async function searchSeasonalSpots(
+  query: AreaQuery,
+  keywords: string[],
+  evidence: Trend,
+  max: number,
+  accept: (place: Place) => boolean = (p) => isRelevantPlace(p.category),
+  revalidate = DAY_SECONDS,
+) {
+  const hint = areaHints(query.area)[0];
+  const lists = await runQueries(queryJobs(keywords.map((k) => (hint ? `${hint} ${k}` : k))), revalidate);
+  const candidates = limitPerBrand(withinArea(interleave(lists.map((l) => l.places)), query).filter(accept));
+  const picked: (Place & { distance: number })[] = [];
+  for (const place of candidates.slice(0, SEASONAL_MAX_CHECKS)) {
+    if (await hasTrendEvidence(place, evidence).catch(() => false)) picked.push(place);
+    if (picked.length >= max) break;
+  }
+  return picked;
+}
+
 export async function searchTrending(trends: (Trend & { growth?: number | null })[], query: AreaQuery, limit = 12) {
   const hint = areaHints(query.area)[0];
   // 트렌드마다 "지역 + 키워드"와 "키워드"(전국 대표 매장 중 이 지역에 있는 곳) 두 번 검색
@@ -541,7 +568,8 @@ export async function searchTrending(trends: (Trend & { growth?: number | null }
     if (trend.match) return nearest.slice(0, 1).map((p) => ({ ...p, badge }));
     // 메뉴 유행(딸기 디저트·소금빵 등)과 자동 후보는 근거가 있는 곳만. 애매하면 이 키워드에서 뺀다
     const picked = await pickWithEvidence(nearest, trend, MAX_PER_MENU_TREND);
-    return picked.map((p) => ({ ...p, badge }));
+    // 메뉴 유행은 카드 사진도 그 메뉴로 (딸기 디저트 배지에 셀카·외관 대신 딸기 디저트 사진)
+    return picked.map((p) => ({ ...p, badge, trendKeyword: trend.keyword }));
   }));
 
   return limitPerBrand(interleave(perTrend)).slice(0, limit);
@@ -578,7 +606,7 @@ function isPortrait(item: NaverImageItem) {
 
 /**
  * 사진 출처 믿을 만한 순서.
- * 0: 가게가 네이버 플레이스에 올린 사진 / 1: 네이버 블로그·클립 후기 / 2: 그 밖의 사이트
+ * 0: 가게가 네이버 플레이스에 올린 사진 / 1: 네이버 블로그·클립 후기 / 2: 네이버 모먼트·그 밖의 사이트
  * 맛집 모음·쿠폰 사이트는 다른 가게 사진이 붙어 있는 경우가 있어 맨 뒤로 보낸다 (예: 카페에 백반 사진).
  */
 function photoSourceRank(link: string) {
@@ -589,6 +617,8 @@ function photoSourceRank(link: string) {
     return 2;
   }
   if (/^(ldb|naverbooking)-phinf\.pstatic\.net$/.test(host)) return 0;
+  // 네이버 모먼트(개인 일상 기록)는 셀카·인물 사진이 대부분이다. 검색 썸네일 주소(src=…) 안에 들어 있기도 하다
+  if (/moment-phinf/.test(link)) return 2;
   if (host.endsWith(".pstatic.net")) return 1;
   return 2;
 }
@@ -612,15 +642,24 @@ const PHOTO_RETRY_BELOW = 3;
  * 가게가 직접 올린 사진 → 블로그 후기 → 그 밖의 사이트 순, 같은 출처끼리는 가로 사진 먼저.
  * 맞는 사진이 하나도 없으면 엉뚱한 사진 대신 빈 목록 → 화면엔 업종 아이콘이 나온다.
  */
-export async function searchPlacePhotos(name: string, address: string): Promise<PlacePhoto[]> {
+export async function searchPlacePhotos(name: string, address: string, keyword?: string): Promise<PlacePhoto[]> {
   const hint = photoAreaHint(address);
   const query = hint && !name.includes(hint) ? `${name} ${hint}` : name;
   const { brand } = splitPlaceName({ id: "", name, address, category: "", lat: 0, lng: 0 }, []);
   const words = brand.length > 0 ? brand : [normalize(name)];
   const matches = (i: NaverImageItem) => isPhotoShape(i) && words.every((w) => normalize(cleanText(i.title)).includes(w));
+  const bySource = (a: NaverImageItem, b: NaverImageItem) =>
+    photoSourceRank(a.link) - photoSourceRank(b.link) || Number(isPortrait(a)) - Number(isPortrait(b));
 
-  const items = (await hubGet<NaverImageItem>("image", { query, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS)).filter(matches);
-  if (items.length < PHOTO_RETRY_BELOW && query !== name) {
+  const [general, menu] = await Promise.all([
+    hubGet<NaverImageItem>("image", { query, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS),
+    keyword ? searchMenuPhotos(name, keyword, matches) : Promise.resolve([]),
+  ]);
+  const items = general.filter(matches);
+  // 네이버는 부를 때마다 후보 20장을 조금씩 다르게 준다. 맞는 사진이 적거나 가게가 직접 올린 사진이 하나도 없으면
+  // (블로그 셀카가 첫 장이 되기 쉽다) 이름만으로 한 번 더 찾는다
+  const needsMore = items.length < PHOTO_RETRY_BELOW || !items.some((i) => photoSourceRank(i.link) === 0);
+  if (needsMore && query !== name) {
     // 이름만으로 찾으면 같은 이름의 다른 것(벨기에 "브뤼셀" 여행 사진 등)이 섞이므로,
     // 플레이스 사진 중 제목이 가게 이름과 똑같은 것만 더한다
     const exact = normalize(name);
@@ -628,10 +667,26 @@ export async function searchPlacePhotos(name: string, address: string): Promise<
     const extra = await hubGet<NaverImageItem>("image", { query: name, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
     items.push(...extra.filter((i) => !seen.has(i.link) && photoSourceRank(i.link) === 0 && normalize(cleanText(i.title)) === exact && isPhotoShape(i)));
   }
-  return items
-    .sort((a, b) => photoSourceRank(a.link) - photoSourceRank(b.link) || Number(isPortrait(a)) - Number(isPortrait(b)))
+  // 요즘 뜨는 메뉴 사진을 앞에 (최대 MENU_PHOTO_COUNT장), 나머지는 출처 순
+  const front = menu.sort(bySource).slice(0, MENU_PHOTO_COUNT);
+  const frontLinks = new Set(front.map((i) => i.link));
+  return [...front, ...items.filter((i) => !frontLinks.has(i.link)).sort(bySource)]
     .slice(0, PHOTO_COUNT)
     .map((i) => ({ thumbnail: i.thumbnail, url: i.link }));
+}
+
+/** 카드 앞쪽에 둘 메뉴 사진 수 */
+const MENU_PHOTO_COUNT = 3;
+
+/**
+ * "가게 이름 + 유행 메뉴"로 찾은 사진 중, 제목에 가게 이름과 메뉴의 핵심 단어("딸기 디저트" → 딸기)가 함께 있는 것.
+ * 가게가 직접 올린 사진은 제목이 가게 이름뿐이라 여기엔 블로그 후기 사진이 주로 걸린다.
+ */
+async function searchMenuPhotos(name: string, keyword: string, matches: (i: NaverImageItem) => boolean) {
+  const core = normalize(keyword.split(/\s+/)[0] ?? keyword);
+  if (core.length < 2) return [];
+  const items = await hubGet<NaverImageItem>("image", { query: `${name} ${keyword}`, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
+  return items.filter((i) => matches(i) && normalize(cleanText(i.title)).includes(core));
 }
 
 /** 장소 블로그 리뷰 (블로그 검색 상위 결과). 하루 캐시 */

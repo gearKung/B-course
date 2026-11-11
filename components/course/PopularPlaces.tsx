@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import PlaceDetail from "@/components/course/PlaceDetail";
-import PlaceThumb from "@/components/course/PlaceThumb";
+import PhotoCarousel from "@/components/course/PhotoCarousel";
 import { PlusIcon } from "@/components/ui/icons";
 import Sheet from "@/components/ui/Sheet";
 import { CATEGORIES, inferCategoryId, type CategoryId } from "@/lib/course/categories";
@@ -10,6 +10,8 @@ import { formatRecentPosts } from "@/lib/course/format";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import type { LatLng, Place } from "@/lib/course/types";
 import { usePopularPlaces } from "@/lib/course/use-nearby-places";
+import { useRainForecast } from "@/lib/course/use-place-info";
+import { logEvent } from "@/lib/analytics";
 
 type Props = {
   region: LatLng & { name: string; provinceId: string; isHotspot: boolean };
@@ -50,6 +52,7 @@ export default function PopularPlaces({ region, usedIds, courseAnchor, onAdd }: 
   const [sortMode, setSortMode] = useState<SortMode>("popular");
   const { places, loading, error } = usePopularPlaces(region, tab);
   const sectionRef = useRef<HTMLElement>(null);
+  const forecast = useRainForecast(region);
 
   // 인기 순위는 그대로 두고(rank), 코스가 있으면 마지막 장소에서의 거리를 함께 계산
   const activeSort: SortMode = courseAnchor ? sortMode : "popular";
@@ -82,6 +85,32 @@ export default function PopularPlaces({ region, usedIds, courseAnchor, onAdd }: 
         </h2>
         <p className="text-[13px] leading-5 text-ink-muted">{CRITERIA[tab === "trend" ? "trend" : "category"]}</p>
       </div>
+
+      {/* 오늘 비·눈 소식이 있으면 실내 장소(전시·박물관)를 권한다 (기상청 단기예보) */}
+      {forecast?.rainy && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl bg-brand-soft/70 px-4 py-3">
+          <p className="text-sm text-ink">
+            <b className="font-bold">
+              ☔ 오늘 {region.name} {forecast.kind ?? "비"} 소식
+              {forecast.fromHour !== null ? ` (${forecast.fromHour}시부터)` : ""}
+            </b>
+            <span className="text-ink-sub"> · 강수확률 {forecast.pop}% · 실내 데이트 장소는 어때요?</span>
+          </p>
+          {tab !== "culture" && (
+            <button
+              type="button"
+              onClick={() => {
+                setTab("culture");
+                logEvent("weather_indoor");
+              }}
+              className="h-9 shrink-0 rounded-xl bg-white px-3.5 text-sm font-bold text-brand shadow-sm transition-colors hover:bg-brand hover:text-white"
+            >
+              실내 장소 보기
+            </button>
+          )}
+          <span className="w-full text-[11px] text-ink-muted">날씨: 기상청 단기예보</span>
+        </div>
+      )}
 
       {courseAnchor && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -154,13 +183,14 @@ export default function PopularPlaces({ region, usedIds, courseAnchor, onAdd }: 
                 key={place.id}
                 className="group flex flex-col overflow-hidden rounded-2xl bg-surface-soft transition-all duration-200 hover:-translate-y-1 hover:bg-white hover:shadow-card-hover"
               >
-                <button type="button" onClick={() => setDetail(place)} className="flex flex-1 flex-col text-left">
-                  <span className="relative block">
-                    <PlaceThumb place={place} cover className="aspect-[4/3] w-full" />
-                    <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-ink/80 px-1.5 text-xs font-bold text-white">
-                      {rank}
-                    </span>
+                {/* 사진은 옆으로 넘겨 볼 수 있어 버튼 밖에 둔다 (누르면 상세 보기) */}
+                <div className="relative">
+                  <PhotoCarousel place={place} onOpen={() => setDetail(place)} className="aspect-[4/3] w-full" />
+                  <span className="pointer-events-none absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-ink/80 px-1.5 text-xs font-bold text-white">
+                    {rank}
                   </span>
+                </div>
+                <button type="button" onClick={() => setDetail(place)} className="flex flex-1 flex-col text-left">
                   <span className="flex flex-col gap-0.5 px-3 pt-3">
                     <span className="line-clamp-1 text-[15px] font-bold text-ink">{place.name}</span>
                     <span className="line-clamp-1 text-xs text-ink-muted">

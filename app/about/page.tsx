@@ -5,7 +5,7 @@ import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "서비스 소개 · 문의",
-  description: `${SITE_NAME}은 데이트·친구 약속·여행 코스를 한 번에 짜는 서비스입니다. 추천 기준과 정보 출처, 문의 방법을 안내합니다.`,
+  description: `${SITE_NAME}는 데이트·친구 약속·여행 코스를 한 번에 짜는 서비스입니다. 추천 기준과 정보 출처, 문의 방법을 안내합니다.`,
   alternates: { canonical: "/about" },
 };
 
@@ -13,7 +13,7 @@ export default function AboutPage() {
   return (
     <InfoPage
       title="서비스 소개 · 문의"
-      intro={`${SITE_NAME}은 "어디 가지?"를 빨리 정하도록 돕는 코스 짜기 서비스입니다. 가고 싶은 곳 하나만 정하면, 그 앞뒤로 갈 곳과 시간표, 막혔을 때 바로 갈 대체 장소까지 한 번에 묶어 드려요.`}
+      intro={`${SITE_NAME}는 "어디 가지?"를 빨리 정하도록 돕는 코스 짜기 서비스입니다. 가고 싶은 곳 하나만 정하면, 그 앞뒤로 갈 곳과 시간표, 막혔을 때 바로 갈 대체 장소까지 한 번에 묶어 드려요.`}
     >
       <InfoSection title="할 수 있는 것">
         <ul>

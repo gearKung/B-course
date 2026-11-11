@@ -1,4 +1,5 @@
 import Link from "next/link";
+import InstallApp from "@/components/InstallApp";
 import Logo from "@/components/Logo";
 import { PROVINCES } from "@/lib/course/regions";
 import { GLAMPING_AREAS } from "@/lib/glamping";
@@ -21,6 +22,7 @@ export default function Footer() {
           <p className="max-w-xs text-sm leading-6 text-ink-muted">
             데이트·약속·여행 코스를 한 번에 정하는 코스 빌더
           </p>
+          <InstallApp />
         </div>
 
         <nav aria-label="푸터 메뉴" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
@@ -28,7 +30,7 @@ export default function Footer() {
             <Link
               key={link.href}
               href={link.href}
-              className={`font-medium transition-colors hover:text-brand ${link.href === "/privacy" ? "font-bold text-ink" : "text-ink-sub"}`}
+              className={`inline-block py-1.5 font-medium transition-colors hover:text-brand ${link.href === "/privacy" ? "font-bold text-ink" : "text-ink-sub"}`}
             >
               {link.label}
             </Link>
@@ -39,26 +41,26 @@ export default function Footer() {
       {/* 모든 페이지에서 지역 가이드로 이어지는 링크 (검색엔진이 지역 페이지를 찾는 경로) */}
       <nav aria-label="지역별 코스 가이드" className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6">
         <p className="mb-2 text-xs font-semibold text-ink-muted">글램핑 1박 2일</p>
-        <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
+        <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
           <li>
-            <Link href="/glamping" className="text-ink-sub transition-colors hover:text-brand">
+            <Link href="/glamping" className="inline-block py-1 text-ink-sub transition-colors hover:text-brand">
               경기·강원·충청 글램핑
             </Link>
           </li>
           {GLAMPING_AREAS.map((a) => (
             <li key={a.id}>
-              <Link href={`/glamping/${a.id}`} className="text-ink-sub transition-colors hover:text-brand">
+              <Link href={`/glamping/${a.id}`} className="inline-block py-1 text-ink-sub transition-colors hover:text-brand">
                 {a.name} 글램핑
               </Link>
             </li>
           ))}
         </ul>
         <p className="mb-2 text-xs font-semibold text-ink-muted">지역별 데이트 코스</p>
-        <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
+        <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
           {PROVINCES.map((p) => (
             <li key={p.id}>
               {/* 링크 글자도 검색어 형태로 ("서울 데이트 코스") — 검색엔진이 링크 대상 페이지의 주제로 읽는다 */}
-              <Link href={`/area/${p.id}`} className="text-ink-sub transition-colors hover:text-brand">
+              <Link href={`/area/${p.id}`} className="inline-block py-1 text-ink-sub transition-colors hover:text-brand">
                 {p.name} 데이트 코스
               </Link>
             </li>

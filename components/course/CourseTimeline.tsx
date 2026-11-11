@@ -96,18 +96,24 @@ export default function CourseTimeline({ state, dispatch, notice, footer }: Prop
   if (stops.length === 0) {
     return (
       <section id="course" className="scroll-mt-24 rounded-card bg-white p-5 shadow-card">
-        <h2 className="mb-4 text-lg font-extrabold text-ink">내 코스</h2>
+        <h2 className="mb-3 text-lg sm:mb-4 font-extrabold text-ink">내 코스</h2>
         {notice}
         <button
           type="button"
           onClick={() => insertAt(0)}
-          className="group flex w-full flex-col items-center justify-center gap-3 rounded-card border-2 border-dashed border-line px-5 py-10 text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand"
+          // 휴대폰: 한 줄짜리 낮은 버튼 (첫 화면에 아래 인기 장소 사진이 보이게) / 큰 화면: 가운데 정렬 큰 칸
+          className="group flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3.5 text-left text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand sm:flex-col sm:justify-center sm:rounded-card sm:px-5 sm:py-10 sm:text-center"
         >
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-surface transition-colors group-hover:bg-white">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface transition-colors group-hover:bg-white sm:h-12 sm:w-12">
             <PlusIcon className="h-5 w-5" />
           </span>
-          <span className="text-base font-bold">첫 장소 담기</span>
-          <span className="text-sm">가고 싶은 메인 장소부터 골라요. 아래 인기 장소에서 바로 담아도 돼요.</span>
+          <span className="flex min-w-0 flex-col gap-0.5 sm:items-center sm:gap-3">
+            <span className="text-base font-bold">첫 장소 담기</span>
+            <span className="text-[13px] sm:text-sm">
+              <span className="sm:hidden">메인 장소부터 골라요. 아래 인기 장소에서 담아도 돼요.</span>
+              <span className="hidden sm:inline">가고 싶은 메인 장소부터 골라요. 아래 인기 장소에서 바로 담아도 돼요.</span>
+            </span>
+          </span>
         </button>
       </section>
     );

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import CourseBuilder from "@/components/course/CourseBuilder";
 import HomeGuideLinks from "@/components/HomeGuideLinks";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { RegionSelection } from "@/lib/course/types";
+import { isChristmasSeason } from "@/lib/christmas";
 import { findRegion } from "@/lib/region-guide";
 import { isNaverSearchEnabled } from "@/lib/naver-local";
 import { ogImage, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -66,6 +68,15 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         <h1 className="text-[22px] font-extrabold leading-snug tracking-tight text-ink sm:text-[26px]">
           {sharedCourse ? sharedCourse.title || "친구가 보낸 코스" : "만날 곳부터 갈 곳까지, 코스로 한 번에"}
         </h1>
+        {/* 11~12월: 크리스마스 페이지로 가는 한 줄 배너 */}
+        {!sharedCourse && isChristmasSeason() && (
+          <Link
+            href="/christmas"
+            className="flex w-fit items-center gap-1.5 rounded-full bg-danger/10 px-3.5 py-2 text-[13px] font-bold text-danger transition-colors hover:bg-danger/15"
+          >
+            🎄 크리스마스 데이트 코스 · 트리 명소 보러 가기 →
+          </Link>
+        )}
       </div>
 
       <CourseBuilder

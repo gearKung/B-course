@@ -112,8 +112,14 @@ export async function GET(req: NextRequest) {
   const region = searchParams.get("region");
   const glamping = searchParams.get("glamping");
   const midpoint = searchParams.get(MIDPOINT_PARAM);
+  const season = searchParams.get("season");
   const content =
     (encoded && courseContent(encoded)) ||
+    (season === "christmas" && {
+      badge: "🎄 크리스마스 · 연말 데이트",
+      title: "크리스마스 데이트 코스\n트리·일루미네이션 명소",
+      lines: ["명동 · 종로 · 잠실 · 여의도 · 성수 · 강남 · 해운대 · 서면"],
+    }) ||
     (midpoint && midpointContent(midpoint)) ||
     (region && regionContent(region)) ||
     (glamping && glampingContent(glamping)) ||

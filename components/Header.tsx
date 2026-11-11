@@ -20,6 +20,10 @@ export default function Header() {
               🔥 인기 장소
             </Link>
           )}
+          {/* 시즌 페이지: 넓은 화면에서만 (휴대폰은 홈 배너·하단 링크로) */}
+          <Link href="/christmas" className={`${navLink} hidden text-ink-sub hover:bg-surface lg:block`}>
+            🎄 크리스마스
+          </Link>
           {/* 휴대폰에선 짧은 이름으로 (메뉴가 두 줄로 깨지지 않게) */}
           <Link href="/midpoint" className={`${navLink} text-ink-sub hover:bg-surface`}>
             <span className="md:hidden">중간 찾기</span>

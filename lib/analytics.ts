@@ -18,7 +18,10 @@ export type AnalyticsEvent =
   | "set_start_time"
   | "midpoint_search"
   | "midpoint_share_kakao"
-  | "midpoint_share_link";
+  | "midpoint_share_link"
+  | "install_app"
+  | "photo_swipe"
+  | "weather_indoor";
 
 export function logEvent(event: AnalyticsEvent, data?: Record<string, string | number | boolean>) {
   try {
