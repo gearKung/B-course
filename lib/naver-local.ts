@@ -577,17 +577,59 @@ function isPortrait(item: NaverImageItem) {
 }
 
 /**
+ * 사진 출처 믿을 만한 순서.
+ * 0: 가게가 네이버 플레이스에 올린 사진 / 1: 네이버 블로그·클립 후기 / 2: 그 밖의 사이트
+ * 맛집 모음·쿠폰 사이트는 다른 가게 사진이 붙어 있는 경우가 있어 맨 뒤로 보낸다 (예: 카페에 백반 사진).
+ */
+function photoSourceRank(link: string) {
+  let host = "";
+  try {
+    host = new URL(link).hostname;
+  } catch {
+    return 2;
+  }
+  if (/^(ldb|naverbooking)-phinf\.pstatic\.net$/.test(host)) return 0;
+  if (host.endsWith(".pstatic.net")) return 1;
+  return 2;
+}
+
+/**
+ * 사진 검색용 지역 이름. 도로명("사림로")은 사진 제목에 거의 안 나와서 결과가 비므로
+ * 시 이름("창원")이나 구·군("마포구", "가평군")처럼 큰 지명을 붙인다.
+ */
+function photoAreaHint(address: string) {
+  const tokens = address.split(/\s+/);
+  const city = tokens.find((t) => /^[가-힣]{2,}시$/.test(t) && !/(특별|광역|자치)/.test(t));
+  if (city) return city.replace(/시$/, "");
+  return tokens.find((t) => /^[가-힣]+(구|군)$/.test(t));
+}
+
+/** 맞는 사진이 이보다 적으면 가게 이름만으로 한 번 더 찾는다 */
+const PHOTO_RETRY_BELOW = 3;
+
+/**
  * 장소 사진: 이미지 검색 후보 20장 중 "제목에 가게 이름(브랜드 부분)이 들어간" 정상 모양 사진만 쓴다.
- * 예전엔 상위 6장을 그대로 써서 다른 가게·글자만 잘린 사진이 섞였다.
+ * 가게가 직접 올린 사진 → 블로그 후기 → 그 밖의 사이트 순, 같은 출처끼리는 가로 사진 먼저.
  * 맞는 사진이 하나도 없으면 엉뚱한 사진 대신 빈 목록 → 화면엔 업종 아이콘이 나온다.
  */
 export async function searchPlacePhotos(name: string, address: string): Promise<PlacePhoto[]> {
-  const items = await hubGet<NaverImageItem>("image", { query: placeQuery(name, address), display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
+  const hint = photoAreaHint(address);
+  const query = hint && !name.includes(hint) ? `${name} ${hint}` : name;
   const { brand } = splitPlaceName({ id: "", name, address, category: "", lat: 0, lng: 0 }, []);
   const words = brand.length > 0 ? brand : [normalize(name)];
+  const matches = (i: NaverImageItem) => isPhotoShape(i) && words.every((w) => normalize(cleanText(i.title)).includes(w));
+
+  const items = (await hubGet<NaverImageItem>("image", { query, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS)).filter(matches);
+  if (items.length < PHOTO_RETRY_BELOW && query !== name) {
+    // 이름만으로 찾으면 같은 이름의 다른 것(벨기에 "브뤼셀" 여행 사진 등)이 섞이므로,
+    // 플레이스 사진 중 제목이 가게 이름과 똑같은 것만 더한다
+    const exact = normalize(name);
+    const seen = new Set(items.map((i) => i.link));
+    const extra = await hubGet<NaverImageItem>("image", { query: name, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
+    items.push(...extra.filter((i) => !seen.has(i.link) && photoSourceRank(i.link) === 0 && normalize(cleanText(i.title)) === exact && isPhotoShape(i)));
+  }
   return items
-    .filter((i) => isPhotoShape(i) && words.every((w) => normalize(cleanText(i.title)).includes(w)))
-    .sort((a, b) => Number(isPortrait(a)) - Number(isPortrait(b)))
+    .sort((a, b) => photoSourceRank(a.link) - photoSourceRank(b.link) || Number(isPortrait(a)) - Number(isPortrait(b)))
     .slice(0, PHOTO_COUNT)
     .map((i) => ({ thumbnail: i.thumbnail, url: i.link }));
 }
