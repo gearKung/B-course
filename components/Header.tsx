@@ -2,7 +2,7 @@ import Link from "next/link";
 import Logo from "@/components/Logo";
 import { isNaverSearchEnabled } from "@/lib/naver-local";
 
-const navLink = "whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition-colors sm:px-3";
+const navLink = "whitespace-nowrap rounded-xl px-2 py-2 text-sm font-semibold transition-colors sm:px-3";
 
 /** 상단 GNB: 스크롤해도 따라오는 반투명 화이트 바. 페이지 안 주요 섹션으로 바로 이동 */
 export default function Header() {
@@ -20,12 +20,13 @@ export default function Header() {
               🔥 인기 장소
             </Link>
           )}
-          {/* 좁은 휴대폰 화면에선 메뉴가 두 줄로 깨지지 않게 숨김 (하단·홈에서 들어갈 수 있음) */}
-          <Link href="/midpoint" className={`${navLink} hidden text-ink-sub hover:bg-surface md:block`}>
-            중간 지점 찾기
+          {/* 휴대폰에선 짧은 이름으로 (메뉴가 두 줄로 깨지지 않게) */}
+          <Link href="/midpoint" className={`${navLink} text-ink-sub hover:bg-surface`}>
+            <span className="md:hidden">중간 찾기</span>
+            <span className="hidden md:inline">중간 지점 찾기</span>
           </Link>
           <Link href="/glamping" className={`${navLink} text-ink-sub hover:bg-surface`}>
-            🏕️ 글램핑
+            <span className="hidden sm:inline">🏕️ </span>글램핑
           </Link>
           <Link href="/#course" className={`${navLink} text-ink-sub hover:bg-surface`}>
             내 코스

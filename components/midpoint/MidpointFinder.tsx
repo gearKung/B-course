@@ -1,35 +1,63 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PlaceSearch from "@/components/course/PlaceSearch";
 import NaverMap, { type MapStop } from "@/components/map/NaverMap";
+import MidpointShare from "@/components/midpoint/MidpointShare";
 import { CloseIcon, PlusIcon } from "@/components/ui/icons";
 import Sheet from "@/components/ui/Sheet";
 import { logEvent } from "@/lib/analytics";
 import { formatMinutes } from "@/lib/course/geo";
 import type { Place } from "@/lib/course/types";
-import { centroid, findMeetingSpots } from "@/lib/midpoint";
+import {
+  buildMidpointUrl,
+  centroid,
+  findMeetingSpots,
+  MAX_PEOPLE,
+  MIN_PEOPLE,
+  midpointLabel as labelOf,
+  type MidpointPoint,
+} from "@/lib/midpoint";
 
 type Person = { id: number; place: Place | null };
 
-const MIN_PEOPLE = 2;
-const MAX_PEOPLE = 5;
-const labelOf = (i: number) => (i === 0 ? "나" : `친구 ${i}`);
+type Props = {
+  naverSearchEnabled: boolean;
+  /** 공유받은 링크(?p=)의 출발지들. 있으면 그대로 채운 채 결과를 바로 보여준다 */
+  initialPoints?: MidpointPoint[] | null;
+  /** 공유 링크의 주소 (대표 도메인) */
+  siteUrl: string;
+};
+
+function initialPeople(points: MidpointPoint[] | null | undefined): Person[] {
+  if (!points?.length) {
+    return [
+      { id: 1, place: null },
+      { id: 2, place: null },
+    ];
+  }
+  return points.map((p, i) => ({ id: i + 1, place: { id: `shared-${i}`, name: p.name, lat: p.lat, lng: p.lng, category: "", address: "" } }));
+}
 
 /** 사람마다 출발지를 고르면, 모두에게 공평한 약속 동네 3곳을 추천한다 (lib/midpoint.ts) */
-export default function MidpointFinder({ naverSearchEnabled }: { naverSearchEnabled: boolean }) {
-  const [people, setPeople] = useState<Person[]>([
-    { id: 1, place: null },
-    { id: 2, place: null },
-  ]);
+export default function MidpointFinder({ naverSearchEnabled, initialPoints, siteUrl }: Props) {
+  const [people, setPeople] = useState<Person[]>(() => initialPeople(initialPoints));
   const [editing, setEditing] = useState<number | null>(null);
   const nextId = Math.max(...people.map((p) => p.id)) + 1;
 
   const chosen = people.flatMap((p, i) => (p.place ? [{ label: labelOf(i), point: p.place }] : []));
-  // 후보 동네 90여 곳 계산이라 그릴 때마다 바로 계산해도 가볍다
+  // 후보 동네 100여 곳 계산이라 그릴 때마다 바로 계산해도 가볍다
   const spots = findMeetingSpots(chosen);
   const ready = chosen.length >= MIN_PEOPLE;
+  const points: MidpointPoint[] = chosen.map(({ point: { name, lat, lng } }) => ({ name, lat, lng }));
+  const shareUrl = ready ? buildMidpointUrl(siteUrl, points) : null;
+
+  // 주소창도 지금 결과의 링크로 맞춰 둔다 (주소를 그대로 복사해 보내도 같은 결과가 보이게)
+  const pathWithQuery = shareUrl ? `/midpoint${new URL(shareUrl).search}` : "/midpoint";
+  useEffect(() => {
+    if (`${window.location.pathname}${window.location.search}` !== pathWithQuery) window.history.replaceState(null, "", pathWithQuery);
+  }, [pathWithQuery]);
 
   function pick(place: Place) {
     if (editing === null) return;
@@ -113,10 +141,11 @@ export default function MidpointFinder({ naverSearchEnabled }: { naverSearchEnab
                     </span>
                     <span className="text-xs font-semibold text-ink-sub">가장 오래 걸리는 사람 약 {formatMinutes(s.worst)}</span>
                   </div>
+                  {/* 공유받은 사람도 알아보게 "나/친구" 대신 출발지 이름으로 보여준다 */}
                   <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-sub">
                     {chosen.map((c, j) => (
-                      <li key={c.label}>
-                        {c.label} <b className="font-bold text-ink">{formatMinutes(s.minutes[j])}</b>
+                      <li key={`${c.label}-${j}`} className="max-w-full truncate">
+                        {c.point.name} <b className="font-bold text-ink">{formatMinutes(s.minutes[j])}</b>
                       </li>
                     ))}
                   </ul>
@@ -137,6 +166,9 @@ export default function MidpointFinder({ naverSearchEnabled }: { naverSearchEnab
                 </li>
               ))}
             </ol>
+          )}
+          {ready && shareUrl && spots[0] && (
+            <MidpointShare url={shareUrl} siteUrl={siteUrl} points={points} top={`${spots[0].province.name} ${spots[0].hotspot.name}`} />
           )}
           <p className="text-xs text-ink-muted">이동 시간은 거리로 어림한 대중교통 기준 예상치예요. 실제 노선·환승에 따라 달라질 수 있어요.</p>
         </section>

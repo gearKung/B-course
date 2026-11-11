@@ -24,14 +24,14 @@ export const SHARE_PARAM = "c";
 
 type SharedCourse = CourseSnapshot;
 
-function toBase64Url(text: string) {
+export function toBase64Url(text: string) {
   const bytes = new TextEncoder().encode(text);
   let binary = "";
   bytes.forEach((b) => (binary += String.fromCharCode(b)));
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function fromBase64Url(encoded: string) {
+export function fromBase64Url(encoded: string) {
   const binary = atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
   return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
 }

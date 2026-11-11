@@ -4,6 +4,7 @@ import { guardRequest } from "@/lib/api-guard";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import { findGlampingArea } from "@/lib/glamping";
+import { decodeMidpoint, findMeetingSpots, MIDPOINT_PARAM, toMidpointPeople } from "@/lib/midpoint";
 import { findRegion, regionFullName } from "@/lib/region-guide";
 
 /**
@@ -12,6 +13,7 @@ import { findRegion, regionFullName } from "@/lib/region-guide";
  * - /og?c=...                공유받은 코스: 코스 이름 + 장소 순서(+시간표)
  * - /og?region=seoul.seongsu 지역 가이드 페이지
  * - /og?glamping=gapyeong   글램핑 가이드 (all = 글램핑 목록 페이지)
+ * - /og?p=...                중간 지점 찾기 결과: 1위 동네 + 출발지들
  *
  * 같은 주소면 그림도 같으므로 CDN에 오래 캐시한다.
  */
@@ -89,6 +91,18 @@ function regionContent(value: string): Content | null {
   };
 }
 
+function midpointContent(encoded: string): Content | null {
+  const points = decodeMidpoint(encoded);
+  if (!points) return null;
+  const [top] = findMeetingSpots(toMidpointPeople(points));
+  if (!top) return null;
+  return {
+    badge: "약속 장소 중간 지점",
+    title: `모두에게 공평한 약속 장소\n${top.province.name} ${top.hotspot.name}`,
+    lines: [`${points.map((p) => p.name).join(" · ")} 출발`],
+  };
+}
+
 export async function GET(req: NextRequest) {
   const blocked = guardRequest(req, "og");
   if (blocked) return blocked;
@@ -97,8 +111,13 @@ export async function GET(req: NextRequest) {
   const encoded = searchParams.get(SHARE_PARAM);
   const region = searchParams.get("region");
   const glamping = searchParams.get("glamping");
+  const midpoint = searchParams.get(MIDPOINT_PARAM);
   const content =
-    (encoded && courseContent(encoded)) || (region && regionContent(region)) || (glamping && glampingContent(glamping)) || siteContent();
+    (encoded && courseContent(encoded)) ||
+    (midpoint && midpointContent(midpoint)) ||
+    (region && regionContent(region)) ||
+    (glamping && glampingContent(glamping)) ||
+    siteContent();
 
   const allText = `B - Course bcourse.co.kr ${content.badge}${content.title}${content.lines.join("")}${content.footnote ?? ""}`;
   try {

@@ -47,7 +47,13 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
  */
 export function shareCourseToKakao(
   kakao: KakaoSdk,
-  { title, description, url, imageUrl }: { title: string; description: string; url: string; imageUrl: string },
+  {
+    title,
+    description,
+    url,
+    imageUrl,
+    buttonTitle = "코스 보기",
+  }: { title: string; description: string; url: string; imageUrl: string; buttonTitle?: string },
 ) {
   const link = { mobileWebUrl: url, webUrl: url };
   kakao.Share.sendDefault({
@@ -60,6 +66,6 @@ export function shareCourseToKakao(
       imageHeight: 630,
       link,
     },
-    buttons: [{ title: "코스 보기", link }],
+    buttons: [{ title: buttonTitle, link }],
   });
 }

@@ -27,6 +27,18 @@ export const PROVINCES: Province[] = [
       { id: "myeongdong", name: "명동·남산", lat: 37.5636, lng: 126.9869 },
       { id: "itaewon", name: "이태원·한남", lat: 37.5347, lng: 126.9945 },
       { id: "jamsil", name: "잠실·송파", lat: 37.5133, lng: 127.1001 },
+      // 친구끼리 많이 만나는 역세권 (중간 지점 찾기 후보도 겸한다)
+      { id: "sinchon", name: "신촌·이대", lat: 37.5559, lng: 126.9396 },
+      { id: "konkuk", name: "건대입구", lat: 37.5404, lng: 127.0692 },
+      { id: "wangsimni", name: "왕십리", lat: 37.5612, lng: 127.0371 },
+      { id: "daehakro", name: "대학로·혜화", lat: 37.5822, lng: 127.0019 },
+      { id: "yongsan", name: "용산·용리단길", lat: 37.5313, lng: 126.9707 },
+      { id: "express", name: "고속터미널·반포", lat: 37.5049, lng: 127.0049 },
+      { id: "sadang", name: "사당·방배", lat: 37.4765, lng: 126.9816 },
+      { id: "sillim", name: "신림·샤로수길", lat: 37.4826, lng: 126.9412 },
+      { id: "nowon", name: "노원", lat: 37.6551, lng: 127.0613 },
+      { id: "magok", name: "마곡·발산", lat: 37.5602, lng: 126.8302 },
+      { id: "mokdong", name: "목동", lat: 37.5262, lng: 126.8751 },
     ],
   },
   {
@@ -43,6 +55,9 @@ export const PROVINCES: Province[] = [
       { id: "gapyeong", name: "가평", lat: 37.8315, lng: 127.5105 },
       { id: "paju", name: "파주", lat: 37.7599, lng: 126.7802 },
       { id: "yongin", name: "용인", lat: 37.2411, lng: 127.1776 },
+      { id: "bucheon", name: "부천", lat: 37.4842, lng: 126.7828 },
+      { id: "beomgye", name: "안양 범계", lat: 37.3896, lng: 126.9508 },
+      { id: "uijeongbu", name: "의정부", lat: 37.7385, lng: 127.0459 },
     ],
   },
   {

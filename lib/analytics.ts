@@ -16,7 +16,9 @@ export type AnalyticsEvent =
   | "add_place"
   | "use_plan_b"
   | "set_start_time"
-  | "midpoint_search";
+  | "midpoint_search"
+  | "midpoint_share_kakao"
+  | "midpoint_share_link";
 
 export function logEvent(event: AnalyticsEvent, data?: Record<string, string | number | boolean>) {
   try {
