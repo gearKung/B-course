@@ -19,6 +19,22 @@ export const CATEGORIES = [
 export type Category = (typeof CATEGORIES)[number];
 export type CategoryId = Category["id"];
 
+/**
+ * 홈 인기 장소에서만 더 넓게 찾을 때 덧붙이는 검색어 (검색 한 번에 5곳뿐이라 말을 바꿔 여러 번 찾는다).
+ * 지역 안내 페이지는 매일 자동 갱신돼 호출이 많으므로 여기까지 쓰지 않는다.
+ */
+export const MORE_KEYWORDS: Record<CategoryId, readonly string[]> = {
+  cafe: ["브런치", "감성카페", "디저트카페", "케이크"],
+  food: ["데이트 맛집", "파스타", "고기집", "일식", "한식", "양식"],
+  culture: ["갤러리", "팝업스토어", "전시회"],
+  park: ["숲", "호수공원", "산책"],
+  night: ["야경 명소", "뷰 맛집"],
+  bar: ["이자카야", "하이볼", "펍", "포차"],
+  tour: ["데이트 코스", "놀거리", "명소 추천"],
+  activity: ["방탈출", "원데이클래스", "만들기 체험", "볼링"],
+  stay: ["호캉스", "게스트하우스", "리조트"],
+};
+
 export function getCategory(id: string | null | undefined): Category | undefined {
   return CATEGORIES.find((c) => c.id === id);
 }

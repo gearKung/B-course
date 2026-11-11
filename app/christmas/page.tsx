@@ -10,7 +10,7 @@ export const revalidate = 86400;
 // "크리스마스 데이트 코스", "크리스마스 데이트", "연말 데이트", "서울 크리스마스 명소"가 11~12월에 많이 검색된다
 const TITLE = "크리스마스 데이트 코스 추천 · 서울 트리·일루미네이션 명소 · 연말 데이트";
 const DESCRIPTION =
-  "명동·종로·잠실·여의도·성수·강남·해운대·서면의 크리스마스 트리, 일루미네이션, 크리스마스 마켓과 근처 저녁 맛집을 모았어요. 고른 곳으로 크리스마스 데이트 코스와 시간표를 짜고 링크로 공유하세요.";
+  "명동·종로·잠실·여의도·성수·강남·해운대·서면의 크리스마스 트리, 일루미네이션, 크리스마스 마켓과 근처 기념일 레스토랑을 모았어요. 고른 곳으로 크리스마스 데이트 코스와 시간표를 짜고 링크로 공유하세요.";
 const IMAGE = ogImage({ season: "christmas" });
 
 export const metadata: Metadata = {
@@ -39,7 +39,7 @@ const FAQ = [
   },
   {
     q: "코스는 어떻게 만들어요?",
-    a: "동네마다 있는 '이 동네로 크리스마스 코스 만들기'를 누르면 그 동네가 골라진 채로 코스 만들기가 열려요. 트리 명소와 저녁 맛집을 담고 시작 시간을 정하면 시간표가 완성돼요.",
+    a: "동네마다 있는 '이 동네로 크리스마스 코스 만들기'를 누르면 그 동네가 골라진 채로 코스 만들기가 열려요. 트리 명소와 디너 레스토랑을 담고 시작 시간을 정하면 시간표가 완성돼요.",
   },
 ];
 
@@ -105,7 +105,7 @@ export default async function ChristmasPage() {
           트리·일루미네이션 명소 모음
         </h1>
         <p className="max-w-2xl text-base leading-7 text-ink-sub">
-          올해 크리스마스는 어디서 보낼까요? 동네별로 크리스마스 트리·일루미네이션·크리스마스 마켓 명소와 근처 저녁 맛집을 모았어요. 마음에 드는 동네를
+          올해 크리스마스는 어디서 보낼까요? 동네별로 크리스마스 트리·일루미네이션·크리스마스 마켓 명소와 근처 기념일 레스토랑을 모았어요. 마음에 드는 동네를
           골라 낮엔 카페, 해 질 무렵 트리, 저녁 식사까지 시간표로 짜 보세요.
         </p>
         {shown.length > 0 && (
@@ -143,11 +143,11 @@ export default async function ChristmasPage() {
                   ))}
                 </ol>
               ) : (
-                <p className="text-sm text-ink-muted">아직 올해 후기가 쌓이지 않았어요. 아래 맛집으로 연말 데이트 코스를 짜 보세요.</p>
+                <p className="text-sm text-ink-muted">아직 올해 후기가 쌓이지 않았어요. 아래 레스토랑으로 연말 데이트 코스를 짜 보세요.</p>
               )}
               {a.dinner.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <h3 className="text-[15px] font-bold text-ink">🍽️ {kw} 크리스마스 저녁 맛집</h3>
+                  <h3 className="text-[15px] font-bold text-ink">🍷 {kw} 크리스마스 디너 레스토랑</h3>
                   <ol className="grid gap-2 sm:grid-cols-2">
                     {a.dinner.map((p, i) => (
                       <PlaceRow key={p.id} place={p} index={i} />

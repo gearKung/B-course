@@ -1,6 +1,6 @@
 import "server-only";
 import { distanceMeters } from "@/lib/course/geo";
-import { inferCategoryId, isRelevantPlace, type Category, type CategoryId } from "@/lib/course/categories";
+import { inferCategoryId, isRelevantPlace, MORE_KEYWORDS, type Category, type CategoryId } from "@/lib/course/categories";
 import { isInProvince } from "@/lib/course/regions";
 import type { Trend } from "@/lib/course/trends";
 import type { LatLng, Place, PlacePhoto, PlaceReview } from "@/lib/course/types";
@@ -283,8 +283,20 @@ export async function searchPopular(
   revalidate = DEFAULT_REVALIDATE,
   /** 최근 후기 수로 다시 정렬할 후보 수 (0이면 누적 리뷰 순 그대로). 많을수록 블로그 검색이 늘어난다 */
   rerankPool = limit,
+  /**
+   * 더 넓게 찾기 (홈 인기 장소): 검색어를 늘리고(MORE_KEYWORDS), 시·도 전체면 주요 동네 이름으로도 찾는다.
+   * 늘린 검색은 리뷰 많은 순으로만 한 번씩 (네이버 호출 수를 아끼려고)
+   */
+  wide?: { subAreas?: string[] },
 ) {
-  const lists = await runQueries(queryJobs(areaQueries(category.keywords, query.area)), revalidate);
+  const extraQueries = wide
+    ? [
+        ...areaQueries(MORE_KEYWORDS[category.id], query.area),
+        ...(wide.subAreas ?? []).flatMap((a) => category.keywords.map((k) => `${a} ${k}`)),
+      ]
+    : [];
+  const jobs: QueryJob[] = [...queryJobs(areaQueries(category.keywords, query.area)), ...extraQueries.map((q) => ({ query: q, sort: "comment" as const }))];
+  const lists = await runQueries(jobs, revalidate);
   const bySort = (sort: Sort) => lists.filter((l) => l.sort === sort).map((l) => l.places);
   const ranked = dedupe([...interleave(bySort("comment")), ...interleave(bySort("random"))]);
   const relevant = ranked.filter((p) => isRelevantPlace(p.category, category.id));

@@ -34,7 +34,7 @@ function shortAddress(address: string) {
 
 type Tab = CategoryId | "trend";
 
-/** 처음 보여주는 개수이자 "더 보기" 한 번에 늘어나는 개수 (4열 2줄) */
+/** 한 페이지에 보여주는 개수 (4열 2줄 / 휴대폰 2열 4줄) */
 const PAGE_SIZE = 8;
 
 const TABS: { id: Tab; label: string }[] = [{ id: "trend", label: "🔥 요즘 뜨는" }, ...CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.label}` }))];
@@ -61,17 +61,18 @@ export default function PopularPlaces({ region, usedIds, courseAnchor, onAdd }: 
     return activeSort === "near" ? ranked.sort((a, b) => (a.fromCourse ?? 0) - (b.fromCourse ?? 0)) : ranked;
   }, [places, courseAnchor, activeSort]);
 
-  // 화면이 길어지지 않게 PAGE_SIZE개씩 펼친다. 지역·탭·정렬이 바뀌면 다시 처음 PAGE_SIZE개부터
+  // 화면이 길어지지 않게 PAGE_SIZE개씩 "페이지"로 옆으로 넘겨 본다. 지역·탭·정렬이 바뀌면 첫 페이지부터
   const listKey = `${region.lat},${region.lng},${tab},${activeSort}`;
-  const [expanded, setExpanded] = useState({ key: listKey, count: PAGE_SIZE });
-  const visibleCount = expanded.key === listKey ? expanded.count : PAGE_SIZE;
-  const visibleItems = items.slice(0, visibleCount);
-  const remaining = places.length - visibleCount;
+  const [paging, setPaging] = useState({ key: listKey, page: 0 });
+  const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const page = paging.key === listKey ? Math.min(paging.page, pageCount - 1) : 0;
+  const visibleItems = items.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
-  function collapse() {
-    setExpanded({ key: listKey, count: PAGE_SIZE });
-    // 접으면 목록 위쪽으로 돌아가 아래 빈 화면에 남지 않게
-    sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function goPage(next: number) {
+    setPaging({ key: listKey, page: Math.max(0, Math.min(next, pageCount - 1)) });
+    // 아래쪽 버튼을 눌렀을 때 목록 머리가 화면 위로 지나가 있으면 처음부터 보이게 올려 준다
+    const top = sectionRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // 요즘 뜨는 곳은 업종으로 카테고리를 추정해 담는다
@@ -240,29 +241,49 @@ export default function PopularPlaces({ region, usedIds, courseAnchor, onAdd }: 
           })}
       </ul>
 
-      {!loading && places.length > PAGE_SIZE && (
-        <div className="flex flex-col items-center gap-2">
+      {!loading && pageCount > 1 && (
+        <nav aria-label="인기 장소 페이지" className="flex flex-col items-center gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => goPage(page - 1)}
+              disabled={page === 0}
+              aria-label="이전 장소들"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-lg font-bold text-ink-sub transition-colors hover:bg-line-soft disabled:opacity-30"
+            >
+              ‹
+            </button>
+            <ol className="flex items-center gap-1">
+              {Array.from({ length: pageCount }, (_, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => goPage(i)}
+                    aria-label={`${i + 1}페이지`}
+                    aria-current={i === page ? "page" : undefined}
+                    className={`h-9 min-w-9 rounded-full px-2 text-sm font-bold transition-colors ${
+                      i === page ? "bg-ink text-white" : "text-ink-muted hover:bg-surface"
+                    }`}
+                  >
+                    {i + 1}
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <button
+              type="button"
+              onClick={() => goPage(page + 1)}
+              disabled={page >= pageCount - 1}
+              aria-label="다음 장소들"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-lg font-bold text-ink-sub transition-colors hover:bg-line-soft disabled:opacity-30"
+            >
+              ›
+            </button>
+          </div>
           <span className="text-xs text-ink-muted">
-            {places.length}곳 중 {Math.min(visibleCount, places.length)}곳
+            {items.length}곳 중 {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, items.length)}번째
           </span>
-          {remaining > 0 ? (
-            <button
-              type="button"
-              onClick={() => setExpanded({ key: listKey, count: visibleCount + PAGE_SIZE })}
-              className="h-11 w-full max-w-xs rounded-2xl bg-surface text-sm font-semibold text-ink-sub transition-colors hover:bg-line-soft"
-            >
-              더 보기 <span className="text-ink-muted">+{Math.min(PAGE_SIZE, remaining)}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={collapse}
-              className="h-11 w-full max-w-xs rounded-2xl bg-surface text-sm font-semibold text-ink-sub transition-colors hover:bg-line-soft"
-            >
-              접기
-            </button>
-          )}
-        </div>
+        </nav>
       )}
 
       {detail && (

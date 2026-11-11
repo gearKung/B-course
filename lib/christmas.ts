@@ -2,14 +2,13 @@ import "server-only";
 import { PROVINCES, type Hotspot, type Province } from "@/lib/course/regions";
 import type { Trend } from "@/lib/course/trends";
 import type { Place } from "@/lib/course/types";
-import { isNaverSearchEnabled, searchPopular, searchSeasonalSpots } from "@/lib/naver-local";
-import { getCategory } from "@/lib/course/categories";
+import { isNaverSearchEnabled, searchSeasonalSpots } from "@/lib/naver-local";
 
 /**
  * /christmas — 크리스마스·연말 데이트 코스.
  * 11월 중순부터 "크리스마스 데이트 코스", "연말 데이트" 검색이 크게 늘어 미리 수집되도록 페이지를 둔다.
  * 동네마다 크리스마스·빛축제·크리스마스 마켓·백화점·크리스마스 카페로 찾은 곳 중 블로그에 "크리스마스"와 함께 나온 곳만 싣고,
- * 근처 분위기 좋은 저녁 맛집을 함께 보여준다. 하루 한 번 갱신.
+ * 근처 기념일 레스토랑(파인다이닝·호텔·이탈리안 등)을 함께 보여준다. 하루 한 번 갱신.
  */
 
 export const CHRISTMAS_REVALIDATE = 86400;
@@ -38,7 +37,18 @@ const NOT_A_SPOT = /조명|디스플레이|기업|조경|꽃집|꽃배달|패션
 const isSpot = (p: Place) => SPOT_CATEGORY.test(p.category) && !NOT_A_SPOT.test(p.category);
 const EVIDENCE: Trend = { keyword: "크리스마스", label: "크리스마스", searchTerms: ["트리", "일루미네이션", "연말"] };
 const SPOTS_PER_AREA = 4;
-const DINNER_PER_AREA = 3;
+const DINNER_PER_AREA = 4;
+
+/**
+ * 저녁: "맛집"으로 찾으면 리뷰 많은 칼국수·돈가스·햄버거가 나와서,
+ * 기념일에 실제로 가는 레스토랑(파인다이닝·호텔·이탈리안·한정식 등)을 찾는 말로 검색한다
+ */
+const DINNER_KEYWORDS = ["파인다이닝", "분위기 좋은 레스토랑", "기념일 레스토랑", "호텔 레스토랑", "이탈리안", "오마카세"];
+const DINNER_CATEGORY = /양식|이탈리아|프랑스|스페인|스테이크|파인다이닝|한정식|오마카세|일식당|초밥|중식당|뷔페|레스토랑|소고기구이|다이닝|와인|퓨전/;
+const NOT_DINNER = /패스트푸드|햄버거|분식|칼국수|국수|돈가스|토스트|패밀리레스토랑|피자|치킨|카페|술집|요리주점|포장마차/;
+const isDateDinner = (p: Place) => DINNER_CATEGORY.test(p.category) && !NOT_DINNER.test(p.category);
+/** 블로그에 데이트·기념일 분위기로 나온 곳만 */
+const DINNER_EVIDENCE: Trend = { keyword: "데이트", label: "데이트", searchTerms: ["기념일", "분위기", "크리스마스", "연말", "프로포즈"] };
 
 export type ChristmasArea = { province: Province; hotspot: Hotspot; spots: Place[]; dinner: Place[] };
 
@@ -53,14 +63,12 @@ export function christmasAreaRefs() {
 /** 동네 하나가 실패해도 나머지는 보여준다. 전부 실패하면 오류 → 이전에 만든 페이지 유지 (ISR) */
 export async function getChristmasAreas(): Promise<ChristmasArea[]> {
   if (!isNaverSearchEnabled()) return [];
-  const food = getCategory("food")!;
   const results = await Promise.allSettled(
     christmasAreaRefs().map(async ({ province, hotspot }) => {
       const query = { center: { lat: hotspot.lat, lng: hotspot.lng }, area: hotspot.name, radius: 4000, provinceId: province.id };
       const [spots, dinner] = await Promise.all([
         searchSeasonalSpots(query, SPOT_KEYWORDS, EVIDENCE, SPOTS_PER_AREA, isSpot, CHRISTMAS_REVALIDATE),
-        // 저녁: 리뷰 많은 맛집 (후기 재정렬은 지역 페이지와 같은 캐시를 쓰도록 하지 않고 검색 순위 그대로)
-        searchPopular(food, query, DINNER_PER_AREA, CHRISTMAS_REVALIDATE, 0),
+        searchSeasonalSpots(query, DINNER_KEYWORDS, DINNER_EVIDENCE, DINNER_PER_AREA, isDateDinner, CHRISTMAS_REVALIDATE),
       ]);
       return { province, hotspot, spots, dinner };
     }),
@@ -71,7 +79,8 @@ export async function getChristmasAreas(): Promise<ChristmasArea[]> {
   const shown = new Set<string>();
   for (const area of ok) {
     area.spots = area.spots.filter((p) => !shown.has(p.id));
-    area.spots.forEach((p) => shown.add(p.id));
+    area.dinner = area.dinner.filter((p) => !shown.has(p.id));
+    [...area.spots, ...area.dinner].forEach((p) => shown.add(p.id));
   }
   return ok;
 }

@@ -23,7 +23,8 @@ const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
   nearby: { perMinute: 30, cost: 12 },
   // 요즘 뜨는 곳: 트렌드 6개 × 지역 검색 2회 + 가게별 블로그 근거 확인 / 카테고리: 지역 검색 6회 + 가게 16곳 최근 후기 세기
   // (둘 다 하루 캐시라 처음 한 번만 많이 듦)
-  popular: { perMinute: 30, cost: 22 },
+  // 홈 인기 장소는 검색어를 늘려 넓게 찾아 최대 30회 + 최근 후기 16곳
+  popular: { perMinute: 30, cost: 45 },
   // 인기 장소 카드·추천 목록 썸네일마다 1번씩 불러서 넉넉하게
   // (맞는 사진이 적으면 이름만으로 한 번 더, 요즘 뜨는 메뉴가 있으면 메뉴 사진도 찾아 최대 3회)
   photos: { perMinute: 150, cost: 3 },

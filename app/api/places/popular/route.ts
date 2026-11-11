@@ -8,7 +8,9 @@ import { getRankedTrends } from "@/lib/trend-ranking";
 /** 세부 권역(홍대·연남)은 5km, 시·도 전체(서울, 강원)는 30km 안에서 찾는다 */
 const RADIUS_OPTIONS = [5000, 30000];
 /** 한 번에 보내는 최대 개수: 카테고리 인기 장소 / 요즘 뜨는 곳(트렌드 6개 × 최대 3곳) */
-const POPULAR_LIMIT = 30;
+const POPULAR_LIMIT = 48;
+/** 시·도 전체를 고르면 이만큼의 주요 동네 이름으로도 찾는다 ("서울 맛집"만으론 5곳씩밖에 안 나와서) */
+const SUB_AREAS = 6;
 /** 이 중 앞쪽 몇 곳을 "최근 한 달 후기 수"로 다시 줄 세울지 (가게당 블로그 검색 1회, 하루 캐시) */
 const RERANK_POOL = 16;
 const TRENDING_LIMIT = 18;
@@ -18,6 +20,13 @@ const TRENDING_LIMIT = 18;
  * 선택한 지역의 카테고리별 인기 장소 (리뷰 많은 순). category=trend면 요즘 뜨는 곳 (lib/course/trends.ts)
  * 지역 좌표가 고정이라 모든 사용자가 같은 주소로 부른다 → CDN 캐시 효과가 가장 크다.
  */
+/** 시·도 전체(반경 30km)일 때만: 그 시·도의 주요 동네 이름 ("홍대·연남" → "홍대") */
+function subAreasOf({ radius, provinceId }: { radius: number; provinceId?: string }) {
+  if (radius < 30000 || !provinceId) return [];
+  const province = PROVINCES.find((p) => p.id === provinceId);
+  return (province?.hotspots ?? []).slice(0, SUB_AREAS).map((h) => h.name.split(/[·\s]/)[0]);
+}
+
 export async function GET(req: NextRequest) {
   const blocked = guardRequest(req, "popular");
   if (blocked) return blocked;
@@ -44,9 +53,9 @@ export async function GET(req: NextRequest) {
 
   try {
     // 요즘 뜨는 곳: 트렌드 후보 중 최근 네이버 검색량이 많이 오른 순 (lib/trend-ranking.ts)
-    // 화면에선 8개씩 "더 보기"로 펼치므로 넉넉히 보낸다 (네이버 호출 수는 그대로, 거른 결과를 덜 자를 뿐)
+    // 카테고리는 검색어를 늘려 넓게 찾고(searchPopular의 wide), 화면에선 8곳씩 옆으로 넘겨 본다
     const places = category
-      ? await searchPopular(category, query, POPULAR_LIMIT, undefined, RERANK_POOL)
+      ? await searchPopular(category, query, POPULAR_LIMIT, undefined, RERANK_POOL, { subAreas: subAreasOf(query) })
       : await searchTrending(await getRankedTrends(), query, TRENDING_LIMIT);
     return cachedJson({ places }, 60 * 60);
   } catch (err) {

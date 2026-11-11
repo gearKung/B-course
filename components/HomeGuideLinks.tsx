@@ -49,7 +49,7 @@ export default function HomeGuideLinks() {
         <Link href="/christmas" className="w-fit py-1.5 text-[15px] font-bold text-ink hover:text-brand">
           🎄 크리스마스 데이트 코스 · 트리 명소 →
         </Link>
-        <p className="text-[13px] text-ink-muted">명동·종로·잠실·성수 등 트리·일루미네이션 명소와 근처 저녁 맛집을 모았어요.</p>
+        <p className="text-[13px] text-ink-muted">명동·종로·잠실·성수 등 트리·일루미네이션 명소와 근처 기념일 레스토랑을 모았어요.</p>
       </div>
 
       <div className="flex flex-col gap-1 border-t border-line-soft pt-5">
