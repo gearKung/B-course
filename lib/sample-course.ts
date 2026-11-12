@@ -31,29 +31,52 @@ const MAX_HOP_METERS = 4000;
 
 type Lists = Partial<Record<CategoryId, Place[]>>;
 
-function nearest(from: Place, candidates: Place[] | undefined, used: Set<string>) {
-  const options = (candidates ?? []).slice(0, POOL).filter((p) => !used.has(p.id));
-  let best: Place | null = null;
-  let bestMeters = Infinity;
-  for (const p of options) {
-    const m = distanceMeters(from, p);
-    if (m < bestMeters) {
-      best = p;
-      bestMeters = m;
-    }
-  }
-  return best && bestMeters <= MAX_HOP_METERS ? best : null;
+/** 섞을 때: 다음 장소를 가까운 몇 곳 중에서 고를지 / 첫 장소를 순위 몇 위 안에서 고를지 */
+const SHUFFLE_NEAREST = 3;
+const SHUFFLE_FIRST_POOL = 8;
+
+export type SampleOptions = {
+  /** 있으면 매번 다른 코스: 첫 장소는 상위권에서 순위가 높을수록 자주, 다음 장소는 가까운 몇 곳 중 하나 */
+  random?: () => number;
+  /** 첫 장소로 고르지 않을 곳 (방금 짠 코스와 같은 시작을 피하려고) */
+  avoidFirst?: Set<string>;
+};
+
+function nearest(from: Place, candidates: Place[] | undefined, used: Set<string>, random?: () => number) {
+  const options = (candidates ?? [])
+    .slice(0, random ? POOL * 2 : POOL)
+    .filter((p) => !used.has(p.id))
+    .map((p) => ({ p, m: distanceMeters(from, p) }))
+    .filter((o) => o.m <= MAX_HOP_METERS)
+    .sort((a, b) => a.m - b.m);
+  if (options.length === 0) return null;
+  if (!random) return options[0].p;
+  const near = options.slice(0, SHUFFLE_NEAREST);
+  return near[Math.floor(random() * near.length)].p;
 }
 
-export function buildSampleCourse(regionName: string, lists: Lists): SampleCourse | null {
-  const lunch = lists.food?.[0];
+/** 순위가 높을수록 잘 뽑히게 (1위 가중치 n, 2위 n-1 …) */
+function pickWeighted(list: Place[], random: () => number) {
+  const total = (list.length * (list.length + 1)) / 2;
+  let r = random() * total;
+  for (let i = 0; i < list.length; i++) {
+    r -= list.length - i;
+    if (r <= 0) return list[i];
+  }
+  return list[0];
+}
+
+export function buildSampleCourse(regionName: string, lists: Lists, options: SampleOptions = {}): SampleCourse | null {
+  const { random, avoidFirst } = options;
+  const firstPool = (lists.food ?? []).slice(0, SHUFFLE_FIRST_POOL).filter((p) => !avoidFirst?.has(p.id));
+  const lunch = random ? (firstPool.length ? pickWeighted(firstPool, random) : lists.food?.[0]) : lists.food?.[0];
   if (!lunch) return null;
 
   const used = new Set([lunch.id]);
   const steps: { place: Place; label: string; categoryId: CategoryId; alternates?: Place[] }[] = [{ place: lunch, label: "점심", categoryId: "food" }];
   const add = (label: string, categoryId: CategoryId) => {
     const prev = steps[steps.length - 1].place;
-    const place = nearest(prev, lists[categoryId], used);
+    const place = nearest(prev, lists[categoryId], used, random);
     if (!place) return null;
     used.add(place.id);
     const step = { place, label, categoryId };
@@ -64,7 +87,7 @@ export function buildSampleCourse(regionName: string, lists: Lists): SampleCours
   add("카페", "cafe");
   const walk = add("산책·구경", "tour");
   if (walk) {
-    const indoor = nearest(walk.place, lists.culture, used);
+    const indoor = nearest(walk.place, lists.culture, used, random);
     if (indoor) Object.assign(walk, { alternates: [indoor] });
   }
   add("저녁", "food");

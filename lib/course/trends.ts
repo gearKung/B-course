@@ -26,7 +26,7 @@ export type Trend = {
 };
 
 /** 순위 계산 결과. growth: 최근 1주 ÷ 직전 3주 평균 검색량 (1.5 = 50% 증가). 계산 못 했으면 null */
-export type RankedTrend = Trend & { growth: number | null };
+export type RankedTrend = Trend & { growth: number | null; /** 기준어 대비 검색량 (lib/trend-ranking.ts) */ level?: number };
 
 /**
  * 자동 수집에서 제외할 단어 (이 단어가 들어간 말도 함께 빠진다: "마라탕" → "로제마라탕"). 블로그에서 자주 나오지만 유행 키워드가 아닌 말이 "요즘 뜨는"에 걸리면 여기 추가한다.
@@ -35,11 +35,13 @@ export type RankedTrend = Trend & { growth: number | null };
 export const EXCLUDED_TREND_TERMS: string[] = ["마라탕", "딸기뷔페"];
 
 /** "요즘 뜨는" 탭에 한 번에 싣는 트렌드 수 (트렌드 1개당 지역 검색 2회) */
-export const TRENDING_SLOTS = 6;
+export const TRENDING_SLOTS = 7;
 
 export const TRENDS: Trend[] = [
   { keyword: "한정선", label: "과일 찹쌀떡 오픈런", match: "한정선", categoryId: "cafe" },
   { keyword: "고디바", label: "고디바 디저트", match: "고디바", categoryId: "cafe" },
+  // 샌드위치 오픈런 (청계천·북성수·여의도·신세계 강남). 검색량이 "버터떡"보다 많다 (2026-11 데이터랩)
+  { keyword: "파작", label: "파작 샌드위치 오픈런", match: "파작", categoryId: "food" },
   { keyword: "버터떡", label: "버터떡 맛집", categoryId: "cafe" },
   { keyword: "두쫀쿠", label: "두바이 쫀득 쿠키", searchTerms: ["두쫀쿠", "두바이쫀득쿠키"], categoryId: "cafe" },
   { keyword: "소금빵", label: "소금빵 맛집", categoryId: "cafe" },

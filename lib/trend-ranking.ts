@@ -6,7 +6,7 @@ import { discoverTrendTerms, type DiscoveredTerm } from "@/lib/trend-discovery";
 
 /**
  * "요즘 뜨는" 순위: 운영자 후보(lib/course/trends.ts) + 최신 블로그 글에서 자동으로 찾은 후보(lib/trend-discovery.ts)를
- * 네이버 데이터랩 검색어 트렌드로 검증해 많이 오른 순으로 고른다.
+ * 네이버 데이터랩 검색어 트렌드로 검증해, 많이 오른 순(+ 검색량이 많을수록 가산, trendScore)으로 고른다.
  *
  * growth = 최근 7일 평균 검색량 ÷ 직전 21일 평균 검색량.
  * 데이터랩 값은 요청 안에서 최댓값을 100으로 둔 상대값이라 요청(5개 묶음)끼리는 크기를 비교할 수 없지만,
@@ -26,6 +26,19 @@ const RECENT_DAYS = 7;
 const BASE_DAYS = 21;
 /** 자동 후보가 순위에 오르려면 최근 1주 검색량이 직전 3주보다 이만큼 늘어야 한다 */
 const BLOG_MIN_GROWTH = 1.2;
+/**
+ * 검색량 크기 기준어. 증가율(growth)만 보면 이미 크게 뜬 곳(꾸준히 많이 검색됨)이 "늘지 않았다"고 빠져서,
+ * 기준어 대비 검색량(level)도 함께 본다. (1 = 기준어만큼, 파작 ≈ 26, 두쫀쿠 ≈ 70 — 2026-11)
+ */
+const LEVEL_ANCHOR: Trend = { keyword: "카페 어니언", label: "기준어" };
+/** 자동 후보가 늘지 않았어도 이만큼(기준어의 10배) 꾸준히 검색되면 순위에 올린다 */
+const STEADY_HOT_LEVEL = 10;
+/** 순위 점수: 증가율 × (1 + 검색량 보너스, 최대 2배). 많이 늘수록, 많이 검색될수록 위로 */
+const LEVEL_BONUS_CAP = 20;
+function trendScore(t: { growth: number; level: number }) {
+  return t.growth * (1 + Math.min(t.level, LEVEL_BONUS_CAP) / LEVEL_BONUS_CAP);
+}
+
 /** 실패 후 이 시간 동안은 다시 부르지 않는다 (키 미설정 등으로 매 요청마다 실패 호출하지 않도록) */
 const FAILURE_BACKOFF_MS = 60 * 60 * 1000;
 
@@ -118,23 +131,32 @@ async function buildReport(): Promise<TrendReport> {
   // 어제까지 28일 (오늘 데이터는 아직 다 쌓이지 않음)
   const dates = Array.from({ length: totalDays }, (_, i) => kstDate(totalDays - i));
   const growth = new Map<string, number>();
-  for (let i = 0; i < candidates.length; i += GROUPS_PER_REQUEST) {
-    const batch = candidates.slice(i, i + GROUPS_PER_REQUEST);
-    for (const result of await fetchRatios(batch, dates[0], dates[dates.length - 1])) {
+  const level = new Map<string, number>();
+  // 요청마다 기준어를 함께 넣어 "기준어 대비 검색량(level)"도 구한다 (요청끼리 비교 가능)
+  const perRequest = GROUPS_PER_REQUEST - 1;
+  for (let i = 0; i < candidates.length; i += perRequest) {
+    const batch = candidates.slice(i, i + perRequest);
+    const results = await fetchRatios([LEVEL_ANCHOR, ...batch], dates[0], dates[dates.length - 1]);
+    const sum = (data: { ratio: number }[]) => data.reduce((s, d) => s + d.ratio, 0);
+    const anchor = sum(results.find((r) => r.title === LEVEL_ANCHOR.keyword)?.data ?? []);
+    for (const result of results) {
+      if (result.title === LEVEL_ANCHOR.keyword) continue;
       growth.set(result.title, growthOf(result.data, dates));
+      if (anchor > 0) level.set(result.title, sum(result.data) / anchor);
     }
   }
 
   const ranked = candidates
-    .map((t) => ({ ...t, growth: growth.get(t.keyword) ?? 0 }))
-    .filter((t) => (t.source === "blog" ? t.growth >= BLOG_MIN_GROWTH : t.growth > 0))
-    .sort((a, b) => b.growth - a.growth);
+    .map((t) => ({ ...t, growth: growth.get(t.keyword) ?? 0, level: level.get(t.keyword) ?? 0 }))
+    // 자동 후보: 검색이 늘었거나(유행 시작), 늘진 않아도 꾸준히 아주 많이 검색되는 말(파작처럼 이미 뜬 곳)
+    .filter((t) => (t.source === "blog" ? t.growth >= BLOG_MIN_GROWTH || (t.growth > 0 && t.level >= STEADY_HOT_LEVEL) : t.growth > 0))
+    .sort((a, b) => trendScore(b) - trendScore(a));
 
   return { updatedAt: new Date().toISOString(), ranked, discovered, discoveryError };
 }
 
 // 계산 규칙을 바꾸면 키 버전을 올린다 (배포 즉시 새 규칙으로 다시 계산)
-const cachedReport = unstable_cache(buildReport, ["trend-report-v8"], { revalidate: DAY });
+const cachedReport = unstable_cache(buildReport, ["trend-report-v11"], { revalidate: DAY });
 
 let lastFailure = 0;
 
@@ -160,13 +182,23 @@ export async function getTrendReport(): Promise<TrendReport | null> {
  */
 export function pickDistinct(ranked: RankedTrend[]) {
   const picked: RankedTrend[] = [];
+  const overlaps = (t: RankedTrend) => picked.some((p) => p.keyword.includes(t.keyword) || t.keyword.includes(p.keyword));
+  // 1) 많이 오르는 유행 (점수순)
   for (const t of ranked) {
-    if (picked.some((p) => p.keyword.includes(t.keyword) || t.keyword.includes(p.keyword))) continue;
-    picked.push(t);
+    if (picked.length >= TRENDING_SLOTS - STEADY_BRAND_SLOTS) break;
+    if (!overlaps(t)) picked.push(t);
+  }
+  // 2) 남은 자리: 이미 크게 떠서 증가율은 낮아도 꾸준히 많이 찾는 가게 브랜드 (파작·한정선 등) → 검색량 순
+  const brands = ranked.filter((t) => t.match && !picked.includes(t)).sort((a, b) => (b.level ?? 0) - (a.level ?? 0));
+  for (const t of [...brands, ...ranked]) {
     if (picked.length >= TRENDING_SLOTS) break;
+    if (!picked.includes(t) && !overlaps(t)) picked.push(t);
   }
   return picked;
 }
+
+/** "요즘 뜨는" 자리 중 꾸준히 인기인 브랜드 몫 */
+const STEADY_BRAND_SLOTS = 3;
 
 /** "요즘 뜨는" 탭에 쓸 트렌드 (많이 오른 순 TRENDING_SLOTS개). 데이터랩을 못 쓰면 운영자 후보 순서대로 */
 export async function getRankedTrends(): Promise<RankedTrend[]> {

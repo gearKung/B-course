@@ -143,6 +143,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
     dirty.current = true;
     dispatch({ type: "setRegion", region: restored.region });
     dispatch({ type: "load", course: restored.course });
+    setAutoBuilt(false);
     setSavedId(id);
     setSavedData(encodeCourse(restored.course));
     setRestoredDraft(false);
@@ -159,6 +160,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
   }
 
   function resetCourse() {
+    setAutoBuilt(false);
     act({ type: "reset" });
     setSavedId(null);
     setSavedData(null);
@@ -172,17 +174,22 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
   // 빈 코스에서 "코스 자동으로 짜기": 인기 장소로 점심 → 카페 → 산책 → 저녁 시간표를 채운다
   const [autoBuilding, setAutoBuilding] = useState(false);
   const [autoError, setAutoError] = useState<string | null>(null);
+  /** 자동으로 짠 코스를 보고 있는지 (위에 "다른 코스로 다시 짜기"를 띄운다) */
+  const [autoBuilt, setAutoBuilt] = useState(false);
   async function autoBuild() {
     setAutoBuilding(true);
     setAutoError(null);
     try {
-      const course = await buildAutoCourse(popularRegion);
+      // 다시 짤 땐 방금 코스와 같은 곳에서 시작하지 않게
+      const currentFirst = autoBuilt ? (filledStops(state.stops)[0]?.place.id ?? undefined) : undefined;
+      const course = await buildAutoCourse(popularRegion, currentFirst);
       if (!course) {
         setAutoError("이 지역에선 서로 가까운 장소를 충분히 찾지 못했어요. 세부 지역을 골라 다시 해 보세요.");
         return;
       }
       act({ type: "load", course });
-      logEvent("auto_course", { region: region.hotspotId ?? region.provinceId });
+      setAutoBuilt(true);
+      logEvent("auto_course", { region: region.hotspotId ?? region.provinceId, again: autoBuilt });
     } catch {
       setAutoError("코스를 짜지 못했어요. 잠시 후 다시 시도해 주세요.");
     } finally {
@@ -271,6 +278,14 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
             state={state}
             dispatch={act}
             notice={
+              autoBuilt && hasPlaces ? (
+                <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-brand-soft/70 px-3 py-2 text-[13px] text-ink-sub" role="status">
+                  ✨ 인기 장소로 자동으로 짠 코스예요. 장소를 바꾸거나 빼도 돼요.
+                  <button type="button" onClick={autoBuild} disabled={autoBuilding} className="font-bold text-brand hover:underline disabled:opacity-50">
+                    {autoBuilding ? "다시 짜는 중…" : "🔀 다른 코스로 다시 짜기"}
+                  </button>
+                </p>
+              ) : (
               restoredDraft && (
                 <p className="mb-3 flex flex-wrap items-center gap-x-2 rounded-xl bg-surface-soft px-3 py-2 text-[13px] text-ink-sub" role="status">
                   지난번에 만들던 코스를 이어서 보여드려요.
@@ -278,7 +293,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
                     새로 만들기
                   </button>
                 </p>
-              )
+              ))
             }
             onAutoBuild={naverSearchEnabled ? autoBuild : undefined}
             autoBuilding={autoBuilding}
