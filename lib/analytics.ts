@@ -24,7 +24,10 @@ export type AnalyticsEvent =
   | "weather_indoor"
   | "auto_course"
   | "save_image"
-  | "fill_course";
+  | "fill_course"
+  | "poll_create"
+  | "poll_share"
+  | "poll_vote";
 
 export function logEvent(event: AnalyticsEvent, data?: Record<string, string | number | boolean>) {
   try {

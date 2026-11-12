@@ -8,6 +8,7 @@ import PlacePickerSheet from "@/components/course/PlacePickerSheet";
 import PopularPlaces from "@/components/course/PopularPlaces";
 import SavedCourses from "@/components/course/SavedCourses";
 import ShareButtons from "@/components/course/ShareButtons";
+import VoteCreator from "@/components/vote/VoteCreator";
 import Sheet from "@/components/ui/Sheet";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import { courseReducer, filledStops, initialCourseState, resolveBetween, resolvePickerOrigin } from "@/lib/course/reducer";
@@ -36,6 +37,8 @@ type Props = {
   initialRegion?: RegionSelection | null;
   /** 서버에 네이버 검색 API 키가 있을 때만 키워드 검색/주변 추천을 켠다 */
   naverSearchEnabled: boolean;
+  /** 친구 투표 저장소가 연결돼 있으면 코스 아래 "친구들과 투표로 정하기"를 보여준다 */
+  pollsEnabled?: boolean;
   /** 공유 링크에 쓸 대표 주소 (배포: https://www.bcourse.co.kr) */
   siteUrl: string;
 };
@@ -68,7 +71,9 @@ function pickerTitle(target: PickerTarget, stops: CourseState["stops"]) {
   return `${target.index}번과 ${target.index + 1}번 사이에 추가`;
 }
 
-export default function CourseBuilder({ sharedCourse, initialRegion, naverSearchEnabled, siteUrl }: Props) {
+export default function CourseBuilder({ sharedCourse, initialRegion, naverSearchEnabled, siteUrl, pollsEnabled = false }: Props) {
+  // 친구가 보낸 링크로 들어왔는지 (새로 만들기 전까지 안내를 띄운다)
+  const [fromShare, setFromShare] = useState(Boolean(sharedCourse));
   const [state, dispatch] = useReducer(courseReducer, sharedCourse, (shared) => {
     const base = initialRegion ? { ...initialCourseState, region: initialRegion } : initialCourseState;
     return shared ? courseReducer(base, { type: "load", course: shared }) : base;
@@ -169,6 +174,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
 
   function resetCourse() {
     setAutoBuilt(false);
+    setFromShare(false);
     act({ type: "reset" });
     setSavedId(null);
     setSavedData(null);
@@ -319,7 +325,14 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
             state={state}
             dispatch={act}
             notice={
-              autoBuilt && hasPlaces ? (
+              fromShare && hasPlaces ? (
+                <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-brand-soft/70 px-3 py-2 text-[13px] text-ink-sub" role="status">
+                  받은 코스예요. 그대로 쓰거나 장소를 바꿔 다시 보낼 수 있어요{pollsEnabled ? ". 아래에서 친구들과 투표로 정할 수도 있어요." : "."}
+                  <button type="button" onClick={resetCourse} className="font-bold text-brand hover:underline">
+                    나도 새 코스 짜기
+                  </button>
+                </p>
+              ) : autoBuilt && hasPlaces ? (
                 <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-brand-soft/70 px-3 py-2 text-[13px] text-ink-sub" role="status">
                   ✨ 인기 장소로 자동으로 짠 코스예요. 장소를 바꾸거나 빼도 돼요.
                   <button type="button" onClick={autoBuild} disabled={autoBuilding} className="font-bold text-brand hover:underline disabled:opacity-50">
@@ -356,7 +369,15 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
             autoError={autoError}
             regionName={regionCenter.name}
             // 컴퓨터: 시간표 카드 아래 공유 버튼 / 휴대폰: 화면 아래 고정 막대(아래)
-            footer={hasPlaces && isDesktop ? <ShareButtons state={state} siteUrl={siteUrl} variant="inline" /> : null}
+            // 투표 만들기는 휴대폰·컴퓨터 모두 코스 카드 안에
+            footer={
+              hasPlaces ? (
+                <>
+                  {isDesktop && <ShareButtons state={state} siteUrl={siteUrl} variant="inline" />}
+                  {pollsEnabled && <VoteCreator state={state} siteUrl={siteUrl} />}
+                </>
+              ) : null
+            }
           />
         </div>
         {hasPlaces && isDesktop && (

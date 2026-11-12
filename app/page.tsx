@@ -5,6 +5,7 @@ import HomeGuideLinks from "@/components/HomeGuideLinks";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { RegionSelection } from "@/lib/course/types";
 import { isChristmasSeason } from "@/lib/christmas";
+import { isPollEnabled } from "@/lib/poll-store";
 import { findRegion } from "@/lib/region-guide";
 import { isNaverSearchEnabled } from "@/lib/naver-local";
 import { ogImage, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -83,6 +84,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         sharedCourse={sharedCourse}
         initialRegion={initialRegion}
         naverSearchEnabled={isNaverSearchEnabled()}
+        pollsEnabled={isPollEnabled()}
         siteUrl={SITE_URL}
       />
 
