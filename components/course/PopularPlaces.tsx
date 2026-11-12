@@ -43,7 +43,8 @@ const PAGE_SIZE = 8;
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "trend", label: "🔥 요즘 뜨는" },
-  ...CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.label}` })),
+  // 카테고리 탭은 글자만 (탭마다 그림 문자가 있으면 어수선하다). "요즘 뜨는"만 강조
+  ...CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
 ];
 
 /** 탭별 추천 기준 안내 */
@@ -286,7 +287,8 @@ export default function PopularPlaces({
                             최근 한 달 후기 적음 · 방문 전 확인
                           </span>
                         ))}
-                      {place.searchHot && (
+                      {/* 작은 표시는 하나만: 유행 배지·새로 뜨는 곳이 있으면 검색 많음은 생략 */}
+                      {place.searchHot && !place.badge && !place.isNewHot && (
                         <span className="mt-1 w-fit rounded-full bg-surface px-2 py-0.5 text-[11px] font-bold text-ink-sub">
                           🔍 요즘 검색 많은 곳
                         </span>

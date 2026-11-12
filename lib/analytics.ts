@@ -21,7 +21,9 @@ export type AnalyticsEvent =
   | "midpoint_share_link"
   | "install_app"
   | "photo_swipe"
-  | "weather_indoor";
+  | "weather_indoor"
+  | "auto_course"
+  | "save_image";
 
 export function logEvent(event: AnalyticsEvent, data?: Record<string, string | number | boolean>) {
   try {

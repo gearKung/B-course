@@ -3,7 +3,7 @@ import { newStopKey } from "@/lib/course/reducer";
 import { buildSchedule, type Schedule } from "@/lib/course/schedule";
 import { encodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { CategoryId } from "@/lib/course/categories";
-import type { CourseStop, Place } from "@/lib/course/types";
+import type { CourseSnapshot, CourseStop, Place } from "@/lib/course/types";
 
 /**
  * 지역 페이지의 "반나절 데이트 코스 예시".
@@ -19,6 +19,8 @@ export type SampleCourse = {
   schedule: Schedule;
   /** 홈에서 이 코스를 그대로 여는 주소 */
   href: string;
+  /** 코스 만들기 화면에 바로 불러올 코스 (홈의 "코스 자동으로 짜기") */
+  snapshot: CourseSnapshot;
 };
 
 const START_TIME = "12:00";
@@ -76,9 +78,11 @@ export function buildSampleCourse(regionName: string, lists: Lists): SampleCours
     ...(s.alternates ? { alternates: s.alternates } : {}),
   }));
   const title = `${regionName} 반나절 데이트 코스`;
-  const encoded = encodeCourse({ title, stops, anchorKey: stops[0].key, startTime: START_TIME, travelPref: "transit" });
+  const snapshot: CourseSnapshot = { title, stops, anchorKey: stops[0].key, startTime: START_TIME, travelPref: "transit" };
+  const encoded = encodeCourse(snapshot);
   return {
     title,
+    snapshot,
     labels: steps.map((s) => s.label),
     schedule: buildSchedule(stops, START_TIME, "transit"),
     href: `/?${SHARE_PARAM}=${encoded}`,

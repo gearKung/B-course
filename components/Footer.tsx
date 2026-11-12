@@ -2,12 +2,13 @@ import Link from "next/link";
 import InstallApp from "@/components/InstallApp";
 import Logo from "@/components/Logo";
 import { PROVINCES } from "@/lib/course/regions";
-import { GLAMPING_AREAS } from "@/lib/glamping";
 import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 
 const LINKS = [
   { href: "/", label: "코스 만들기" },
   { href: "/midpoint", label: "약속 장소 중간 찾기" },
+  // 글램핑 지역별 페이지는 /glamping 목록에서 이어진다 (하단에 16개를 다 깔면 어수선해서)
+  { href: "/glamping", label: "글램핑 1박 2일" },
   { href: "/about", label: "서비스 소개·문의" },
   { href: "/privacy", label: "개인정보처리방침" },
   { href: "/terms", label: "이용약관" },
@@ -38,23 +39,8 @@ export default function Footer() {
         </nav>
       </div>
 
-      {/* 모든 페이지에서 지역 가이드로 이어지는 링크 (검색엔진이 지역 페이지를 찾는 경로) */}
+      {/* 모든 페이지에서 시·도 가이드로 이어지는 링크 (검색엔진이 지역 페이지를 찾는 경로, 세부 동네는 시·도 페이지에서) */}
       <nav aria-label="지역별 코스 가이드" className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6">
-        <p className="mb-2 text-xs font-semibold text-ink-muted">글램핑 1박 2일</p>
-        <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
-          <li>
-            <Link href="/glamping" className="inline-block py-1 text-ink-sub transition-colors hover:text-brand">
-              경기·강원·충청 글램핑
-            </Link>
-          </li>
-          {GLAMPING_AREAS.map((a) => (
-            <li key={a.id}>
-              <Link href={`/glamping/${a.id}`} className="inline-block py-1 text-ink-sub transition-colors hover:text-brand">
-                {a.name} 글램핑
-              </Link>
-            </li>
-          ))}
-        </ul>
         <p className="mb-2 text-xs font-semibold text-ink-muted">지역별 데이트 코스</p>
         <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
           {PROVINCES.map((p) => (

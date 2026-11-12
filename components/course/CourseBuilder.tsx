@@ -19,6 +19,7 @@ import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, RegionSel
 import { useIsDesktop } from "@/lib/course/use-media";
 import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 import { logEvent } from "@/lib/analytics";
+import { buildAutoCourse } from "@/lib/course/auto-course";
 
 type Props = {
   /** 공유 링크(?c=)로 진입한 경우 복원된 코스 */
@@ -166,6 +167,28 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
   /* ---------- 코스 편집 ---------- */
 
   const regionCenter = resolveRegionCenter(region.provinceId, region.hotspotId);
+  const popularRegion = { ...regionCenter, provinceId: region.provinceId, isHotspot: region.hotspotId !== null };
+
+  // 빈 코스에서 "코스 자동으로 짜기": 인기 장소로 점심 → 카페 → 산책 → 저녁 시간표를 채운다
+  const [autoBuilding, setAutoBuilding] = useState(false);
+  const [autoError, setAutoError] = useState<string | null>(null);
+  async function autoBuild() {
+    setAutoBuilding(true);
+    setAutoError(null);
+    try {
+      const course = await buildAutoCourse(popularRegion);
+      if (!course) {
+        setAutoError("이 지역에선 서로 가까운 장소를 충분히 찾지 못했어요. 세부 지역을 골라 다시 해 보세요.");
+        return;
+      }
+      act({ type: "load", course });
+      logEvent("auto_course", { region: region.hotspotId ?? region.provinceId });
+    } catch {
+      setAutoError("코스를 짜지 못했어요. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setAutoBuilding(false);
+    }
+  }
 
   // 피커 기준점: 앞뒤 장소 사이에 넣을 땐 두 장소의 중간 지점(두 동네 모두 검색),
   // 아니면 인접한 코스 장소, 없으면 선택한 지역 중심
@@ -257,6 +280,10 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
                 </p>
               )
             }
+            onAutoBuild={naverSearchEnabled ? autoBuild : undefined}
+            autoBuilding={autoBuilding}
+            autoError={autoError}
+            regionName={regionCenter.name}
             // 컴퓨터: 시간표 카드 아래 공유 버튼 / 휴대폰: 화면 아래 고정 막대(아래)
             footer={hasPlaces && isDesktop ? <ShareButtons state={state} siteUrl={siteUrl} variant="inline" /> : null}
           />
@@ -300,7 +327,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
 
       {naverSearchEnabled && (
         <PopularPlaces
-          region={{ ...regionCenter, provinceId: region.provinceId, isHotspot: region.hotspotId !== null }}
+          region={popularRegion}
           usedIds={usedIds}
           // 인기 장소에서 담으면 코스 맨 뒤에 붙으므로, 마지막 장소 기준으로 거리를 보여준다
           courseAnchor={mapStops.at(-1)?.place ?? null}

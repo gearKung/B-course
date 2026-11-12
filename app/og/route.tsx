@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { guardRequest } from "@/lib/api-guard";
+import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import { findGlampingArea } from "@/lib/glamping";
@@ -103,12 +104,100 @@ function midpointContent(encoded: string): Content | null {
   };
 }
 
+/* ---------- 인스타그램 스토리용 세로 이미지 (/og?c=...&format=story, 1080×1920) ---------- */
+
+const STORY_MAX_STOPS = 6;
+
+/** "서울 성동구 연무장길 8" → "성동구 연무장길" */
+const shortAddr = (address: string) => address.split(" ").slice(1, 3).join(" ");
+
+async function storyImage(encoded: string) {
+  const course = decodeCourse(encoded);
+  const stops = course?.stops.filter((s) => s.place) ?? [];
+  if (!course || stops.length === 0) return new Response("코스가 없어요", { status: 400 });
+
+  const startTime = course.startTime ?? "12:00";
+  const schedule = buildSchedule(course.stops, startTime, course.travelPref ?? "transit");
+  const items = schedule.items.slice(0, STORY_MAX_STOPS).map((it, i) => ({
+    time: course.startTime ? formatClock(it.arrive).text : `${i + 1}`,
+    name: it.stop.place.name,
+    sub: `${it.stop.place.category.split(" > ").slice(-1)[0]} · ${shortAddr(it.stop.place.address)}`,
+    planB: it.stop.alternates?.[0]?.name,
+    move: it.next && i < STORY_MAX_STOPS - 1 ? `${TRAVEL_LABELS[it.next.mode].label} ${formatMinutes(it.next.minutes)}` : null,
+  }));
+  const title = course.title || `${stops[0].place!.name} 코스`;
+  const more = schedule.items.length - items.length;
+
+  const allText = `B - Course bcourse.co.kr 에서 이 코스 열기 데이트 코스 Plan B 외 곳 ${title}${items.map((i) => `${i.time}${i.name}${i.sub}${i.planB ?? ""}${i.move ?? ""}`).join("")}0123456789`;
+  const [regular, bold] = await Promise.all([loadFont(allText, 500), loadFont(allText, 800)]);
+
+  return new ImageResponse(
+    (
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", padding: "120px 84px 110px", background: "linear-gradient(180deg, #ffffff 0%, #eef5ff 100%)", fontFamily: "Noto Sans KR" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+          <div style={{ width: 64, height: 64, borderRadius: 18, background: BRAND, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 36, fontWeight: 800 }}>B</div>
+          <div style={{ fontSize: 40, fontWeight: 800, color: INK }}>B - Course</div>
+          <div style={{ marginLeft: 8, padding: "8px 22px", borderRadius: 999, background: "#e8f3ff", color: BRAND, fontSize: 28, fontWeight: 800 }}>데이트 코스</div>
+        </div>
+
+        <div style={{ display: "flex", marginTop: 64, fontSize: 76, fontWeight: 800, color: INK, lineHeight: 1.2, letterSpacing: -2 }}>
+          {title.length > 24 ? `${title.slice(0, 23)}…` : title}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 72, flex: 1 }}>
+          {items.map((it, i) => (
+            <div key={i} style={{ display: "flex", gap: 28 }}>
+              <div style={{ display: "flex", width: 150, justifyContent: "flex-end", paddingTop: 6, fontSize: 40, fontWeight: 800, color: INK }}>{it.time}</div>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 28 }}>
+                <div style={{ width: 28, height: 28, marginTop: 14, borderRadius: 999, background: BRAND }} />
+                {it.move && <div style={{ width: 4, flex: 1, background: "#c9d6ea" }} />}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", flex: 1, paddingBottom: it.move ? 18 : 0 }}>
+                <div style={{ display: "flex", fontSize: 48, fontWeight: 800, color: INK }}>{it.name.length > 16 ? `${it.name.slice(0, 15)}…` : it.name}</div>
+                <div style={{ display: "flex", fontSize: 30, fontWeight: 500, color: MUTED, marginTop: 6 }}>{it.sub.length > 26 ? `${it.sub.slice(0, 25)}…` : it.sub}</div>
+                {it.planB && <div style={{ display: "flex", fontSize: 30, fontWeight: 500, color: SUB, marginTop: 6 }}>Plan B · {it.planB.length > 18 ? `${it.planB.slice(0, 17)}…` : it.planB}</div>}
+                {it.move && (
+                  <div style={{ display: "flex", marginTop: 18, marginBottom: 6, padding: "6px 20px", borderRadius: 999, background: "#ffffff", color: SUB, fontSize: 28, fontWeight: 500, alignSelf: "flex-start" }}>
+                    {it.move}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+          {more > 0 && <div style={{ display: "flex", marginLeft: 206, fontSize: 32, color: MUTED }}>외 {more}곳</div>}
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "center", padding: "26px 0", borderRadius: 32, background: BRAND, color: "white", fontSize: 38, fontWeight: 800 }}>
+          bcourse.co.kr 에서 이 코스 열기
+        </div>
+      </div>
+    ),
+    {
+      width: 1080,
+      height: 1920,
+      fonts: [
+        { name: "Noto Sans KR", data: regular, weight: 500, style: "normal" },
+        { name: "Noto Sans KR", data: bold, weight: 800, style: "normal" },
+      ],
+      headers: { "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800" },
+    },
+  );
+}
+
 export async function GET(req: NextRequest) {
   const blocked = guardRequest(req, "og");
   if (blocked) return blocked;
 
   const { searchParams } = req.nextUrl;
   const encoded = searchParams.get(SHARE_PARAM);
+  if (encoded && searchParams.get("format") === "story") {
+    try {
+      return await storyImage(encoded);
+    } catch (err) {
+      console.warn("[og] 스토리 이미지 생성 실패:", err instanceof Error ? err.message : err);
+      return new Response("이미지를 만들지 못했어요", { status: 500 });
+    }
+  }
   const region = searchParams.get("region");
   const glamping = searchParams.get("glamping");
   const midpoint = searchParams.get(MIDPOINT_PARAM);

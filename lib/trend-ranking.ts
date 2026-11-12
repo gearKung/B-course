@@ -134,7 +134,7 @@ async function buildReport(): Promise<TrendReport> {
 }
 
 // 계산 규칙을 바꾸면 키 버전을 올린다 (배포 즉시 새 규칙으로 다시 계산)
-const cachedReport = unstable_cache(buildReport, ["trend-report-v7"], { revalidate: DAY });
+const cachedReport = unstable_cache(buildReport, ["trend-report-v8"], { revalidate: DAY });
 
 let lastFailure = 0;
 

@@ -16,6 +16,12 @@ type Props = {
   notice?: ReactNode;
   /** 카드 맨 아래 (컴퓨터: 공유 버튼) */
   footer?: ReactNode;
+  /** 빈 코스일 때 "코스 자동으로 짜기" (없으면 버튼을 숨긴다) */
+  onAutoBuild?: () => void;
+  autoBuilding?: boolean;
+  autoError?: string | null;
+  /** 자동으로 짤 지역 이름 ("성수·서울숲") */
+  regionName?: string;
 };
 
 type Leg = TravelEstimate & { meters: number };
@@ -61,7 +67,7 @@ function Stepper({ value, onChange }: { value: number; onChange: (minutes: numbe
  * 시작 시각을 정하면 각 줄에 시각이 채워지고, 안 정하면 순서와 이동 시간만 보인다.
  * 장소 사이 "＋ 여기에 추가", 줄 끌어서 순서 바꾸기(컴퓨터), ⋯ 메뉴(순서·바꾸기·메모·삭제), Plan B 펼치기.
  */
-export default function CourseTimeline({ state, dispatch, notice, footer }: Props) {
+export default function CourseTimeline({ state, dispatch, notice, footer, onAutoBuild, autoBuilding = false, autoError = null, regionName }: Props) {
   const { stops, startTime, travelPref, anchorKey, focusedKey } = state;
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [stayKey, setStayKey] = useState<string | null>(null);
@@ -96,25 +102,46 @@ export default function CourseTimeline({ state, dispatch, notice, footer }: Prop
   if (stops.length === 0) {
     return (
       <section id="course" className="scroll-mt-24 rounded-card bg-white p-5 shadow-card">
-        <h2 className="mb-3 text-lg sm:mb-4 font-extrabold text-ink">내 코스</h2>
+        <h2 className="mb-1 text-lg font-extrabold text-ink">내 코스</h2>
+        <p className="mb-4 text-[13px] text-ink-muted">갈 곳을 담으면 이동 시간과 시간표가 자동으로 만들어지고, 링크 하나로 친구에게 보낼 수 있어요.</p>
         {notice}
-        <button
-          type="button"
-          onClick={() => insertAt(0)}
-          // 휴대폰: 한 줄짜리 낮은 버튼 (첫 화면에 아래 인기 장소 사진이 보이게) / 큰 화면: 가운데 정렬 큰 칸
-          className="group flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3.5 text-left text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand sm:flex-col sm:justify-center sm:rounded-card sm:px-5 sm:py-10 sm:text-center"
-        >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface transition-colors group-hover:bg-white sm:h-12 sm:w-12">
-            <PlusIcon className="h-5 w-5" />
-          </span>
-          <span className="flex min-w-0 flex-col gap-0.5 sm:items-center sm:gap-3">
-            <span className="text-base font-bold">첫 장소 담기</span>
-            <span className="text-[13px] sm:text-sm">
-              <span className="sm:hidden">메인 장소부터 골라요. 아래 인기 장소에서 담아도 돼요.</span>
-              <span className="hidden sm:inline">가고 싶은 메인 장소부터 골라요. 아래 인기 장소에서 바로 담아도 돼요.</span>
+        {/* 처음 온 사람이 바로 결과를 볼 수 있게: 자동으로 짜기(완성된 시간표) / 직접 담기 */}
+        <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
+          {onAutoBuild && (
+            <button
+              type="button"
+              onClick={onAutoBuild}
+              disabled={autoBuilding}
+              className="flex items-center gap-3 rounded-2xl bg-brand px-4 py-3.5 text-left text-white transition-colors hover:bg-brand-strong disabled:opacity-70 sm:px-5 sm:py-5"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-lg" aria-hidden="true">
+                {autoBuilding ? "…" : "✨"}
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-base font-bold">{autoBuilding ? "코스 짜는 중…" : `${regionName ?? "이 지역"} 코스 자동으로 짜기`}</span>
+                <span className="text-[13px] text-white/80">점심 → 카페 → 산책 → 저녁을 인기 장소로 채워 드려요</span>
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => insertAt(0)}
+            className="group flex items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3 text-left text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand sm:px-5 sm:py-4"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface transition-colors group-hover:bg-white">
+              <PlusIcon className="h-5 w-5" />
             </span>
-          </span>
-        </button>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-base font-bold">직접 첫 장소 담기</span>
+              <span className="text-[13px]">가고 싶은 곳부터 골라요. 아래 인기 장소에서 담아도 돼요.</span>
+            </span>
+          </button>
+        </div>
+        {autoError && (
+          <p role="status" className="mt-2 text-[13px] text-danger">
+            {autoError}
+          </p>
+        )}
       </section>
     );
   }

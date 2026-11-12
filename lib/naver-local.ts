@@ -493,6 +493,8 @@ const TREND_FOOD_CATEGORIES = new Set<CategoryId>(["cafe", "food", "bar"]);
 
 function isFoodPlace(place: Place) {
   const category = inferCategoryId(place.category);
+  // 햄버거·패스트푸드 체인은 "요즘 뜨는" 데이트 장소로 보여주지 않는다
+  if (/햄버거|패스트푸드/.test(place.category)) return false;
   return isRelevantPlace(place.category) && category !== null && TREND_FOOD_CATEGORIES.has(category);
 }
 

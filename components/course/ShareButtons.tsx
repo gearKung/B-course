@@ -96,6 +96,41 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
     }
   }
 
+  // 인스타그램 스토리용 세로 사진 (app/og/route.tsx의 format=story). 휴대폰은 공유 창(앨범 저장·인스타), 컴퓨터는 파일로 저장
+  const [savingImage, setSavingImage] = useState(false);
+  async function handleImage() {
+    if (savingImage) return;
+    setSavingImage(true);
+    logEvent("save_image", { places: places.length });
+    try {
+      const { url, title } = shareContent();
+      const res = await fetch(`/og${new URL(url).search}&format=story`);
+      if (!res.ok) throw new Error("image");
+      const blob = await res.blob();
+      const fileName = `${title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "코스"}.png`;
+      const file = new File([blob], fileName, { type: "image/png" });
+      if (isMobile() && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title });
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+        }
+      }
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+      flash("코스 사진을 저장했어요. 인스타그램 스토리에 올려 보세요!");
+    } catch {
+      flash("사진을 만들지 못했어요. 잠시 후 다시 시도해주세요");
+    } finally {
+      setSavingImage(false);
+    }
+  }
+
   function handleRoute() {
     if (!canRoute) {
       flash("장소를 2곳 이상 담으면 경로를 볼 수 있어요");
@@ -137,7 +172,28 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
         <button type="button" onClick={handleRoute} disabled={places.length === 0} className={`${base} flex-1 bg-[#00843d] text-white`}>
           {bar ? "지도 경로" : "네이버 지도 경로"}
         </button>
+        {bar && (
+          <button
+            type="button"
+            onClick={handleImage}
+            disabled={places.length === 0 || savingImage}
+            aria-label="코스를 사진으로 저장"
+            className={`${base} w-14 shrink-0 bg-surface text-ink-sub`}
+          >
+            {savingImage ? "…" : "사진"}
+          </button>
+        )}
       </div>
+      {!bar && (
+        <button
+          type="button"
+          onClick={handleImage}
+          disabled={places.length === 0 || savingImage}
+          className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold text-ink-sub transition-colors hover:bg-surface disabled:opacity-40"
+        >
+          {savingImage ? "사진 만드는 중…" : "📷 인스타 스토리용 사진으로 저장"}
+        </button>
+      )}
     </div>
   );
 }
