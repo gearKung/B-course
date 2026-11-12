@@ -23,7 +23,8 @@ export type AnalyticsEvent =
   | "photo_swipe"
   | "weather_indoor"
   | "auto_course"
-  | "save_image";
+  | "save_image"
+  | "fill_course";
 
 export function logEvent(event: AnalyticsEvent, data?: Record<string, string | number | boolean>) {
   try {

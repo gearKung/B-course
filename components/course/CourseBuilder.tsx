@@ -15,11 +15,19 @@ import { resolveRegionCenter } from "@/lib/course/regions";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { encodeCourse } from "@/lib/course/share";
 import { listSaved, loadDraft, loadSaved, removeSaved, saveDraft, upsertSaved, type SavedCourseEntry } from "@/lib/course/storage";
-import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, RegionSelection, SearchOrigin } from "@/lib/course/types";
+import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, Place, RegionSelection, SearchOrigin } from "@/lib/course/types";
 import { useIsDesktop } from "@/lib/course/use-media";
 import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 import { logEvent } from "@/lib/analytics";
 import { buildAutoCourse } from "@/lib/course/auto-course";
+import { fillCourse, planFill } from "@/lib/course/fill-course";
+
+const FILL_LABEL: Record<string, string> = { lunch: "점심", cafe: "카페", sight: "구경", dinner: "저녁" };
+/** "점심·카페" → "점심·카페를", "구경·저녁" → "구경·저녁을" (마지막 글자 받침에 맞춘 조사) */
+function withObjectParticle(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0 ? `${word}을` : `${word}를`;
+}
 
 type Props = {
   /** 공유 링크(?c=)로 진입한 경우 복원된 코스 */
@@ -174,6 +182,39 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
   // 빈 코스에서 "코스 자동으로 짜기": 인기 장소로 점심 → 카페 → 산책 → 저녁 시간표를 채운다
   const [autoBuilding, setAutoBuilding] = useState(false);
   const [autoError, setAutoError] = useState<string | null>(null);
+  // 담은 장소를 그대로 두고 빈 칸(점심·카페·구경·저녁)만 근처에서 채우기 (lib/course/fill-course.ts)
+  const fillPlan = planFill(state);
+  const [filling, setFilling] = useState(false);
+  async function fillAround() {
+    if (!fillPlan) return;
+    const mine = filledStops(state.stops).map((s) => s.place);
+    // 담은 장소들의 가운데에서, 첫 장소 주소(동네 이름)로 찾는다. 장소 고르기 추천과 같은 주소라 캐시를 같이 쓴다
+    const center = { lat: mine.reduce((a, p) => a + p.lat, 0) / mine.length, lng: mine.reduce((a, p) => a + p.lng, 0) / mine.length };
+    setFilling(true);
+    setAutoError(null);
+    try {
+      const lists = await Promise.all(
+        fillPlan.categories.map(async (category) => {
+          const params = new URLSearchParams({ lat: String(center.lat), lng: String(center.lng), area: mine[0].address, category, radius: "3000" });
+          const res = await fetch(`/api/places/nearby?${params}`);
+          const data = res.ok ? ((await res.json()) as { places?: Place[] }) : {};
+          return [category, data.places ?? []] as const;
+        }),
+      );
+      const course = fillCourse(state, Object.fromEntries(lists));
+      if (!course) {
+        setAutoError("담은 장소 근처(3km 안)에서 채울 곳을 찾지 못했어요. 직접 골라 담아 주세요.");
+        return;
+      }
+      act({ type: "load", course });
+      logEvent("fill_course", { places: mine.length });
+    } catch {
+      setAutoError("코스를 채우지 못했어요. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setFilling(false);
+    }
+  }
+
   /** 자동으로 짠 코스를 보고 있는지 (위에 "다른 코스로 다시 짜기"를 띄운다) */
   const [autoBuilt, setAutoBuilt] = useState(false);
   async function autoBuild() {
@@ -285,6 +326,21 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
                     {autoBuilding ? "다시 짜는 중…" : "🔀 다른 코스로 다시 짜기"}
                   </button>
                 </p>
+              ) : fillPlan && naverSearchEnabled ? (
+                <div className="mb-3 flex flex-col gap-2 rounded-xl bg-brand-soft/70 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between" role="status">
+                  <span className="text-[13px] text-ink-sub">
+                    담은 장소는 그대로 두고, 빠진 {withObjectParticle(fillPlan.missing.map((g) => FILL_LABEL[g]).join("·"))} 근처에서 채워 반나절 코스로 만들어 드려요.
+                    {autoError && <b className="mt-1 block font-semibold text-danger">{autoError}</b>}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={fillAround}
+                    disabled={filling}
+                    className="h-9 shrink-0 rounded-xl bg-brand px-3.5 text-sm font-bold text-white transition-colors hover:bg-brand-strong disabled:opacity-60"
+                  >
+                    {filling ? "채우는 중…" : "✨ 이 장소 넣어서 코스 채우기"}
+                  </button>
+                </div>
               ) : (
               restoredDraft && (
                 <p className="mb-3 flex flex-wrap items-center gap-x-2 rounded-xl bg-surface-soft px-3 py-2 text-[13px] text-ink-sub" role="status">
