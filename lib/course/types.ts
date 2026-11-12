@@ -25,6 +25,8 @@ export type Place = LatLng & {
   recentPosts?: number;
   /** 전체 후기는 적은데 대부분 최근 글인 곳 = 새로 생긴(뜨는) 곳 */
   isNewHot?: boolean;
+  /** 최근 한 달 네이버 검색량이 같은 목록에서 상위권인 곳 (홈 인기 장소에서만) */
+  searchHot?: boolean;
 };
 
 export type PlacePhoto = {

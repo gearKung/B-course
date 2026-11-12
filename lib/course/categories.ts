@@ -77,6 +77,8 @@ export function isRelevantPlace(categoryText: string, categoryId?: CategoryId) {
   if (categoryId === "food") {
     const inferred = inferCategoryId(categoryText);
     if (inferred === "cafe" || inferred === "bar") return false;
+    // 데이트·약속 코스 추천이라 햄버거·패스트푸드 체인은 맛집 추천에서 뺀다 (직접 검색해서 담는 건 그대로 가능)
+    if (/햄버거|패스트푸드/.test(categoryText)) return false;
   }
   // 키즈카페·애견카페 같은 놀이 공간은 "카페" 목록에서 뺀다 (데이트·약속 카페가 아님)
   if (categoryId === "cafe" && /키즈|놀이|애견카페|고양이카페|만화카페|보드게임카페|룸카페/.test(categoryText)) return false;

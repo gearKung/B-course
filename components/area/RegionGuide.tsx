@@ -217,7 +217,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
               <h2 className="text-lg font-bold text-ink">
                 {section.category.emoji} {sectionTitle(name, section)} 인기 순위
               </h2>
-              <p className="text-[13px] text-ink-muted">최근 한 달 동안 네이버 블로그 후기가 많은 순이에요.</p>
+              <p className="text-[13px] text-ink-muted">최근 한 달 블로그 후기 수와 네이버 리뷰 수를 함께 반영한 순위예요.</p>
             </div>
             {section.places.length === 0 ? (
               <p className="py-4 text-sm text-ink-muted">아직 찾은 장소가 없어요.</p>

@@ -2,6 +2,7 @@ import "server-only";
 import { distanceMeters } from "@/lib/course/geo";
 import { inferCategoryId, isRelevantPlace, MORE_KEYWORDS, type Category, type CategoryId } from "@/lib/course/categories";
 import { isInProvince } from "@/lib/course/regions";
+import { placeSearchVolumes } from "@/lib/search-volume";
 import type { Trend } from "@/lib/course/trends";
 import type { LatLng, Place, PlacePhoto, PlaceReview } from "@/lib/course/types";
 
@@ -302,9 +303,10 @@ export async function searchPopular(
   const relevant = ranked.filter((p) => isRelevantPlace(p.category, category.id));
   const candidates = limitPerBrand(withinArea(relevant, query));
   if (rerankPool <= 0) return candidates.slice(0, limit);
-  // 앞쪽 rerankPool곳만 최근 후기 수로 다시 줄 세우고, 나머지는 누적 리뷰 순서 그대로 뒤에 붙인다
+  // 앞쪽 rerankPool곳만 종합 점수(최근 후기·검색량·리뷰 수)로 다시 줄 세우고, 나머지는 누적 리뷰 순서 그대로 뒤에 붙인다
+  // 검색량(데이터랩)은 하루 한도가 작아 홈 인기 장소(wide)에서만
   const areaWords = query.area.split(/[\s·,|]+/).map((w) => normalize(w).replace(LOCATION_SUFFIX, "")).filter((w) => w.length >= 2);
-  const reranked = await rankByRecentMentions(candidates.slice(0, rerankPool), areaWords);
+  const reranked = await rankByRecentMentions(candidates.slice(0, rerankPool), areaWords, Boolean(wide));
   return [...reranked, ...candidates.slice(rerankPool)].slice(0, limit);
 }
 
@@ -423,8 +425,32 @@ async function recentMentions(place: Place, areaWords: string[]): Promise<{ rece
  * 누적 리뷰 순만 쓰면 몇 년 전부터 유명한 곳이 늘 위에 있어서, "요즘 많이 가는 곳"을 위로 올리려는 것.
  * 후기 세기에 실패한 곳(네이버 오류)은 맨 뒤로 보낸다.
  */
-async function rankByRecentMentions<T extends Place>(places: T[], areaWords: string[]): Promise<T[]> {
-  const scored: (T & { recentPosts?: number; isNewHot?: boolean })[] = [];
+/**
+ * 종합 순위 가중치 (합 1).
+ * - blog: 최근 한 달 블로그 후기 수 (요즘 실제로 가는 곳)
+ * - search: 최근 한 달 네이버 검색량 (데이터랩, 홈 인기 장소에서만)
+ * - review: 네이버 지도 리뷰 수 순위 (지역 검색 "리뷰 많은 순" 결과에서의 위치 = 누적 인기)
+ * 네이버 지도는 별점이 없어(키워드 리뷰만 공개) 평점은 반영할 수 없다.
+ */
+const WEIGHTS = { blog: 0.45, search: 0.35, review: 0.2 };
+const WEIGHTS_NO_SEARCH = { blog: 0.7, search: 0, review: 0.3 };
+/** 검색량 상위 이 비율 안이면 카드에 "검색 많은 곳" 표시 */
+const SEARCH_HOT_PERCENTILE = 0.75;
+
+/** 값마다 "몇 %의 다른 값보다 큰가" (0~1, 같으면 절반씩) */
+function percentiles(values: number[]) {
+  return values.map((v) => {
+    if (values.length <= 1) return 1;
+    const below = values.filter((x) => x < v).length;
+    const same = values.filter((x) => x === v).length - 1;
+    return (below + same / 2) / (values.length - 1);
+  });
+}
+
+async function rankByRecentMentions<T extends Place>(places: T[], areaWords: string[], withSearch = false): Promise<T[]> {
+  const scored: (T & { recentPosts?: number; isNewHot?: boolean; searchHot?: boolean })[] = [];
+  // 검색량은 블로그 세기와 동시에 받는다 (데이터랩은 4곳씩 묶어 한 번)
+  const volumesPromise = withSearch ? placeSearchVolumes(places.map((p) => p.name)).catch(() => new Map<string, number>()) : null;
   for (let i = 0; i < places.length; i += MENTION_CONCURRENCY) {
     const batch = places.slice(i, i + MENTION_CONCURRENCY);
     const results = await Promise.allSettled(batch.map((p) => recentMentions(p, areaWords)));
@@ -435,8 +461,23 @@ async function rankByRecentMentions<T extends Place>(places: T[], areaWords: str
       scored.push(r.status === "fulfilled" && r.value ? { ...p, recentPosts: r.value.recent, isNewHot: r.value.isNew } : p);
     });
   }
+  const volumes = (await volumesPromise) ?? new Map<string, number>();
+  const hasSearch = volumes.size > 0;
+  const w = hasSearch ? WEIGHTS : WEIGHTS_NO_SEARCH;
+
+  // 원래 순서 = 리뷰 많은 순 검색 결과가 앞 (searchPopular)
   const rank = new Map(places.map((p, i) => [p.id, i]));
-  return scored.sort((a, b) => (b.recentPosts ?? -1) - (a.recentPosts ?? -1) || rank.get(a.id)! - rank.get(b.id)!);
+  const blog = percentiles(scored.map((p) => p.recentPosts ?? -1));
+  const search = percentiles(scored.map((p) => volumes.get(p.name) ?? 0));
+  const review = percentiles(scored.map((p) => -rank.get(p.id)!));
+  const score = new Map(scored.map((p, i) => [p.id, w.blog * blog[i] + w.search * search[i] + w.review * review[i]]));
+
+  if (hasSearch) {
+    scored.forEach((p, i) => {
+      if ((volumes.get(p.name) ?? 0) > 0 && search[i] >= SEARCH_HOT_PERCENTILE) p.searchHot = true;
+    });
+  }
+  return scored.sort((a, b) => score.get(b.id)! - score.get(a.id)! || rank.get(a.id)! - rank.get(b.id)!);
 }
 
 /** 메뉴 유행(버터떡 등)은 여러 가게가 파니 트렌드당 최대 3곳, 브랜드 유행은 가장 가까운 1곳 */
