@@ -151,10 +151,10 @@ export default function MidpointFinder({ naverSearchEnabled, initialPoints, site
                   </ul>
                   <div className="flex flex-wrap gap-2">
                     <Link
-                      href={`/?region=${s.province.id}.${s.hotspot.id}`}
+                      href={`/?region=${s.province.id}.${s.hotspot.id}&auto=1`}
                       className="flex h-10 items-center rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand-strong"
                     >
-                      여기서 코스 만들기
+                      이 동네로 코스 짜기
                     </Link>
                     <Link
                       href={`/area/${s.province.id}/${s.hotspot.id}`}

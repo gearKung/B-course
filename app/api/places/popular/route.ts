@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { cachedJson, cleanParam, guardRequest, parseKoreanLatLng } from "@/lib/api-guard";
+import { cachedJson, cleanParam, guardRequest } from "@/lib/api-guard";
 import { getCategory } from "@/lib/course/categories";
 import { PROVINCES } from "@/lib/course/regions";
 import { searchPopular, searchTrending } from "@/lib/naver-local";
@@ -17,9 +17,23 @@ const TRENDING_LIMIT = 18;
 
 /**
  * GET /api/places/popular?lat=..&lng=..&area=홍대·연남&province=seoul&category=food&radius=5000
+ * (lat·lng·radius는 예전 주소와 캐시를 맞추려고 받기만 하고, 실제 좌표·반경은 area로 서버가 정한다)
  * 선택한 지역의 카테고리별 인기 장소 (리뷰 많은 순). category=trend면 요즘 뜨는 곳 (lib/course/trends.ts)
  * 지역 좌표가 고정이라 모든 사용자가 같은 주소로 부른다 → CDN 캐시 효과가 가장 크다.
  */
+/** 카테고리 인기 장소 캐시 시간(초) / 이보다 적게 찾으면 일부 검색이 빠진 것으로 보고 짧게 캐시 */
+const CATEGORY_TTL = 6 * 60 * 60;
+const PARTIAL_BELOW = 8;
+
+/** province=seoul&area=홍대·연남 → 그 동네(5km), area가 시·도 이름이면 시·도 전체(30km). 모르는 지역이면 null */
+function resolveArea(provinceId: string | null, area: string | undefined) {
+  const province = PROVINCES.find((p) => p.id === provinceId);
+  if (!province || !area) return null;
+  if (area === province.name) return { name: province.name, lat: province.lat, lng: province.lng, provinceId: province.id, isHotspot: false };
+  const hotspot = province.hotspots.find((h) => h.name === area);
+  return hotspot ? { name: hotspot.name, lat: hotspot.lat, lng: hotspot.lng, provinceId: province.id, isHotspot: true } : null;
+}
+
 /** 시·도 전체(반경 30km)일 때만: 그 시·도의 주요 동네 이름 ("홍대·연남" → "홍대") */
 function subAreasOf({ radius, provinceId }: { radius: number; provinceId?: string }) {
   if (radius < 30000 || !provinceId) return [];
@@ -32,32 +46,33 @@ export async function GET(req: NextRequest) {
   if (blocked) return blocked;
 
   const { searchParams } = req.nextUrl;
-  const center = parseKoreanLatLng(searchParams.get("lat"), searchParams.get("lng"));
-  const area = cleanParam(searchParams.get("area"), 40);
   const categoryParam = searchParams.get("category");
   const category = getCategory(categoryParam);
   const isTrend = categoryParam === "trend";
-  const radius = Number(searchParams.get("radius"));
-  const province = searchParams.get("province");
-
-  if (!center || !area || (!category && !isTrend)) {
+  // 지역은 정해 둔 시·도/동네만 받는다. 이름·좌표·반경을 자유롭게 받으면 값을 조금씩 바꿔 캐시를 피하며
+  // 네이버 하루 한도를 태울 수 있어서, 좌표·반경은 서버가 지역표(PROVINCES)에서 정한다
+  const region = resolveArea(searchParams.get("province"), cleanParam(searchParams.get("area"), 40));
+  if (!region || (!category && !isTrend)) {
     return Response.json({ error: "지역과 카테고리가 필요합니다" }, { status: 400 });
   }
   const query = {
-    center,
-    area,
-    radius: RADIUS_OPTIONS.includes(radius) ? radius : RADIUS_OPTIONS[0],
+    center: { lat: region.lat, lng: region.lng },
+    area: region.name,
+    radius: region.isHotspot ? RADIUS_OPTIONS[0] : RADIUS_OPTIONS[1],
     // 선택한 시·도 주소인 곳만 (경기 전체 반경이 서울까지 닿아도 서울 매장은 제외)
-    provinceId: PROVINCES.some((p) => p.id === province) ? province! : undefined,
+    provinceId: region.provinceId,
   };
 
   try {
     // 요즘 뜨는 곳: 트렌드 후보 중 최근 네이버 검색량이 많이 오른 순 (lib/trend-ranking.ts)
     // 카테고리는 검색어를 늘려 넓게 찾고(searchPopular의 wide), 화면에선 8곳씩 옆으로 넘겨 본다
+    // 카테고리 순위는 자주 바뀌지 않아 6시간 캐시 (예전엔 1시간이라 같은 지역을 하루 24번 다시 검색했다)
     const places = category
-      ? await searchPopular(category, query, POPULAR_LIMIT, undefined, RERANK_POOL, { subAreas: subAreasOf(query) })
+      ? await searchPopular(category, query, POPULAR_LIMIT, CATEGORY_TTL, RERANK_POOL, { subAreas: subAreasOf(query) })
       : await searchTrending(await getRankedTrends(), query, TRENDING_LIMIT);
-    return cachedJson({ places }, 60 * 60);
+    // 결과가 너무 적으면 초당 한도 등으로 일부 검색이 빠졌을 수 있어 CDN에 오래 두지 않는다 (곧 다시 시도)
+    const ttl = places.length < PARTIAL_BELOW ? 5 * 60 : category ? CATEGORY_TTL : 60 * 60;
+    return cachedJson({ places }, ttl);
   } catch (err) {
     const message = err instanceof Error ? err.message : "인기 장소를 불러오지 못했습니다";
     return Response.json({ error: message }, { status: 500 });

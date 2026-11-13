@@ -15,8 +15,14 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = req.nextUrl;
   const center = parseKoreanLatLng(searchParams.get("lat"), searchParams.get("lng"));
-  // 두 장소 사이 추천은 "앞 주소|뒤 주소"라 길다
-  const area = cleanParam(searchParams.get("area"), 200);
+  // 두 장소 사이 추천은 "앞 주소|뒤 주소"라 길다. 동네는 2개까지, 각 60자까지만 (값을 바꿔 가며 캐시를 피하는 호출 줄이기)
+  const rawArea = cleanParam(searchParams.get("area"), 200);
+  const area = rawArea
+    ?.split("|")
+    .slice(0, 2)
+    .map((a) => a.trim().slice(0, 60))
+    .filter(Boolean)
+    .join("|");
   const category = getCategory(searchParams.get("category"));
   const radius = Number(searchParams.get("radius"));
 

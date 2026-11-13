@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import VoteBoard from "@/components/vote/VoteBoard";
 import { getPoll, isPollEnabled } from "@/lib/poll-store";
@@ -7,14 +8,16 @@ import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 // 투표는 친구끼리 보는 페이지라 검색에 올리지 않고, 표가 계속 바뀌므로 매번 새로 읽는다
 export const dynamic = "force-dynamic";
 
-async function loadPoll(id: string) {
+/** 메타데이터와 본문이 같은 요청에서 저장소를 한 번만 읽도록 (React cache) */
+const loadPoll = cache(async (id: string) => {
   if (!isPollEnabled()) return null;
   return getPoll(id).catch(() => null);
-}
+});
 
 export async function generateMetadata({ params }: PageProps<"/vote/[id]">): Promise<Metadata> {
   const poll = await loadPoll((await params).id);
-  if (!poll) return { title: "투표를 찾을 수 없어요", robots: { index: false, follow: false } };
+  // canonical: null → 레이아웃의 홈 대표 주소("/")를 물려받지 않게 (투표 페이지는 검색 제외)
+  if (!poll) return { title: "투표를 찾을 수 없어요", robots: { index: false, follow: false }, alternates: { canonical: null } };
   const title = `🗳️ ${poll.title} 투표`;
   const description = "어디가 좋은지 골라 주세요. 친구들 투표 결과가 실시간으로 모여요.";
   const image = ogImage({ c: poll.course });
@@ -22,6 +25,7 @@ export async function generateMetadata({ params }: PageProps<"/vote/[id]">): Pro
     title: { absolute: `${title} | ${SITE_NAME}` },
     description,
     robots: { index: false, follow: false },
+    alternates: { canonical: null },
     openGraph: { type: "website", locale: "ko_KR", siteName: SITE_NAME, title, description, url: `/vote/${poll.id}`, images: [image] },
     twitter: { card: "summary_large_image", title, description, images: [image.url] },
   };

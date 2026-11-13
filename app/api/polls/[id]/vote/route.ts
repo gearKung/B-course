@@ -26,7 +26,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/polls/[id]/
     const picks = cleanPicks(body?.picks, pollStops(course));
     if (Object.keys(picks).length === 0) return Response.json({ error: "장소를 하나 이상 골라 주세요" }, { status: 400 });
 
-    const ok = await saveVote(id, voterId, { name, picks, at: Date.now() });
+    const ok = await saveVote(id, poll.createdAt, voterId, { name, picks, at: Date.now() });
     if (!ok) return Response.json({ error: `한 투표에는 ${MAX_VOTERS}명까지 참여할 수 있어요` }, { status: 409 });
     return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {

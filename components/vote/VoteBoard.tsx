@@ -8,8 +8,9 @@ import { NAME_MAX, OTHER, pollStops, resultCourseUrl, tally, type Picks, type Po
 
 type Props = { initial: PollData; siteUrl: string };
 
-/** 결과 새로고침 간격 (친구들이 투표하는 동안 열어 두면 자동으로 바뀐다) */
+/** 결과 새로고침 간격 (친구들이 투표하는 동안 열어 두면 자동으로 바뀐다) / 이만큼 아무 변화가 없으면 새로고침을 멈춘다 */
 const REFRESH_MS = 10_000;
+const IDLE_STOP_MS = 30 * 60_000;
 const VOTER_KEY = "bcourse:voter:v1";
 const NAME_KEY = "bcourse:voter-name:v1";
 const picksKey = (id: string) => `bcourse:poll:${id}:picks`;
@@ -69,10 +70,25 @@ export default function VoteBoard({ initial, siteUrl }: Props) {
   }, [poll.id]);
 
   useEffect(() => {
+    // 탭이 보일 때만, 표 수가 30분 동안 그대로면 멈춘다 (열어 둔 채 잊어도 저장소를 계속 부르지 않게)
+    let lastChange = Date.now();
+    let lastCount = -1;
     const timer = setInterval(async () => {
       if (document.hidden) return;
+      if (Date.now() - lastChange > IDLE_STOP_MS) {
+        clearInterval(timer);
+        return;
+      }
       const res = await fetch(`/api/polls/${poll.id}`).catch(() => null);
-      if (res?.ok) setPoll((await res.json()) as PollData);
+      if (!res?.ok) return;
+      const fresh = (await res.json().catch(() => null)) as PollData | null;
+      if (!fresh) return;
+      const count = fresh.votes.reduce((sum, v) => sum + v.at, 0);
+      if (count !== lastCount) {
+        lastCount = count;
+        lastChange = Date.now();
+      }
+      setPoll(fresh);
     }, REFRESH_MS);
     return () => clearInterval(timer);
   }, [poll.id]);

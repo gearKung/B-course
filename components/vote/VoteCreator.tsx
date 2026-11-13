@@ -5,6 +5,7 @@ import { logEvent } from "@/lib/analytics";
 import { encodeCourse } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
 import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-share";
+import { rememberPoll } from "@/lib/my-polls";
 import { pollStops } from "@/lib/poll";
 
 type Props = { state: CourseState; siteUrl: string };
@@ -19,11 +20,14 @@ export default function VoteCreator({ state, siteUrl }: Props) {
   const [link, setLink] = useState<string | null>(null);
   const [linkFor, setLinkFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  // 안내 문구는 만든 그 코스에만 보인다 (코스를 고치면 예전 "복사했어요" 문구가 남지 않게)
+  const [note, setNote] = useState<{ text: string; for: string } | null>(null);
   const [kakao, setKakao] = useState<KakaoSdk | null>(null);
 
   const snapshot = { title: state.title, stops: state.stops, anchorKey: state.anchorKey, startTime: state.startTime, travelPref: state.travelPref };
   const encoded = encodeCourse(snapshot);
+  const message = note && note.for === encoded ? note.text : null;
+  const setMessage = (text: string | null) => setNote(text ? { text, for: encoded } : null);
   const stops = pollStops(snapshot);
   const title = state.title || `${stops[0]?.stop.place.name ?? ""} 코스`;
   const withPlanB = stops.filter((s) => s.options.length > 1).length;
@@ -49,6 +53,8 @@ export default function VoteCreator({ state, siteUrl }: Props) {
       const data = (await res.json()) as { id?: string; error?: string };
       if (!res.ok || !data.id) throw new Error(data.error ?? "투표를 만들지 못했어요");
       setLink(`${siteUrl.replace(/\/+$/, "")}/vote/${data.id}`);
+      // 홈 "내가 만든 투표"에서 다시 찾을 수 있게
+      rememberPoll({ id: data.id, title, createdAt: Date.now() });
       setLinkFor(encoded);
       logEvent("poll_create", { places: stops.length, planB: withPlanB });
     } catch (err) {

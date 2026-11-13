@@ -35,7 +35,11 @@ const SPOT_CATEGORY = /축제|행사|팝업|백화점|쇼핑몰|복합쇼핑|아
 /** 이름·업종에 크리스마스가 있어도 데이트 장소가 아닌 곳 */
 const NOT_A_SPOT = /조명|디스플레이|기업|조경|꽃집|꽃배달|패션|도매|인테리어|소품|생활용품|제조/;
 const isSpot = (p: Place) => SPOT_CATEGORY.test(p.category) && !NOT_A_SPOT.test(p.category);
-const EVIDENCE: Trend = { keyword: "크리스마스", label: "크리스마스", searchTerms: ["트리", "일루미네이션", "연말"] };
+/**
+ * 명소 근거: 블로그 글에 장소 이름과 "크리스마스"가 함께 나와야 한다.
+ * (예전엔 "트리"도 받아서 "페이스트리"·"스트리트" 같은 말에 걸렸다 — 페이지 설명과 다르게)
+ */
+const EVIDENCE: Trend = { keyword: "크리스마스", label: "크리스마스" };
 const SPOTS_PER_AREA = 4;
 const DINNER_PER_AREA = 4;
 
@@ -73,8 +77,10 @@ export async function getChristmasAreas(): Promise<ChristmasArea[]> {
       return { province, hotspot, spots, dinner };
     }),
   );
+  // 한 동네라도 실패하면(초당 한도 등) 오류로 끝낸다 → 하루 갱신(ISR) 때는 전에 만든 온전한 페이지를 계속 보여준다
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed) throw failed.reason;
   const ok = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  if (ok.length === 0 && results.length > 0) throw (results[0] as PromiseRejectedResult).reason;
   // 붙어 있는 동네(명동·종로)는 같은 명소가 겹치므로 앞 동네에 나온 곳은 뒤에서 뺀다
   const shown = new Set<string>();
   for (const area of ok) {
@@ -87,6 +93,7 @@ export async function getChristmasAreas(): Promise<ChristmasArea[]> {
 
 /** 11월~12월에만 홈에서 크게 보여준다 */
 export function isChristmasSeason(now = new Date()) {
-  const month = now.getMonth() + 1;
+  // 서버(Vercel)는 세계 표준시라 한국 시간(+9시간)으로 바꿔 달을 본다
+  const month = new Date(now.getTime() + 9 * 3600_000).getUTCMonth() + 1;
   return month === 11 || month === 12;
 }

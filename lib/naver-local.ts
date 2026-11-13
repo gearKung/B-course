@@ -59,6 +59,25 @@ async function hubGet<T>(api: "local" | "image" | "blog", params: Record<string,
   return (await hubSearch<T>(api, params, revalidate)).items;
 }
 
+/**
+ * 서버 하나에서 동시에 보내는 네이버 검색 수 상한.
+ * 크리스마스(8개 동네 × 2)·지역 페이지(카테고리 4개 × 동시 4)처럼 여러 함수가 각자 동시에 부르면
+ * 한순간에 수십 건이 몰려 초당 한도(429)에 걸리고, 빠진 결과가 하루 동안 캐시된다. 모든 호출이 이 줄을 같이 선다.
+ */
+const HUB_MAX_IN_FLIGHT = 6;
+let hubInFlight = 0;
+const hubWaiters: (() => void)[] = [];
+
+async function acquireHubSlot() {
+  while (hubInFlight >= HUB_MAX_IN_FLIGHT) await new Promise<void>((resolve) => hubWaiters.push(resolve));
+  hubInFlight += 1;
+}
+
+function releaseHubSlot() {
+  hubInFlight -= 1;
+  hubWaiters.shift()?.();
+}
+
 /** 검색 결과 + 전체 결과 수(total). 블로그 글 수를 셀 때 total이 필요하다 */
 async function hubSearch<T>(
   api: "local" | "image" | "blog",
@@ -76,13 +95,18 @@ async function hubSearch<T>(
 
   // 한꺼번에 많이 부르면 네이버가 초당 한도로 429를 돌려준다 → 잠깐 쉬었다가 최대 2번 다시 시도
   let res: Response;
-  for (let attempt = 0; ; attempt++) {
-    res = await fetch(url, {
-      headers: { "X-NCP-APIGW-API-KEY-ID": clientId, "X-NCP-APIGW-API-KEY": clientSecret },
-      next: { revalidate },
-    });
-    if (res.status !== 429 || attempt >= RATE_LIMIT_RETRIES) break;
-    await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) + Math.random() * 300));
+  await acquireHubSlot();
+  try {
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch(url, {
+        headers: { "X-NCP-APIGW-API-KEY-ID": clientId, "X-NCP-APIGW-API-KEY": clientSecret },
+        next: { revalidate },
+      });
+      if (res.status !== 429 || attempt >= RATE_LIMIT_RETRIES) break;
+      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) + Math.random() * 300));
+    }
+  } finally {
+    releaseHubSlot();
   }
 
   if (!res.ok) {

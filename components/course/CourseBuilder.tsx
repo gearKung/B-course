@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import NaverMap, { type MapStop } from "@/components/map/NaverMap";
 import ControlBar from "@/components/course/ControlBar";
@@ -8,6 +9,7 @@ import PlacePickerSheet from "@/components/course/PlacePickerSheet";
 import PopularPlaces from "@/components/course/PopularPlaces";
 import SavedCourses from "@/components/course/SavedCourses";
 import ShareButtons from "@/components/course/ShareButtons";
+import MyPolls from "@/components/vote/MyPolls";
 import VoteCreator from "@/components/vote/VoteCreator";
 import Sheet from "@/components/ui/Sheet";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
@@ -39,6 +41,8 @@ type Props = {
   naverSearchEnabled: boolean;
   /** 친구 투표 저장소가 연결돼 있으면 코스 아래 "친구들과 투표로 정하기"를 보여준다 */
   pollsEnabled?: boolean;
+  /** ?auto=1 (중간 지점 찾기·크리스마스 등에서 "이 동네로 코스 자동으로 짜기"): 들어오자마자 그 지역 코스를 자동으로 짠다 */
+  autoStart?: boolean;
   /** 공유 링크에 쓸 대표 주소 (배포: https://www.bcourse.co.kr) */
   siteUrl: string;
 };
@@ -71,7 +75,27 @@ function pickerTitle(target: PickerTarget, stops: CourseState["stops"]) {
   return `${target.index}번과 ${target.index + 1}번 사이에 추가`;
 }
 
-export default function CourseBuilder({ sharedCourse, initialRegion, naverSearchEnabled, siteUrl, pollsEnabled = false }: Props) {
+/** 같은 탭에서 이 동네를 방금(10분 안) 자동으로 짰는지 — 뒤로/앞으로 갔다 와도 코스를 다시 짜지 않게 */
+const AUTO_GUARD_MS = 10 * 60_000;
+function recentlyAutoBuilt(key: string) {
+  try {
+    return Date.now() - Number(sessionStorage.getItem(key) ?? 0) < AUTO_GUARD_MS;
+  } catch {
+    return false;
+  }
+}
+function markAutoBuilt(key: string) {
+  try {
+    sessionStorage.setItem(key, String(Date.now()));
+  } catch {
+    // 저장 못 해도 자동 짜기는 된다
+  }
+}
+
+export default function CourseBuilder({ sharedCourse, initialRegion, naverSearchEnabled, siteUrl, pollsEnabled = false, autoStart = false }: Props) {
+  const router = useRouter();
+  /** 자동 짜기 전에 저장 안 된 만들던 코스를 "내 코스"에 보관했는지 (안내용) */
+  const [keptDraft, setKeptDraft] = useState(false);
   // 친구가 보낸 링크로 들어왔는지 (새로 만들기 전까지 안내를 띄운다)
   const [fromShare, setFromShare] = useState(Boolean(sharedCourse));
   const [state, dispatch] = useReducer(courseReducer, sharedCourse, (shared) => {
@@ -112,6 +136,30 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
     const list = listSaved();
     setSavedList(list);
     if (sharedCourse) return;
+    if (autoStart && naverSearchEnabled) {
+      // 다른 페이지에서 "이 동네로 코스 자동으로 짜기"로 왔으면 그 동네 코스를 새로 짠다.
+      // 주소의 auto=1은 라우터로 지운다 (history.replaceState만 쓰면 뒤로/앞으로 갈 때 Next가 auto=1 화면을 다시 그려 또 짠다)
+      const url = new URL(window.location.href);
+      url.searchParams.delete("auto");
+      router.replace(url.pathname + url.search + url.hash, { scroll: false });
+      // 같은 탭에서 방금 짠 동네면(뒤로/앞으로·다시 들어옴) 다시 짜지 않고 만들던 코스를 보여준다
+      const guardKey = `bcourse:auto-built:${url.searchParams.get("region") ?? ""}`;
+      if (!recentlyAutoBuilt(guardKey)) {
+        markAutoBuilt(guardKey);
+        // 저장하지 않은 만들던 코스가 있으면 지우지 않고 "내 코스"에 보관해 둔다
+        const draft = loadDraft();
+        if (draft && draft.course.stops.some((s) => s.place)) {
+          const savedVersion = draft.savedId ? list.find((e) => e.id === draft.savedId)?.data : null;
+          if (savedVersion !== encodeCourse(draft.course)) {
+            upsertSaved(draft.course, draft.region, null);
+            setSavedList(listSaved());
+            setKeptDraft(true);
+          }
+        }
+        void autoBuild().then(() => document.getElementById("course")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        return;
+      }
+    }
     const draft = loadDraft();
     if (!draft) return;
     // 지역 가이드에서 특정 지역을 골라 들어왔으면 만들던 코스는 이어 가되 지역은 그쪽으로
@@ -283,6 +331,18 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
 
   const filled = filledStops(stops);
   const hasPlaces = mapStops.length > 0;
+
+  // 휴대폰 아래 고정 공유 막대(약 71px + 아이폰 홈 표시줄)만큼 페이지 맨 아래에 여백을 둔다.
+  // 막대 바로 위에만 여백을 두면 그 뒤에 오는 인기 장소·하단 메뉴의 끝부분이 막대에 가려진다
+  const showShareBar = hasPlaces && !isDesktop;
+  useEffect(() => {
+    if (!showShareBar) return;
+    const previous = document.body.style.paddingBottom;
+    document.body.style.paddingBottom = "calc(76px + env(safe-area-inset-bottom))";
+    return () => {
+      document.body.style.paddingBottom = previous;
+    };
+  }, [showShareBar]);
   const schedule = startTime && hasPlaces ? buildSchedule(stops, startTime, travelPref) : null;
   // 설정 줄 요약: "3곳 · 총 5.4km · 14:00~18:29" (1박 2일이면 "~ 둘째 날 14:35")
   const summary = hasPlaces
@@ -334,7 +394,8 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
                 </p>
               ) : autoBuilt && hasPlaces ? (
                 <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-brand-soft/70 px-3 py-2 text-[13px] text-ink-sub" role="status">
-                  ✨ 인기 장소로 자동으로 짠 코스예요. 장소를 바꾸거나 빼도 돼요.
+                  ✨ 인기 장소로 자동으로 짠 코스예요. 장소를 바꾸거나 빼도 돼요{pollsEnabled ? ". 아래에서 친구들에게 투표를 보낼 수 있어요." : "."}
+                  {keptDraft && " 만들던 코스는 '내 코스'에 보관했어요."}
                   <button type="button" onClick={autoBuild} disabled={autoBuilding} className="font-bold text-brand hover:underline disabled:opacity-50">
                     {autoBuilding ? "다시 짜는 중…" : "🔀 다른 코스로 다시 짜기"}
                   </button>
@@ -417,6 +478,9 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
           </button>
         ))}
 
+      {/* 내가 만든 투표 (있을 때만). 투표 링크를 잃어버려도 여기서 결과를 다시 본다 */}
+      {pollsEnabled && <MyPolls />}
+
       {naverSearchEnabled && (
         <PopularPlaces
           region={popularRegion}
@@ -436,10 +500,9 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
         </Card>
       )}
 
-      {/* 휴대폰: 공유 버튼을 화면 아래에 고정 (그만큼 아래 여백) */}
+      {/* 휴대폰: 공유 버튼을 화면 아래에 고정 (그만큼의 여백은 페이지 맨 아래(body)에 둔다 — 아래 effect) */}
       {hasPlaces && !isDesktop && (
         <>
-          <div aria-hidden="true" className="h-16" />
           <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-white/95 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur">
             <div className="mx-auto max-w-xl">
               <ShareButtons state={state} siteUrl={siteUrl} variant="bar" />

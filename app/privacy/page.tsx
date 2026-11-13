@@ -4,7 +4,7 @@ import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "개인정보처리방침",
-  description: `${SITE_NAME}가 이용자 정보를 어떻게 다루는지 안내합니다. 회원가입 없이 이용하며, 만든 코스는 이용자 브라우저에만 저장됩니다.`,
+  description: `${SITE_NAME}가 이용자 정보를 어떻게 다루는지 안내합니다. 회원가입 없이 이용하며, 만든 코스는 이용자 브라우저에만 저장되고 친구 투표(코스·이름·고른 장소)만 서버에 30일 동안 보관됩니다.`,
   alternates: { canonical: "/privacy" },
 };
 

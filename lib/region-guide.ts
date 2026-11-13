@@ -77,9 +77,10 @@ export async function getGuideSections(ref: RegionRef): Promise<GuideSection[]> 
   const results = await Promise.allSettled(
     categories.map((category) => searchPopular(category, query, PLACES_PER_SECTION, GUIDE_REVALIDATE, RERANK_POOL)),
   );
-  if (results.every((r) => r.status === "rejected")) {
-    throw (results[0] as PromiseRejectedResult).reason;
-  }
+  // 한 카테고리라도 실패하면(초당 한도 등) 오류로 끝낸다 → 하루 갱신(ISR) 때 빈 칸이 생긴 페이지를 하루 동안 저장하지 않고
+  // 전에 만든 온전한 페이지를 계속 보여준다 (처음 만드는 페이지면 다음 방문 때 다시 시도)
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed) throw failed.reason;
   return categories.map((category, i) => {
     const r = results[i];
     return { category, places: r.status === "fulfilled" ? r.value : [] };

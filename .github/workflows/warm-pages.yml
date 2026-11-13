@@ -1,0 +1,38 @@
+# 배포가 끝나면 사이트맵의 모든 페이지를 한 번씩 열어 미리 만들어 둔다 (예열).
+#
+# 지역·글램핑 페이지는 누군가 처음 열 때 네이버에서 정보를 모아 만들고(ISR), 배포할 때마다 새로 만들어야 한다.
+# 그래서 배포 직후 첫 방문자와 검색 로봇이 3~8초짜리 느린 페이지를 만나게 된다.
+# 배포가 끝나자마자 여기서 먼저 열어 두면, 사람과 검색 로봇은 이미 만들어진 빠른 페이지를 받는다.
+# (네이버 검색 결과는 하루 캐시라 예열이 네이버 호출을 크게 늘리지 않는다)
+name: Warm pages after deploy
+
+on:
+  # Vercel이 GitHub에 배포 상태를 알려 준다 (Production 배포 성공일 때만 실행)
+  deployment_status:
+  # Actions 탭에서 직접 실행할 수도 있다
+  workflow_dispatch:
+
+jobs:
+  warm:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Warm every page in the sitemap
+        env:
+          SITE: https://www.bcourse.co.kr
+        run: |
+          # 도메인이 새 배포로 바뀔 시간을 조금 준다
+          sleep 15
+          curl -fsS "$SITE/sitemap.xml" | grep -oE '<loc>[^<]+' | sed 's/<loc>//' > urls.txt
+          echo "pages: $(wc -l < urls.txt)"
+          # 한 페이지씩, 사이에 1초 쉬기: 지역 페이지 하나가 이미 네이버를 동시에 여러 번 부르므로
+          # 여러 페이지를 함께 열면 초당 한도(429)에 걸려 빈 칸 있는 페이지가 만들어질 수 있다. 느린 페이지는 최대 90초 기다린다
+          while read -r url; do
+            curl -s -o /dev/null -m 90 -w "%{http_code} %{time_total}s $url\n" "$url" | tee -a result.txt
+            sleep 1
+          done < urls.txt
+          echo "slow (>3s): $(awk '$2+0 > 3' result.txt | wc -l)"
+          echo "errors: $(grep -vc '^200 ' result.txt || true)"

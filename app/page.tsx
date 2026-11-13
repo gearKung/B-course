@@ -69,6 +69,22 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         <h1 className="text-[22px] font-extrabold leading-snug tracking-tight text-ink sm:text-[26px]">
           {sharedCourse ? sharedCourse.title || "친구가 보낸 코스" : "만날 곳부터 갈 곳까지, 코스로 한 번에"}
         </h1>
+        {/* 처음 온 사람에게 사이트로 할 수 있는 일을 3단계로 (친구 투표는 코스를 만들기 전엔 안 보여서 여기서 알린다) */}
+        {!sharedCourse && (
+          <ol aria-label="이렇게 써요" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-sub">
+            {[
+              "코스 짜기 (자동·직접)",
+              isPollEnabled() ? "친구에게 투표 보내기" : "친구에게 링크 보내기",
+              "결과대로 확정·길찾기",
+            ].map((step, i, all) => (
+              <li key={step} className="flex items-center gap-1.5">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[11px] font-bold text-white">{i + 1}</span>
+                <span className="font-semibold">{step}</span>
+                {i < all.length - 1 && <span aria-hidden="true" className="text-ink-muted">→</span>}
+              </li>
+            ))}
+          </ol>
+        )}
         {/* 11~12월: 크리스마스 페이지로 가는 한 줄 배너 */}
         {!sharedCourse && isChristmasSeason() && (
           <Link
@@ -85,6 +101,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         initialRegion={initialRegion}
         naverSearchEnabled={isNaverSearchEnabled()}
         pollsEnabled={isPollEnabled()}
+        autoStart={!sharedCourse && initialRegion !== null && params.auto === "1"}
         siteUrl={SITE_URL}
       />
 

@@ -54,6 +54,11 @@ async function redis(commands: Command[]): Promise<unknown[]> {
           return memoryHash.get(k)?.size ?? 0;
         case "HEXISTS":
           return memoryHash.get(k)?.has(String(args[0])) ? 1 : 0;
+        case "INCR": {
+          const next = Number(memory.get(k) ?? 0) + 1;
+          memory.set(k, String(next));
+          return next;
+        }
         default:
           return 1; // EXPIRE 등은 메모리에선 무시
       }
@@ -79,7 +84,27 @@ function newId() {
   return [...bytes].map((b) => chars[b % chars.length]).join("");
 }
 
-export async function createPoll(course: string, title: string): Promise<string> {
+/** 투표 만들기 상한: 같은 IP 한 시간 / 사이트 전체 하루 (저장소가 장난으로 가득 차지 않게) */
+const CREATE_PER_IP_HOUR = 10;
+const CREATE_PER_DAY = 2000;
+
+export class PollLimitError extends Error {}
+
+/** 한국 날짜 "20261113" (하루 상한 키) */
+const kstDay = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
+
+export async function createPoll(course: string, title: string, ip: string): Promise<string> {
+  const ipKey = `ratelimit:poll-create:${ip.replace(/[^0-9a-fA-F:.]/g, "").slice(0, 45) || "unknown"}`;
+  const dayKey = `polls:created:${kstDay()}`;
+  const [ipCount, , dayCount] = await redis([
+    ["INCR", ipKey],
+    ["EXPIRE", ipKey, 3600, "NX"],
+    ["INCR", dayKey],
+    ["EXPIRE", dayKey, 26 * 3600, "NX"],
+  ]);
+  if (Number(ipCount) > CREATE_PER_IP_HOUR) throw new PollLimitError("투표를 너무 많이 만들었어요. 한 시간 뒤에 다시 시도해주세요");
+  if (Number(dayCount) > CREATE_PER_DAY) throw new PollLimitError("오늘 만들 수 있는 투표가 모두 찼어요. 내일 다시 시도해주세요");
+
   const id = newId();
   const meta = JSON.stringify({ course, title, createdAt: Date.now() });
   await redis([["SET", `poll:${id}`, meta, "EX", POLL_TTL_SECONDS]]);
@@ -107,8 +132,11 @@ export async function getPoll(id: string): Promise<PollData | null> {
   return { id, course, title, createdAt, votes };
 }
 
-/** 투표하기(같은 투표자 ID면 고쳐 쓰기). 인원이 꽉 찼으면 false */
-export async function saveVote(id: string, voterId: string, vote: PollVote): Promise<boolean> {
+/**
+ * 투표하기(같은 투표자 ID면 고쳐 쓰기). 인원이 꽉 찼으면 false.
+ * 표도 투표를 만든 날부터 30일에 함께 지워지도록 만든 시각 기준으로 만료를 건다 (투표할 때마다 30일이 늘어나지 않게)
+ */
+export async function saveVote(id: string, createdAt: number, voterId: string, vote: PollVote): Promise<boolean> {
   const key = `poll:${id}:votes`;
   const [count, exists] = await redis([
     ["HLEN", key],
@@ -117,7 +145,7 @@ export async function saveVote(id: string, voterId: string, vote: PollVote): Pro
   if (!exists && Number(count) >= MAX_VOTERS) return false;
   await redis([
     ["HSET", key, voterId, JSON.stringify(vote)],
-    ["EXPIRE", key, POLL_TTL_SECONDS],
+    ["EXPIREAT", key, Math.ceil(createdAt / 1000) + POLL_TTL_SECONDS],
   ]);
   return true;
 }

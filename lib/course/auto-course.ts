@@ -32,7 +32,10 @@ async function popular(region: AutoRegion, category: CategoryId | "trend"): Prom
 
 /** 코스를 못 만들면(장소가 너무 적음) null. avoidFirst: 방금 코스의 첫 장소 (다시 짜기에서 같은 시작을 피함) */
 export async function buildAutoCourse(region: AutoRegion, avoidFirst?: string): Promise<CourseSnapshot | null> {
-  const [trending, ...lists] = await Promise.all([popular(region, "trend"), ...CATEGORIES.map((c) => popular(region, c))]);
+  // 처음 보는 지역이면 요청마다 네이버를 여러 번 부르므로 5개를 한꺼번에 보내지 않고 2개씩 나눠 부른다 (초당 한도 보호)
+  const lists: Place[][] = [];
+  for (let i = 0; i < CATEGORIES.length; i += 2) lists.push(...(await Promise.all(CATEGORIES.slice(i, i + 2).map((c) => popular(region, c)))));
+  const trending = await popular(region, "trend");
   const byCategory = Object.fromEntries(CATEGORIES.map((c, i) => [c, lists[i]])) as Record<CategoryId, Place[]>;
   // 요즘 뜨는 카페는 카페 목록 맨 앞에, 식당은 중간(4번째)에 섞는다.
   // 식당까지 맨 앞에 두면 점심이 늘 유행 식당(오마카세 등)으로 시작해 오히려 단조로워진다
