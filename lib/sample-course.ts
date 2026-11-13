@@ -35,11 +35,31 @@ type Lists = Partial<Record<CategoryId, Place[]>>;
 const SHUFFLE_NEAREST = 3;
 const SHUFFLE_FIRST_POOL = 8;
 
+/**
+ * 코스 틀의 한 칸: 이름, 찾을 업종, 비 오는 날 Plan B로 붙일 업종(선택),
+ * 근처에 그 업종이 없을 때 대신 찾을 업종(선택: 야경 명소가 없는 동네면 공원 밤산책 등)
+ */
+export type CourseStep = { label: string; categoryId: CategoryId; planB?: CategoryId; fallback?: CategoryId };
+
+/** 기본 반나절 코스: 점심 → 카페 → 산책·구경(비 오면 실내) → 저녁 */
+export const DEFAULT_STEPS: CourseStep[] = [
+  { label: "점심", categoryId: "food" },
+  { label: "카페", categoryId: "cafe" },
+  { label: "산책·구경", categoryId: "tour", planB: "culture" },
+  { label: "저녁", categoryId: "food" },
+];
+
 export type SampleOptions = {
   /** 있으면 매번 다른 코스: 첫 장소는 상위권에서 순위가 높을수록 자주, 다음 장소는 가까운 몇 곳 중 하나 */
   random?: () => number;
   /** 첫 장소로 고르지 않을 곳 (방금 짠 코스와 같은 시작을 피하려고) */
   avoidFirst?: Set<string>;
+  /** 코스 틀 (데이트 유형 테스트 결과마다 다르다). 없으면 기본 반나절 코스 */
+  steps?: CourseStep[];
+  /** 시작 시각 (야경형은 오후부터 등) */
+  startTime?: string;
+  /** 코스 제목 (없으면 "○○ 반나절 데이트 코스") */
+  title?: string;
 };
 
 function nearest(from: Place, candidates: Place[] | undefined, used: Set<string>, random?: () => number) {
@@ -67,31 +87,34 @@ function pickWeighted(list: Place[], random: () => number) {
 }
 
 export function buildSampleCourse(regionName: string, lists: Lists, options: SampleOptions = {}): SampleCourse | null {
-  const { random, avoidFirst } = options;
-  const firstPool = (lists.food ?? []).slice(0, SHUFFLE_FIRST_POOL).filter((p) => !avoidFirst?.has(p.id));
-  const lunch = random ? (firstPool.length ? pickWeighted(firstPool, random) : lists.food?.[0]) : lists.food?.[0];
-  if (!lunch) return null;
+  const { random, avoidFirst, steps: template = DEFAULT_STEPS } = options;
+  const startTime = options.startTime ?? START_TIME;
+  const [firstStep, ...restSteps] = template;
+  const firstList = lists[firstStep.categoryId] ?? [];
+  const firstPool = firstList.slice(0, SHUFFLE_FIRST_POOL).filter((p) => !avoidFirst?.has(p.id));
+  const first = random ? (firstPool.length ? pickWeighted(firstPool, random) : firstList[0]) : firstList[0];
+  if (!first) return null;
 
-  const used = new Set([lunch.id]);
-  const steps: { place: Place; label: string; categoryId: CategoryId; alternates?: Place[] }[] = [{ place: lunch, label: "점심", categoryId: "food" }];
-  const add = (label: string, categoryId: CategoryId) => {
+  const used = new Set([first.id]);
+  const steps: { place: Place; label: string; categoryId: CategoryId; alternates?: Place[] }[] = [
+    { place: first, label: firstStep.label, categoryId: firstStep.categoryId },
+  ];
+  for (const step of restSteps) {
+    // 바로 앞 장소에서 가까운 곳 (못 찾으면 그 칸은 건너뛴다)
     const prev = steps[steps.length - 1].place;
-    const place = nearest(prev, lists[categoryId], used, random);
-    if (!place) return null;
+    let categoryId = step.categoryId;
+    let place = nearest(prev, lists[categoryId], used, random);
+    if (!place && step.fallback) {
+      categoryId = step.fallback;
+      place = nearest(prev, lists[categoryId], used, random);
+    }
+    if (!place) continue;
     used.add(place.id);
-    const step = { place, label, categoryId };
-    steps.push(step);
-    return step;
-  };
-
-  add("카페", "cafe");
-  const walk = add("산책·구경", "tour");
-  if (walk) {
-    const indoor = nearest(walk.place, lists.culture, used, random);
-    if (indoor) Object.assign(walk, { alternates: [indoor] });
+    const indoor = step.planB ? nearest(place, lists[step.planB], used, random) : null;
+    if (indoor) used.add(indoor.id);
+    steps.push({ place, label: step.label, categoryId, ...(indoor ? { alternates: [indoor] } : {}) });
   }
-  add("저녁", "food");
-  if (steps.length < 3) return null;
+  if (steps.length < Math.min(3, template.length)) return null;
 
   const stops: CourseStop[] = steps.map((s) => ({
     key: newStopKey(),
@@ -100,14 +123,14 @@ export function buildSampleCourse(regionName: string, lists: Lists, options: Sam
     memo: s.alternates ? "비 오면 Plan B 실내 장소로" : "",
     ...(s.alternates ? { alternates: s.alternates } : {}),
   }));
-  const title = `${regionName} 반나절 데이트 코스`;
-  const snapshot: CourseSnapshot = { title, stops, anchorKey: stops[0].key, startTime: START_TIME, travelPref: "transit" };
+  const title = options.title ?? `${regionName} 반나절 데이트 코스`;
+  const snapshot: CourseSnapshot = { title, stops, anchorKey: stops[0].key, startTime, travelPref: "transit" };
   const encoded = encodeCourse(snapshot);
   return {
     title,
     snapshot,
     labels: steps.map((s) => s.label),
-    schedule: buildSchedule(stops, START_TIME, "transit"),
+    schedule: buildSchedule(stops, startTime, "transit"),
     href: `/?${SHARE_PARAM}=${encoded}`,
   };
 }

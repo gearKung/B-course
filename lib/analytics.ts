@@ -27,7 +27,12 @@ export type AnalyticsEvent =
   | "fill_course"
   | "poll_create"
   | "poll_share"
-  | "poll_vote";
+  | "poll_vote"
+  | "test_start"
+  | "test_complete"
+  | "test_course"
+  | "test_open_course"
+  | "test_share";
 
 export function logEvent(event: AnalyticsEvent, data?: Record<string, string | number | boolean>) {
   try {

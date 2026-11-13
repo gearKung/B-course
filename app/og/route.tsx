@@ -4,6 +4,7 @@ import { guardRequest } from "@/lib/api-guard";
 import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
+import { findDateType } from "@/lib/date-test";
 import { findGlampingArea } from "@/lib/glamping";
 import { decodeMidpoint, findMeetingSpots, MIDPOINT_PARAM, toMidpointPeople } from "@/lib/midpoint";
 import { findRegion, regionFullName } from "@/lib/region-guide";
@@ -184,12 +185,78 @@ async function storyImage(encoded: string) {
   );
 }
 
+/* ---------- 데이트 유형 테스트 결과 카드 (/og?test=dessert, 스토리용은 &format=story) ---------- */
+
+function testContent(id: string): Content | null {
+  if (id === "intro") {
+    return { badge: "💘 데이트 유형 테스트", title: "나의 데이트 유형은?\n1분 테스트", lines: ["결과에 딱 맞는 데이트 코스까지 짜 드려요"] };
+  }
+  const type = findDateType(id);
+  if (!type) return null;
+  return { badge: "💘 데이트 유형 테스트", title: `나의 데이트 유형은
+${type.emoji} ${type.name}`, lines: [type.tagline, type.traits.join("  ")] };
+}
+
+async function storyTestImage(id: string) {
+  const type = findDateType(id);
+  if (!type) return new Response("유형이 없어요", { status: 400 });
+  const match = findDateType(type.match);
+  const allText = `B - Course bcourse.co.kr/test 나도 테스트하기 나의 데이트 유형은 찰떡궁합 데이트 유형 테스트 ${type.name}${type.tagline}${type.description}${type.traits.join("")}${match?.name ?? ""}`;
+  const [regular, bold] = await Promise.all([loadFont(allText, 500), loadFont(allText, 800)]);
+  return new ImageResponse(
+    (
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", padding: "130px 90px 120px", background: "linear-gradient(180deg, #fff5f7 0%, #eef5ff 100%)", fontFamily: "Noto Sans KR" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <div style={{ width: 56, height: 56, borderRadius: 16, background: BRAND, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 32, fontWeight: 800 }}>B</div>
+          <div style={{ fontSize: 36, fontWeight: 800, color: INK }}>B - Course</div>
+        </div>
+        <div style={{ display: "flex", marginTop: 110, fontSize: 40, fontWeight: 500, color: SUB }}>나의 데이트 유형은</div>
+        <div style={{ display: "flex", marginTop: 40, fontSize: 220 }}>{type.emoji}</div>
+        <div style={{ display: "flex", marginTop: 30, fontSize: 92, fontWeight: 800, color: INK, letterSpacing: -2 }}>{type.name}</div>
+        <div style={{ display: "flex", marginTop: 24, fontSize: 42, fontWeight: 500, color: BRAND }}>{type.tagline}</div>
+        <div style={{ display: "flex", marginTop: 56, fontSize: 36, fontWeight: 500, color: SUB, textAlign: "center", lineHeight: 1.55, maxWidth: 860 }}>{type.description}</div>
+        <div style={{ display: "flex", gap: 16, marginTop: 52 }}>
+          {type.traits.map((t) => (
+            <div key={t} style={{ display: "flex", padding: "12px 28px", borderRadius: 999, background: "white", color: INK, fontSize: 34, fontWeight: 800 }}>{t}</div>
+          ))}
+        </div>
+        {match && (
+          <div style={{ display: "flex", marginTop: 64, fontSize: 36, fontWeight: 500, color: SUB }}>
+            찰떡궁합 · {match.emoji} {match.name}
+          </div>
+        )}
+        <div style={{ display: "flex", marginTop: "auto", padding: "26px 60px", borderRadius: 32, background: BRAND, color: "white", fontSize: 40, fontWeight: 800 }}>
+          bcourse.co.kr/test 에서 나도 테스트하기
+        </div>
+      </div>
+    ),
+    {
+      width: 1080,
+      height: 1920,
+      fonts: [
+        { name: "Noto Sans KR", data: regular, weight: 500, style: "normal" },
+        { name: "Noto Sans KR", data: bold, weight: 800, style: "normal" },
+      ],
+      headers: { "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800" },
+    },
+  );
+}
+
 export async function GET(req: NextRequest) {
   const blocked = guardRequest(req, "og");
   if (blocked) return blocked;
 
   const { searchParams } = req.nextUrl;
   const encoded = searchParams.get(SHARE_PARAM);
+  const test = searchParams.get("test");
+  if (test && searchParams.get("format") === "story") {
+    try {
+      return await storyTestImage(test);
+    } catch (err) {
+      console.warn("[og] 테스트 이미지 생성 실패:", err instanceof Error ? err.message : err);
+      return new Response("이미지를 만들지 못했어요", { status: 500 });
+    }
+  }
   if (encoded && searchParams.get("format") === "story") {
     try {
       return await storyImage(encoded);
@@ -204,6 +271,7 @@ export async function GET(req: NextRequest) {
   const season = searchParams.get("season");
   const content =
     (encoded && courseContent(encoded)) ||
+    (test && testContent(test)) ||
     (season === "christmas" && {
       badge: "🎄 크리스마스 · 연말 데이트",
       title: "크리스마스 데이트 코스\n트리·일루미네이션 명소",

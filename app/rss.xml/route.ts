@@ -1,4 +1,5 @@
 import { PROVINCES } from "@/lib/course/regions";
+import { DATE_TYPES } from "@/lib/date-test";
 import { GLAMPING_AREAS } from "@/lib/glamping";
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 
@@ -45,6 +46,18 @@ function items(): Item[] {
     }),
   ]);
   const tools: Item[] = [
+    {
+      title: "데이트 유형 테스트 · 나에게 맞는 데이트 코스 추천",
+      path: "/test",
+      description: "질문 8개로 알아보는 나의 데이트 유형. 결과에 맞는 실제 데이트 코스를 동네별로 바로 짜 드려요.",
+      category: "데이트 유형 테스트",
+    },
+    ...DATE_TYPES.map((t) => ({
+      title: `${t.emoji} ${t.name} · 데이트 유형 테스트 결과`,
+      path: `/test/${t.id}`,
+      description: `${t.tagline}. ${t.description}`,
+      category: "데이트 유형 테스트",
+    })),
     {
       title: "약속 장소 중간 지점 찾기 · 친구와 만나기 좋은 곳 추천",
       path: "/midpoint",

@@ -85,6 +85,19 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             ))}
           </ol>
         )}
+        {/* 방문자를 가장 많이 데려오는 유형 테스트: 첫 화면에 크게 */}
+        {!sharedCourse && (
+          <Link
+            href="/test"
+            className="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#ff5f8f] to-[#3182f6] px-4 py-3 text-white shadow-card transition-opacity hover:opacity-95"
+          >
+            <span className="flex min-w-0 flex-col">
+              <span className="text-[15px] font-extrabold">💘 1분 데이트 유형 테스트</span>
+              <span className="truncate text-[13px] text-white/85">나는 어떤 데이트를 좋아할까? 결과에 맞는 코스까지 짜 드려요</span>
+            </span>
+            <span className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-sm font-extrabold text-[#ff5f8f]">시작 →</span>
+          </Link>
+        )}
         {/* 11~12월: 크리스마스 페이지로 가는 한 줄 배너 */}
         {!sharedCourse && isChristmasSeason() && (
           <Link

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { PROVINCES } from "@/lib/course/regions";
+import { DATE_TYPES } from "@/lib/date-test";
 import { GLAMPING_AREAS } from "@/lib/glamping";
 import { SITE_URL } from "@/lib/site";
 
@@ -30,6 +31,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
   }));
   const tools: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/midpoint`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.8 },
+    // 데이트 유형 테스트 + 결과 8개 (결과 페이지마다 유형 설명·코스가 있어 검색에도 걸린다)
+    { url: `${SITE_URL}/test`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.9 },
+    ...DATE_TYPES.map((t) => ({ url: `${SITE_URL}/test/${t.id}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.6 })),
     // 시즌 페이지: 명소가 매일 갱신된다
     { url: `${SITE_URL}/christmas`, lastModified: now, changeFrequency: "daily" as const, priority: 0.9 },
   ];

@@ -24,7 +24,11 @@ export default function Header() {
             <span className="md:hidden">중간 찾기</span>
             <span className="hidden md:inline">중간 지점 찾기</span>
           </Link>
-          <Link href="/glamping" className={navLink}>
+          {/* 휴대폰은 자리가 좁아 글램핑 대신 유형 테스트(방문자를 가장 많이 데려오는 기능)를 보여준다 */}
+          <Link href="/test" className={`${navLink} font-bold text-[#ff5f8f] hover:text-[#ff5f8f]`}>
+            💘 테스트
+          </Link>
+          <Link href="/glamping" className={`${navLink} hidden sm:block`}>
             글램핑
           </Link>
         </nav>

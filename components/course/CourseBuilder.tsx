@@ -277,7 +277,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
     try {
       // 다시 짤 땐 방금 코스와 같은 곳에서 시작하지 않게
       const currentFirst = autoBuilt ? (filledStops(state.stops)[0]?.place.id ?? undefined) : undefined;
-      const course = await buildAutoCourse(popularRegion, currentFirst);
+      const course = await buildAutoCourse(popularRegion, { avoidFirst: currentFirst });
       if (!course) {
         setAutoError("이 지역에선 서로 가까운 장소를 충분히 찾지 못했어요. 세부 지역을 골라 다시 해 보세요.");
         return;

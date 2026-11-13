@@ -18,6 +18,7 @@ export default function HomeGuideLinks() {
     .map((p) => ({ id: p.id, name: p.name, spots: p.hotspots.map((h) => ({ id: h.id, name: h.name })) }));
 
   const features: Feature[] = [
+    { href: "/test", title: "💘 데이트 유형 테스트", desc: "1분 만에 내 데이트 유형과 딱 맞는 코스 받기" },
     ...(isChristmasSeason()
       ? [{ href: "/christmas", title: "크리스마스 데이트 코스", desc: "트리·일루미네이션 명소와 기념일 레스토랑" }]
       : []),
@@ -27,7 +28,7 @@ export default function HomeGuideLinks() {
 
   return (
     <>
-      <section aria-label="다른 기능" className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="다른 기능" className="grid gap-3 sm:grid-cols-2">
         {features.map((f) => (
           <Link
             key={f.href}

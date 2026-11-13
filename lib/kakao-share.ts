@@ -53,7 +53,16 @@ export function shareCourseToKakao(
     url,
     imageUrl,
     buttonTitle = "코스 보기",
-  }: { title: string; description: string; url: string; imageUrl: string; buttonTitle?: string },
+    buttons,
+  }: {
+    title: string;
+    description: string;
+    url: string;
+    imageUrl: string;
+    buttonTitle?: string;
+    /** 버튼을 2개까지 따로 정할 때 (예: 테스트 결과 "결과 보기" + "나도 테스트하기") */
+    buttons?: { title: string; url: string }[];
+  },
 ) {
   const link = { mobileWebUrl: url, webUrl: url };
   kakao.Share.sendDefault({
@@ -66,6 +75,8 @@ export function shareCourseToKakao(
       imageHeight: 630,
       link,
     },
-    buttons: [{ title: buttonTitle, link }],
+    buttons: buttons?.length
+      ? buttons.slice(0, 2).map((b) => ({ title: b.title, link: { mobileWebUrl: b.url, webUrl: b.url } }))
+      : [{ title: buttonTitle, link }],
   });
 }
