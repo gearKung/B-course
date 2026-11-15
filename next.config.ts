@@ -20,6 +20,8 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   // 응답에 "Next.js로 만든 사이트" 표시를 붙이지 않는다 (공격자에게 주는 힌트 줄이기)
   poweredByHeader: false,
+  // 크리스마스·지역 페이지는 배포 때 네이버 검색을 수십 번 불러서 기본 60초를 넘길 수 있다
+  staticPageGenerationTimeout: 180,
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },

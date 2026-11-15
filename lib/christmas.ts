@@ -78,8 +78,9 @@ export async function getChristmasAreas(): Promise<ChristmasArea[]> {
     }),
   );
   // 한 동네라도 실패하면(초당 한도 등) 오류로 끝낸다 → 하루 갱신(ISR) 때는 전에 만든 온전한 페이지를 계속 보여준다
+  // 단, 배포(빌드) 때는 아직 이전 페이지가 없어서 오류를 내면 배포 전체가 실패한다 → 빌드 때만 성공한 동네만으로 만든다
   const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-  if (failed) throw failed.reason;
+  if (failed && process.env.NEXT_PHASE !== "phase-production-build") throw failed.reason;
   const ok = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   // 붙어 있는 동네(명동·종로)는 같은 명소가 겹치므로 앞 동네에 나온 곳은 뒤에서 뺀다
   const shown = new Set<string>();
