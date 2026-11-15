@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { logEvent } from "@/lib/analytics";
+import { useShortUrl } from "@/lib/use-short-url";
 import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-share";
 import type { MidpointPoint } from "@/lib/midpoint";
 
@@ -17,7 +18,9 @@ type Props = {
 const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 /** 중간 지점 결과를 단톡방에 보내는 버튼: 카카오톡 공유 · 링크 복사 */
-export default function MidpointShare({ url, siteUrl, points, top }: Props) {
+export default function MidpointShare({ url: longUrl, siteUrl, points, top }: Props) {
+  // 보낼 주소는 짧은 링크(/s/…)로 (미리 만들어 두고, 아직 없으면 긴 주소)
+  const url = useShortUrl(longUrl) ?? longUrl;
   const [toast, setToast] = useState<string | null>(null);
   const [kakao, setKakao] = useState<KakaoSdk | null>(null);
 
@@ -45,7 +48,8 @@ export default function MidpointShare({ url, siteUrl, points, top }: Props) {
     if (!kakao) return;
     logEvent("midpoint_share_kakao", { people: points.length });
     // 공유 링크와 같은 ?p= 로 미리보기 이미지를 만든다 (app/og/route.tsx)
-    const imageUrl = `${siteUrl.replace(/\/+$/, "")}/og${new URL(url).search}`;
+    // 미리보기 이미지는 결과 내용이 담긴 긴 주소(?p=)로 만든다
+    const imageUrl = `${siteUrl.replace(/\/+$/, "")}/og${new URL(longUrl).search}`;
     try {
       shareCourseToKakao(kakao, { title, description: `${from} · 사람마다 걸리는 시간과 2·3위도 확인해 보세요`, url, imageUrl, buttonTitle: "결과 보기" });
     } catch {

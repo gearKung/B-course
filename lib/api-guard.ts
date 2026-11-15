@@ -14,7 +14,7 @@ import type { NextRequest } from "next/server";
  * 완전히 막으려면 Upstash Redis 같은 공유 저장소로 카운터를 옮기면 된다.
  */
 
-export type Endpoint = "search" | "nearby" | "popular" | "photos" | "reviews" | "trends" | "og" | "weather" | "poll" | "poll-create";
+export type Endpoint = "search" | "nearby" | "popular" | "photos" | "reviews" | "trends" | "og" | "weather" | "poll" | "poll-create" | "short";
 
 /** perMinute: IP당 분당 요청 수 / cost: 요청 1번에 드는 대략적인 네이버 API 호출 수 */
 const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
@@ -39,6 +39,8 @@ const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
   poll: { perMinute: 40, cost: 0 },
   // 투표 만들기는 따로 더 빡빡하게 (저장소에 30일 남으므로). 시간·하루 상한은 저장소에서도 센다 (lib/poll-store.ts)
   "poll-create": { perMinute: 5, cost: 0 },
+  // 짧은 공유 링크 만들기 (코스를 고칠 때마다 미리 만들어 두므로 넉넉하게)
+  short: { perMinute: 30, cost: 0 },
 };
 
 /** IP 하나가 하루에 쓸 수 있는 네이버 호출 수. 많이 쓰는 사용자도 하루 ~700 정도라 여유 있게 */

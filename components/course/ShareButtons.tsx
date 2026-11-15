@@ -8,6 +8,7 @@ import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { buildShareUrl } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
 import { logEvent } from "@/lib/analytics";
+import { useShortUrl } from "@/lib/use-short-url";
 import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-share";
 
 type Props = {
@@ -51,8 +52,13 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
     setTimeout(() => setToast(null), 2200);
   }
 
+  // 카톡·메신저에 보낼 주소는 짧은 링크(/s/…)로. 미리 만들어 두고, 아직 없으면 긴 주소를 그대로 쓴다
+  const longUrl = places.length > 0 ? buildShareUrl(siteUrl, state) : null;
+  const shortUrl = useShortUrl(longUrl);
+
   function shareContent() {
-    const url = buildShareUrl(siteUrl, state);
+    const long = longUrl ?? buildShareUrl(siteUrl, state);
+    const url = shortUrl ?? long;
     const title = state.title || `${places[0]?.name ?? ""} 코스`;
     // "15:00 2. 카페 어니언 (Plan B: 카페 레이어드, 블루보틀)" — 시간표를 짰을 때만 시각을 붙인다
     const schedule = state.startTime ? buildSchedule(state.stops, state.startTime, state.travelPref) : null;
@@ -61,15 +67,15 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
       const time = schedule?.items[i] ? `${formatClock(schedule.items[i].arrive).text} ` : "";
       return `${time}${i + 1}. ${place.name}${planB}`;
     });
-    return { url, title, text: `${title}\n${lines.join("\n")}` };
+    return { url, long, title, text: `${title}\n${lines.join("\n")}` };
   }
 
   function handleKakao() {
     if (!kakao) return;
     logEvent("share_kakao", { places: places.length });
-    const { url, title } = shareContent();
-    // 공유 링크와 같은 ?c= 로 미리보기 이미지를 만든다 (app/og/route.tsx)
-    const imageUrl = `${siteUrl.replace(/\/+$/, "")}/og${new URL(url).search}`;
+    const { url, long, title } = shareContent();
+    // 미리보기 이미지는 코스 내용이 담긴 긴 주소(?c=)로 만든다 (app/og/route.tsx)
+    const imageUrl = `${siteUrl.replace(/\/+$/, "")}/og${new URL(long).search}`;
     try {
       shareCourseToKakao(kakao, { title, description: places.map((p) => p.name).join(" → "), url, imageUrl });
     } catch {
@@ -103,8 +109,8 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
     setSavingImage(true);
     logEvent("save_image", { places: places.length });
     try {
-      const { url, title } = shareContent();
-      const res = await fetch(`/og${new URL(url).search}&format=story`);
+      const { long, title } = shareContent();
+      const res = await fetch(`/og${new URL(long).search}&format=story`);
       if (!res.ok) throw new Error("image");
       const blob = await res.blob();
       const fileName = `${title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "코스"}.png`;
