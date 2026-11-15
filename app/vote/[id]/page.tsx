@@ -41,7 +41,7 @@ export default async function VotePage({ params }: PageProps<"/vote/[id]">) {
       <header className="flex flex-col gap-2">
         <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">🗳️ 친구 투표</span>
         <h1 className="text-[22px] font-extrabold leading-snug tracking-tight text-ink sm:text-[26px]">{poll.title}</h1>
-        <p className="text-[15px] leading-6 text-ink-sub">장소마다 가고 싶은 곳을 고르고 이름을 적어 투표해 주세요. 다시 들어와서 표를 고칠 수도 있어요.</p>
+        <p className="text-[15px] leading-6 text-ink-sub">장소마다 가고 싶은 곳을 고르고 이름을 적어 투표해 주세요. 📍지도 버튼으로 어떤 곳인지 바로 볼 수 있고, 다시 들어와서 표를 고칠 수도 있어요.</p>
       </header>
       <VoteBoard initial={poll} siteUrl={SITE_URL} />
     </main>

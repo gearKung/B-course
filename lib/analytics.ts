@@ -28,6 +28,7 @@ export type AnalyticsEvent =
   | "poll_create"
   | "poll_share"
   | "poll_vote"
+  | "poll_open_map"
   | "test_start"
   | "test_complete"
   | "test_course"

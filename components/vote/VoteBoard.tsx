@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { logEvent } from "@/lib/analytics";
+import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
+import type { Place } from "@/lib/course/types";
 import { decodeCourse } from "@/lib/course/share";
 import { NAME_MAX, OTHER, pollStops, resultCourseUrl, tally, type Picks, type PollData } from "@/lib/poll";
 
@@ -144,7 +146,17 @@ export default function VoteBoard({ initial, siteUrl }: Props) {
       <ol className="flex flex-col gap-3">
         {stops.map((s, i) => {
           const t = tallies[i];
-          const options = [...s.options.map((p, j) => ({ choice: j, label: p.name, sub: p.category.split(" > ").slice(-1)[0], planB: j > 0 })), { choice: OTHER, label: "다른 데 가요", sub: "여긴 패스", planB: false }];
+          const options: { choice: number; label: string; sub: string; planB: boolean; place?: Place }[] = [
+            ...s.options.map((p, j) => ({
+              choice: j,
+              label: p.name,
+              // 어떤 곳인지 바로 알 수 있게 업종 · 동네
+              sub: [p.category.split(" > ").slice(-1)[0], p.address.split(" ").slice(1, 3).join(" ")].filter(Boolean).join(" · "),
+              planB: j > 0,
+              place: p,
+            })),
+            { choice: OTHER, label: "다른 데 가요", sub: "여긴 패스", planB: false },
+          ];
           return (
             <li key={s.stop.key} className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
               <div className="flex items-center gap-2">
@@ -157,14 +169,15 @@ export default function VoteBoard({ initial, siteUrl }: Props) {
                   const names = t.counts.get(o.choice) ?? [];
                   const share = t.total ? names.length / t.total : 0;
                   const selected = picks[i] === o.choice;
-                  const leading = o.choice !== OTHER && t.total > 0 && t.winner === o.choice;
+                  // 실제로 표를 받은 장소만 1위 표시 ("다른 데 가요"에만 표가 있으면 1위 없음)
+                  const leading = o.choice !== OTHER && names.length > 0 && t.winner === o.choice;
                   return (
-                    <li key={o.choice}>
+                    <li key={o.choice} className="flex items-stretch gap-2">
                       <button
                         type="button"
                         onClick={() => setPicks((cur) => ({ ...cur, [i]: o.choice }))}
                         aria-pressed={selected}
-                        className={`relative flex w-full items-center gap-3 overflow-hidden rounded-xl border-2 px-3.5 py-3 text-left transition-colors ${
+                        className={`relative flex min-w-0 flex-1 items-center gap-3 overflow-hidden rounded-xl border-2 px-3.5 py-3 text-left transition-colors ${
                           selected ? "border-brand bg-brand-soft/40" : "border-line-soft hover:border-line"
                         }`}
                       >
@@ -176,10 +189,27 @@ export default function VoteBoard({ initial, siteUrl }: Props) {
                             {o.planB && <span className="shrink-0 rounded-full bg-white px-1.5 text-[11px] font-bold text-ink-muted">Plan B</span>}
                             {leading && <span className="shrink-0 text-[11px] font-bold text-brand">1위</span>}
                           </span>
-                          <span className="truncate text-xs text-ink-muted">{names.length > 0 ? names.join(", ") : o.sub}</span>
+                          <span className="truncate text-xs text-ink-muted">{o.sub}</span>
+                          {names.length > 0 && <span className="truncate text-xs font-semibold text-brand-strong">🙋 {names.join(", ")}</span>}
                         </span>
                         <span className="relative shrink-0 text-sm font-bold text-ink-sub">{names.length > 0 ? `${names.length}표` : ""}</span>
                       </button>
+                      {/* 투표하면서 어떤 곳인지 바로 확인: 네이버 지도(사진·리뷰·영업시간)를 새 창으로 */}
+                      {o.place && (
+                        <a
+                          href={naverPlaceSearchUrl(o.place)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => logEvent("poll_open_map")}
+                          aria-label={`${o.label} 네이버 지도에서 보기`}
+                          className="flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-line-soft text-[#03c75a] transition-colors hover:border-[#03c75a] hover:bg-[#03c75a]/5"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 fill-current">
+                            <path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+                          </svg>
+                          <span className="text-[11px] font-bold">지도</span>
+                        </a>
+                      )}
                     </li>
                   );
                 })}
