@@ -3,7 +3,6 @@ import { getCategory, type CategoryId } from "@/lib/course/categories";
 import { distanceMeters } from "@/lib/course/geo";
 import { newStopKey } from "@/lib/course/reducer";
 import { isInProvince } from "@/lib/course/regions";
-import { encodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { CourseSnapshot, CourseStop, Place, PlacePhoto } from "@/lib/course/types";
 import { isNaverSearchEnabled, searchBlogTexts, searchLocalMany, searchPlacePhotos, searchPopular, searchScenePhotos } from "@/lib/naver-local";
 
@@ -221,7 +220,7 @@ export function findGlampingArea(id: string) {
 const DAY = 86400;
 /** 군 단위라 넓게 */
 const AREA_RADIUS = 25000;
-const GLAMPING_LIMIT = 10;
+const GLAMPING_LIMIT = 20;
 const MART_LIMIT = 4;
 const NEARBY_LIMIT = 6;
 
@@ -249,10 +248,8 @@ export type GlampingGuide = {
   nearby: { category: CategoryId; title: string; places: PhotoPlace[] }[];
   /** 페이지 맨 위 표지 사진 (인기 글램핑장 사진, 모자라면 "OO 글램핑" 풍경 사진) */
   covers: PlacePhoto[];
-  /** 자동으로 묶은 1박 2일 코스 (없으면 null) */
-  course: CourseSnapshot | null;
-  /** 홈에서 이 코스를 바로 여는 주소 (/?c=...) */
-  coursePath: string | null;
+  /** 글램핑장마다 그곳을 숙소로 묶은 1박 2일 코스 (glampings와 같은 순서). 화면에서 고른 글램핑장의 코스를 보여준다 */
+  courses: CourseSnapshot[];
 };
 
 function inArea(area: GlampingArea, places: Place[]) {
@@ -284,8 +281,17 @@ async function featuresOf(place: Place) {
   return FEATURES.filter((f) => texts.filter((t) => f.pattern.test(t)).length >= FEATURE_MIN_POSTS).map((f) => f.label);
 }
 
+/**
+ * 글램핑장 검색어. 지역 검색은 한 번에 5곳까지라 20곳을 채우려고 사람들이 많이 찾는 조건 검색어를 함께 쓴다.
+ * 앞 검색어의 1위끼리 먼저 합치므로(인기순) 기본 검색어를 맨 앞에 둔다
+ */
+const GLAMPING_QUERIES = ["글램핑", "글램핑장", "카라반", "애견동반 글램핑", "수영장 글램핑", "커플 글램핑", "계곡 글램핑", "글램핑 추천"];
+
 async function findGlampings(area: GlampingArea): Promise<Glamping[]> {
-  const found = await searchLocalMany([`${area.name} 글램핑`, `${area.name} 글램핑장`, `${area.name} 카라반`], DAY);
+  const found = await searchLocalMany(
+    GLAMPING_QUERIES.map((q) => `${area.name} ${q}`),
+    DAY,
+  );
   // 그 시·군 주소인 곳을 먼저 (25km 안이라도 "강릉" 페이지 맨 위에 평창 글램핑장이 오지 않게)
   const district = area.name.replace(/도$/, "");
   const candidates = inArea(area, found).filter((p) => GLAMPING_PATTERN.test(p.category) || GLAMPING_PATTERN.test(p.name));
@@ -293,12 +299,16 @@ async function findGlampings(area: GlampingArea): Promise<Glamping[]> {
     0,
     GLAMPING_LIMIT,
   );
-  // 글램핑장마다 블로그 글 1번 검색 (하루 캐시). 한꺼번에 부르면 초당 한도에 걸려서 3개씩
-  const features: string[][] = [];
-  for (let i = 0; i < glampings.length; i += FEATURE_CONCURRENCY) {
-    features.push(...(await Promise.all(glampings.slice(i, i + FEATURE_CONCURRENCY).map(featuresOf))));
-  }
-  return withPhotos(glampings.map((g, i) => ({ ...g, features: features[i] })));
+  // 글램핑장마다 블로그 글 1번 + 사진 1번 검색 (하루 캐시). 한꺼번에 부르면 초당 한도에 걸려서 3개씩, 둘은 나란히
+  const loadFeatures = async () => {
+    const features: string[][] = [];
+    for (let i = 0; i < glampings.length; i += FEATURE_CONCURRENCY) {
+      features.push(...(await Promise.all(glampings.slice(i, i + FEATURE_CONCURRENCY).map(featuresOf))));
+    }
+    return features;
+  };
+  const [features, withPhoto] = await Promise.all([loadFeatures(), withPhotos(glampings)]);
+  return withPhoto.map((g, i) => ({ ...g, features: features[i] }));
 }
 
 async function findMarts(area: GlampingArea) {
@@ -356,12 +366,11 @@ function stop(place: Place, categoryId: CategoryId | null, extra: Partial<Course
 }
 
 /**
- * 1위 글램핑장을 숙소로, 그 근처 볼거리·장보기(첫째 날)와 카페·맛집(둘째 날)을 묶는다.
- * 2·3위 글램핑장은 숙소의 Plan B 후보로 넣어 예약이 마감이면 바로 바꿀 수 있게 한다.
+ * 고른 글램핑장을 숙소로, 그 근처 볼거리·장보기(첫째 날)와 카페·맛집(둘째 날)을 묶는다.
+ * 그 글램핑장에서 가장 가까운 다른 글램핑장 2곳은 Plan B 후보로 넣어 예약이 마감이면 바로 바꿀 수 있게 한다.
  */
-function buildCourse(area: GlampingArea, glampings: Glamping[], marts: Place[], nearby: GlampingGuide["nearby"]): CourseSnapshot | null {
-  const camp = glampings[0];
-  if (!camp) return null;
+function buildCourse(area: GlampingArea, camp: Glamping, glampings: Glamping[], marts: Place[], nearby: GlampingGuide["nearby"]): CourseSnapshot {
+  const others = glampings.filter((g) => g.id !== camp.id).sort((a, b) => distanceMeters(camp, a) - distanceMeters(camp, b));
   const picked: Place[] = [camp];
   const pick = (places: Place[]) => {
     const place = nearestTo(camp, places.filter((p) => !NOT_FOR_COURSE.test(p.name)), picked);
@@ -377,7 +386,7 @@ function buildCourse(area: GlampingArea, glampings: Glamping[], marts: Place[], 
   const stops: CourseStop[] = [
     ...(sight ? [stop(asPlace(sight), "tour")] : []),
     ...(mart ? [stop(asPlace(mart), null, { stayMinutes: 30, memo: "고기·간식 장보기" })] : []),
-    stop(asPlace(camp), "stay", { alternates: glampings.slice(1, 3).map(asPlace), memo: "입실 전 예약 확인" }),
+    stop(asPlace(camp), "stay", { alternates: others.slice(0, 2).map(asPlace), memo: "입실 전 예약 확인" }),
     ...(cafe ? [stop(asPlace(cafe), "cafe")] : []),
     ...(food ? [stop(asPlace(food), "food")] : []),
   ];
@@ -391,10 +400,10 @@ function buildCourse(area: GlampingArea, glampings: Glamping[], marts: Place[], 
 }
 
 export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuide> {
-  if (!isNaverSearchEnabled()) return { glampings: [], marts: [], nearby: [], covers: [], course: null, coursePath: null };
+  if (!isNaverSearchEnabled()) return { glampings: [], marts: [], nearby: [], covers: [], courses: [] };
   const [glampings, marts, rawNearby] = await Promise.all([findGlampings(area), findMarts(area), findNearby(area)]);
   const nearby = await withNearbyPhotos(rawNearby);
-  const course = buildCourse(area, glampings, marts, nearby);
+  const courses = glampings.map((camp) => buildCourse(area, camp, glampings, marts, nearby));
   // 표지: 큰 사진은 "OO 글램핑" 풍경 사진(텐트 바깥 모습이 많다. 가게 사진 1장은 실내·화장실일 때가 있어서),
   // 작은 두 장은 인기 글램핑장 사진. 모자라면 풍경 사진으로 채운다 (/glamping 목록과 같은 검색어라 캐시를 같이 쓴다)
   const scene = await searchScenePhotos(`${area.name} 글램핑`, 3).catch(() => []);
@@ -405,7 +414,6 @@ export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuid
     marts,
     nearby,
     covers,
-    course,
-    coursePath: course ? `/?${SHARE_PARAM}=${encodeCourse(course)}` : null,
+    courses,
   };
 }
