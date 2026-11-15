@@ -4,8 +4,8 @@ import { distanceMeters } from "@/lib/course/geo";
 import { newStopKey } from "@/lib/course/reducer";
 import { isInProvince } from "@/lib/course/regions";
 import { encodeCourse, SHARE_PARAM } from "@/lib/course/share";
-import type { CourseSnapshot, CourseStop, Place } from "@/lib/course/types";
-import { isNaverSearchEnabled, searchBlogTexts, searchLocalMany, searchPopular } from "@/lib/naver-local";
+import type { CourseSnapshot, CourseStop, Place, PlacePhoto } from "@/lib/course/types";
+import { isNaverSearchEnabled, searchBlogTexts, searchLocalMany, searchPlacePhotos, searchPopular, searchScenePhotos } from "@/lib/naver-local";
 
 /**
  * 글램핑 1박 2일 가이드 (/glamping, /glamping/가평 …).
@@ -240,11 +240,15 @@ const FEATURES: { label: string; pattern: RegExp }[] = [
 const FEATURE_MIN_POSTS = 2;
 const FEATURE_CONCURRENCY = 3;
 
-export type Glamping = Place & { features: string[] };
+/** 사진 한 장이 붙은 장소 (못 찾으면 null → 화면엔 그림 글자) */
+export type PhotoPlace = Place & { photo: PlacePhoto | null };
+export type Glamping = PhotoPlace & { features: string[] };
 export type GlampingGuide = {
   glampings: Glamping[];
   marts: Place[];
-  nearby: { category: CategoryId; title: string; places: Place[] }[];
+  nearby: { category: CategoryId; title: string; places: PhotoPlace[] }[];
+  /** 페이지 맨 위 표지 사진 (인기 글램핑장 사진, 모자라면 "OO 글램핑" 풍경 사진) */
+  covers: PlacePhoto[];
   /** 자동으로 묶은 1박 2일 코스 (없으면 null) */
   course: CourseSnapshot | null;
   /** 홈에서 이 코스를 바로 여는 주소 (/?c=...) */
@@ -256,6 +260,23 @@ function inArea(area: GlampingArea, places: Place[]) {
     .filter((p) => isInProvince(area.provinceId, p.address))
     .map((p) => ({ ...p, distance: distanceMeters(area, p) }))
     .filter((p) => p.distance <= AREA_RADIUS);
+}
+
+/** 장소마다 대표 사진 한 장 (하루 캐시). 네이버 초당 한도에 걸리지 않게 3곳씩 */
+async function withPhotos<T extends Place>(places: T[]): Promise<(T & { photo: PlacePhoto | null })[]> {
+  const out: (T & { photo: PlacePhoto | null })[] = [];
+  for (let i = 0; i < places.length; i += FEATURE_CONCURRENCY) {
+    const chunk = places.slice(i, i + FEATURE_CONCURRENCY);
+    const photos = await Promise.all(chunk.map((p) => searchPlacePhotos(p.name, p.address).catch(() => [])));
+    out.push(...chunk.map((p, j) => ({ ...p, photo: photos[j][0] ?? null })));
+  }
+  return out;
+}
+
+/** 지역 목록(/glamping) 카드 사진: "가평 글램핑" 풍경 사진 한 장 (하루 캐시, 지역당 네이버 1회) */
+export async function getGlampingAreaCover(area: GlampingArea): Promise<PlacePhoto | null> {
+  if (!isNaverSearchEnabled()) return null;
+  return (await searchScenePhotos(`${area.name} 글램핑`, 1).catch(() => []))[0] ?? null;
 }
 
 async function featuresOf(place: Place) {
@@ -277,7 +298,7 @@ async function findGlampings(area: GlampingArea): Promise<Glamping[]> {
   for (let i = 0; i < glampings.length; i += FEATURE_CONCURRENCY) {
     features.push(...(await Promise.all(glampings.slice(i, i + FEATURE_CONCURRENCY).map(featuresOf))));
   }
-  return glampings.map((g, i) => ({ ...g, features: features[i] }));
+  return withPhotos(glampings.map((g, i) => ({ ...g, features: features[i] })));
 }
 
 async function findMarts(area: GlampingArea) {
@@ -310,6 +331,13 @@ async function findNearby(area: GlampingArea) {
     const places = r.status === "fulfilled" ? r.value.filter((p) => !NOT_A_STOP.test(p.name)) : [];
     return { ...s, places };
   });
+}
+
+/** 근처 볼거리·카페·맛집에도 사진을 붙인다 (목록이 글자만 있으면 눈에 잘 안 들어와서) */
+async function withNearbyPhotos(nearby: Awaited<ReturnType<typeof findNearby>>): Promise<GlampingGuide["nearby"]> {
+  const out: GlampingGuide["nearby"] = [];
+  for (const section of nearby) out.push({ ...section, places: await withPhotos(section.places) });
+  return out;
 }
 
 /** 코스에 넣을 땐 화면용 필드(features·distance)를 뺀 장소 정보만 */
@@ -363,13 +391,20 @@ function buildCourse(area: GlampingArea, glampings: Glamping[], marts: Place[], 
 }
 
 export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuide> {
-  if (!isNaverSearchEnabled()) return { glampings: [], marts: [], nearby: [], course: null, coursePath: null };
-  const [glampings, marts, nearby] = await Promise.all([findGlampings(area), findMarts(area), findNearby(area)]);
+  if (!isNaverSearchEnabled()) return { glampings: [], marts: [], nearby: [], covers: [], course: null, coursePath: null };
+  const [glampings, marts, rawNearby] = await Promise.all([findGlampings(area), findMarts(area), findNearby(area)]);
+  const nearby = await withNearbyPhotos(rawNearby);
   const course = buildCourse(area, glampings, marts, nearby);
+  // 표지: 큰 사진은 "OO 글램핑" 풍경 사진(텐트 바깥 모습이 많다. 가게 사진 1장은 실내·화장실일 때가 있어서),
+  // 작은 두 장은 인기 글램핑장 사진. 모자라면 풍경 사진으로 채운다 (/glamping 목록과 같은 검색어라 캐시를 같이 쓴다)
+  const scene = await searchScenePhotos(`${area.name} 글램핑`, 3).catch(() => []);
+  const candidates = [...scene.slice(0, 1), ...glampings.flatMap((g) => (g.photo ? [g.photo] : [])), ...scene.slice(1)];
+  const covers = candidates.filter((p, i) => candidates.findIndex((c) => c.thumbnail === p.thumbnail) === i).slice(0, 3);
   return {
     glampings,
     marts,
     nearby,
+    covers,
     course,
     coursePath: course ? `/?${SHARE_PARAM}=${encodeCourse(course)}` : null,
   };

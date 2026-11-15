@@ -801,3 +801,16 @@ export async function searchPlaceReviews(name: string, address: string): Promise
     date: i.postdate.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3"),
   }));
 }
+
+/**
+ * 장소가 아닌 풍경 사진 몇 장 ("가평 글램핑" 같은 지역 대표 사진용). 가로 사진 먼저, 배너·글자 캡처 모양은 뺀다.
+ * 하루 캐시라 같은 검색어는 하루 한 번만 네이버를 부른다
+ */
+export async function searchScenePhotos(query: string, max = 3): Promise<PlacePhoto[]> {
+  const items = await hubGet<NaverImageItem>("image", { query, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
+  return items
+    .filter(isPhotoShape)
+    .sort((a, b) => Number(isPortrait(a)) - Number(isPortrait(b)) || photoSourceRank(a.link) - photoSourceRank(b.link))
+    .slice(0, max)
+    .map((i) => ({ thumbnail: i.thumbnail, url: i.link }));
+}
