@@ -8,7 +8,7 @@ import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { buildShareUrl } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
 import { logEvent } from "@/lib/analytics";
-import { useShortUrl } from "@/lib/use-short-url";
+import { keepShortUrl, useShortUrl } from "@/lib/use-short-url";
 import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-share";
 
 type Props = {
@@ -70,10 +70,16 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
     return { url, long, title, text: `${title}\n${lines.join("\n")}` };
   }
 
+  /** 짧은 링크로 보냈으면 1년 보관으로 늘린다 (미리 만들어 둔 것은 2일 뒤 사라짐) */
+  function keepShared({ url, long }: { url: string; long: string }) {
+    if (url !== long) keepShortUrl(long);
+  }
+
   function handleKakao() {
     if (!kakao) return;
     logEvent("share_kakao", { places: places.length });
     const { url, long, title } = shareContent();
+    keepShared({ url, long });
     // 미리보기 이미지는 코스 내용이 담긴 긴 주소(?c=)로 만든다 (app/og/route.tsx)
     const imageUrl = `${siteUrl.replace(/\/+$/, "")}/og${new URL(long).search}`;
     try {
@@ -85,7 +91,8 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
 
   async function handleLink() {
     logEvent("share_link", { places: places.length });
-    const { url, title, text } = shareContent();
+    const { url, long, title, text } = shareContent();
+    keepShared({ url, long });
     if (navigator.share && isMobile()) {
       try {
         await navigator.share({ title, text, url });

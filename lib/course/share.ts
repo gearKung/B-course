@@ -38,6 +38,13 @@ export function fromBase64Url(encoded: string) {
 
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
+/**
+ * 링크로 들어온 글자 수 상한. 공유 링크는 누구나 직접 만들 수 있어서, 긴 가짜 안내문 같은 내용을
+ * 우리 사이트 주소로 퍼뜨리지 못하게 화면 입력칸보다 조금 넉넉한 길이에서 자른다
+ */
+const TEXT_MAX = { id: 40, title: 60, name: 80, memo: 100, category: 60, address: 120 } as const;
+const clip = (value: unknown, kind: keyof typeof TEXT_MAX) => String(value ?? "").slice(0, TEXT_MAX[kind]);
+
 export function encodeCourse(course: SharedCourse): string {
   const payload: Payload = {
     v: 1,
@@ -70,7 +77,7 @@ export function decodeCourse(encoded: string): SharedCourse | null {
     const stops: CourseStop[] = payload.s.slice(0, 20).map((tuple) => {
       if (tuple[0] === null) {
         const [, categoryId, memo] = tuple;
-        return { key: newStopKey(), place: null, categoryId: isCategoryId(categoryId) ? categoryId : null, memo: String(memo ?? "") };
+        return { key: newStopKey(), place: null, categoryId: isCategoryId(categoryId) ? categoryId : null, memo: clip(memo, "memo") };
       }
       const [id, name, lat, lng, categoryId, memo, category, address, alts] = tuple;
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error("invalid coords");
@@ -79,18 +86,18 @@ export function decodeCourse(encoded: string): SharedCourse | null {
         .slice(0, MAX_ALTERNATES)
         .filter((a): a is AltTuple => Array.isArray(a) && Number.isFinite(a[2]) && Number.isFinite(a[3]))
         .map(([aid, aname, alat, alng, acategory, aaddress]) => ({
-          id: String(aid),
-          name: String(aname),
+          id: clip(aid, "id"),
+          name: clip(aname, "name"),
           lat: alat,
           lng: alng,
-          category: String(acategory ?? ""),
-          address: String(aaddress ?? ""),
+          category: clip(acategory, "category"),
+          address: clip(aaddress, "address"),
         }));
       return {
         key: newStopKey(),
-        place: { id: String(id), name: String(name), lat, lng, category: String(category ?? ""), address: String(address ?? "") },
+        place: { id: clip(id, "id"), name: clip(name, "name"), lat, lng, category: clip(category, "category"), address: clip(address, "address") },
         categoryId: isCategoryId(categoryId) ? categoryId : null,
-        memo: String(memo ?? ""),
+        memo: clip(memo, "memo"),
         ...(alternates.length ? { alternates } : {}),
       };
     });
@@ -115,7 +122,7 @@ export function decodeCourse(encoded: string): SharedCourse | null {
     }
 
     return {
-      title: String(payload.t ?? ""),
+      title: clip(payload.t, "title"),
       stops,
       anchorKey: stops[payload.a]?.key ?? null,
       startTime: isValidTime(payload.h) ? payload.h : null,

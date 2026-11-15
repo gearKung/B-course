@@ -15,6 +15,17 @@ type Props = {
   onPick: () => void;
 };
 
+/** http·https 주소만 링크로 건다 (외부에서 받은 주소에 "javascript:" 같은 실행 코드가 섞여 와도 누르면 실행되지 않게) */
+function safeLink(url: string | undefined) {
+  if (!url) return undefined;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "https:" || protocol === "http:" ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** 원본 이미지가 외부 사이트에서 막히면 네이버 썸네일로 대체 */
 function Photo({ photo, alt }: { photo: PlacePhoto; alt: string }) {
   const [src, setSrc] = useState(photo.url);
@@ -36,6 +47,7 @@ export default function PlaceDetail({ place, used, actionLabel, onBack, onPick }
   const photos = usePlacePhotos(place);
   const reviews = usePlaceReviews(place);
   const categoryLabel = place.category.split(" > ").slice(-1)[0];
+  const homepage = safeLink(place.link);
 
   return (
     <div className="flex flex-col gap-5">
@@ -72,9 +84,9 @@ export default function PlaceDetail({ place, used, actionLabel, onBack, onPick }
         >
           네이버 지도에서 보기
         </a>
-        {place.link ? (
+        {homepage ? (
           <a
-            href={place.link}
+            href={homepage}
             target="_blank"
             rel="noopener noreferrer"
             className="flex h-11 items-center justify-center rounded-xl bg-surface text-sm font-semibold text-ink-sub hover:bg-line-soft"
@@ -93,7 +105,7 @@ export default function PlaceDetail({ place, used, actionLabel, onBack, onPick }
         <ul className="flex flex-col divide-y divide-line-soft">
           {reviews.value?.map((review) => (
             <li key={review.url}>
-              <a href={review.url} target="_blank" rel="noopener noreferrer" className="flex flex-col gap-1 py-3 hover:opacity-80">
+              <a href={safeLink(review.url)} target="_blank" rel="noopener noreferrer" className="flex flex-col gap-1 py-3 hover:opacity-80">
                 <span className="line-clamp-1 text-sm font-semibold text-ink">{review.title}</span>
                 <span className="line-clamp-2 text-[13px] leading-5 text-ink-sub">{review.snippet}</span>
                 <span className="text-xs text-ink-muted">

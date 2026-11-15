@@ -47,3 +47,21 @@ export function useShortUrl(longUrl: string | null, delayMs = 700) {
 
   return ready && ready.long === longUrl ? ready.short : null;
 }
+
+/**
+ * 실제로 공유했을 때 부른다: 미리 만들어 둔 짧은 링크(2일 보관)를 1년 보관으로 늘린다.
+ * 같은 내용이면 같은 짧은 주소라 이미 보낸 링크가 바뀌지 않는다. 결과를 기다리지 않는다 (공유 창을 막지 않게)
+ */
+export function keepShortUrl(longUrl: string) {
+  try {
+    const { pathname, search } = new URL(longUrl);
+    void fetch("/api/short", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: pathname + search, keep: true }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // 주소가 이상하면 무시 (긴 주소로 공유된 것)
+  }
+}

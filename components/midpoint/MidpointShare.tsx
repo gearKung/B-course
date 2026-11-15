@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { logEvent } from "@/lib/analytics";
-import { useShortUrl } from "@/lib/use-short-url";
+import { keepShortUrl, useShortUrl } from "@/lib/use-short-url";
 import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-share";
 import type { MidpointPoint } from "@/lib/midpoint";
 
@@ -20,7 +20,10 @@ const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 /** 중간 지점 결과를 단톡방에 보내는 버튼: 카카오톡 공유 · 링크 복사 */
 export default function MidpointShare({ url: longUrl, siteUrl, points, top }: Props) {
   // 보낼 주소는 짧은 링크(/s/…)로 (미리 만들어 두고, 아직 없으면 긴 주소)
-  const url = useShortUrl(longUrl) ?? longUrl;
+  const shortUrl = useShortUrl(longUrl);
+  const url = shortUrl ?? longUrl;
+  /** 짧은 링크로 보내면 1년 보관으로 늘린다 (미리 만들어 둔 것은 2일 뒤 사라짐) */
+  const keep = () => shortUrl && keepShortUrl(longUrl);
   const [toast, setToast] = useState<string | null>(null);
   const [kakao, setKakao] = useState<KakaoSdk | null>(null);
 
@@ -47,6 +50,7 @@ export default function MidpointShare({ url: longUrl, siteUrl, points, top }: Pr
   function handleKakao() {
     if (!kakao) return;
     logEvent("midpoint_share_kakao", { people: points.length });
+    keep();
     // 공유 링크와 같은 ?p= 로 미리보기 이미지를 만든다 (app/og/route.tsx)
     // 미리보기 이미지는 결과 내용이 담긴 긴 주소(?p=)로 만든다
     const imageUrl = `${siteUrl.replace(/\/+$/, "")}/og${new URL(longUrl).search}`;
@@ -59,6 +63,7 @@ export default function MidpointShare({ url: longUrl, siteUrl, points, top }: Pr
 
   async function handleLink() {
     logEvent("midpoint_share_link", { people: points.length });
+    keep();
     if (navigator.share && isMobile()) {
       try {
         await navigator.share({ title, text: `${title}\n${from}`, url });

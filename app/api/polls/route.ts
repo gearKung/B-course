@@ -5,7 +5,7 @@ import { pollStops } from "@/lib/poll";
 import { createPoll, isPollEnabled, PollLimitError } from "@/lib/poll-store";
 
 /** 코스 링크 데이터(?c=)가 이보다 길면 받지 않는다 (장소 20곳 + Plan B여도 충분, 그보다 길면 비정상 요청) */
-const MAX_COURSE_LENGTH = 12_000;
+const MAX_COURSE_LENGTH = 8_000;
 
 /** POST /api/polls { c: 코스 데이터 } → { id } — 친구 투표 만들기 */
 export async function POST(req: NextRequest) {
