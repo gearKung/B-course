@@ -4,7 +4,7 @@ import { GLAMPING_AREAS, GLAMPING_GROUPS, glampingGroup } from "@/lib/glamping";
 import { ogImage, SITE_NAME } from "@/lib/site";
 
 // "경기도 글램핑", "서울 근교 글램핑"이 많이 검색된다 (네이버 데이터랩: "가평 글램핑"의 약 70%). 강원·충청까지 넓혔다
-const TITLE = "경기도·강원도·충청도 글램핑 추천 · 서울 근교 글램핑 · 애견동반 글램핑 · 1박 2일 코스";
+const TITLE = "서울 근교 글램핑 추천 순위 · 애견동반·수영장 글램핑과 근처 맛집까지 1박 2일 코스";
 const DESCRIPTION = `${GLAMPING_AREAS.map((a) => a.name).join("·")} 글램핑장 인기 순위와 애견동반·수영장 글램핑, 근처 마트·카페·맛집·볼거리를 1박 2일 코스로 묶었어요.`;
 const IMAGE = ogImage({ glamping: "all" });
 

@@ -43,11 +43,47 @@ export function resolveRegionOrNotFound(provinceId: string, hotspotId?: string) 
   return ref;
 }
 
-export function regionMetadata(ref: RegionRef): Metadata {
-  // 제목은 검색창에 치는 형태로: "성수 서울숲 데이트 코스 추천 · 가볼만한곳 · 맛집 · 카페"
+/**
+ * 검색 결과에 보일 가게 이름은 짧게: 지점명·동네 이름·"카페" 같은 꼬리말을 뗀다 (첫 단어는 남긴다)
+ * "노티드 잠실롯데월드몰점" → "노티드", "블루보틀 성수 카페" → "블루보틀", "이태리국시 대전" → "이태리국시"
+ */
+function shortName(name: string, areaWords: string[]) {
+  const [first, ...rest] = name.split(/\s+/);
+  const kept = rest.filter((w) => !/.점$/.test(w) && !areaWords.includes(w) && !/^(카페|본점|직영점)$/.test(w));
+  const short = [first, ...kept].join(" ");
+  return short.length > 12 ? `${short.slice(0, 11)}…` : short;
+}
+
+/** 한국 시간 기준 이번 달 (페이지가 하루 한 번 새로 그려지므로 달이 바뀌면 제목도 따라 바뀐다) */
+const kstMonth = () => new Date(Date.now() + 9 * 3600_000).getUTCMonth() + 1;
+
+/**
+ * 검색 결과 제목·설명. 검색어만 나열한 제목은 광고 페이지처럼 보여 잘 눌리지 않아서,
+ * 페이지에 실린 실제 가게 이름·개수·이번 달을 넣는다 (블로그 글처럼 구체적이고 최신으로 보이게)
+ *   제목: "성수 서울숲 데이트 코스 추천 11월 · 성수다락·어니언 등 32곳"
+ *   설명: "리뷰 많은 순으로 고른 성수 서울숲 맛집 성수다락·…, 카페 어니언·…, 가볼만한곳 서울숲까지. 마음에 드는 곳을 고르면 동선과 시간표가 바로 짜져요."
+ * 장소를 못 불러오면(네이버 오류) 예전처럼 검색어형 제목을 쓴다
+ */
+export async function regionMetadata(ref: RegionRef): Promise<Metadata> {
   const kw = regionKeyword(ref);
-  const title = `${kw} 데이트 코스 추천 · 가볼만한곳 · 맛집 · 카페`;
-  const description = `${kw} 데이트 코스 짜기: 리뷰 많은 ${kw} 맛집·카페·가볼만한곳과 비 오는 날 실내 데이트(전시·박물관)까지 모았어요. 고른 곳으로 동선과 시간표를 짜고 링크로 공유하세요.`;
+  const areaWords = [...kw.split(" "), ref.province.name];
+  const sections = await getGuideSections(ref).catch(() => [] as GuideSection[]);
+  const pick = (id: string, n: number) => (sections.find((s) => s.category.id === id)?.places ?? []).slice(0, n).map((p) => shortName(p.name, areaWords));
+  const total = new Set(sections.flatMap((s) => s.places.map((p) => p.id))).size;
+  const [food, cafe, tour] = [pick("food", 2), pick("cafe", 2), pick("tour", 1)];
+  const headline = [...new Set([food[0], cafe[0]].filter(Boolean))];
+
+  let title = `${kw} 데이트 코스 추천 · 가볼만한곳 · 맛집 · 카페`;
+  let description = `${kw} 데이트 코스 짜기: 리뷰 많은 ${kw} 맛집·카페·가볼만한곳과 비 오는 날 실내 데이트(전시·박물관)까지 모았어요. 고른 곳으로 동선과 시간표를 짜고 링크로 공유하세요.`;
+  if (headline.length > 0 && total >= 4) {
+    title = `${kw} 데이트 코스 추천 ${kstMonth()}월 · ${headline.join("·")} 등 ${total}곳`;
+    const parts = [
+      food.length ? `맛집 ${food.join("·")}` : "",
+      cafe.length ? `카페 ${cafe.join("·")}` : "",
+      tour.length ? `가볼만한곳 ${tour[0]}` : "",
+    ].filter(Boolean);
+    description = `리뷰 많은 순으로 고른 ${kw} ${parts.join(", ")}까지. 비 오는 날 실내 데이트 장소도 있어요. 마음에 드는 곳을 고르면 동선과 시간표가 바로 짜져요.`;
+  }
   const path = regionPath(ref);
   const image = ogImage({ region: `${ref.province.id}${ref.hotspot ? `.${ref.hotspot.id}` : ""}` });
   return {

@@ -4,8 +4,8 @@ import DateTest from "@/components/test/DateTest";
 import { DATE_TYPES } from "@/lib/date-test";
 import { ogImage, SITE_NAME } from "@/lib/site";
 
-const TITLE = "데이트 유형 테스트 · 나에게 맞는 데이트 코스 추천";
-const DESCRIPTION = "질문 8개로 알아보는 나의 데이트 유형! 디저트 탐험가, 야경 로맨티스트, 핫플 개척자… 결과에 맞는 실제 데이트 코스를 동네별로 바로 짜 드려요.";
+const TITLE = "데이트 유형 테스트 · 1분 만에 나랑 맞는 데이트 코스까지";
+const DESCRIPTION = "질문 8개, 1분이면 끝! 나는 디저트 탐험가일까 야경 로맨티스트일까? 결과 유형에 맞는 실제 데이트 코스를 우리 동네 가게로 바로 짜 드려요.";
 const IMAGE = ogImage({ test: "intro" });
 
 export const metadata: Metadata = {

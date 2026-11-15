@@ -6,9 +6,9 @@ import { isNaverSearchEnabled } from "@/lib/naver-local";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 
 // "약속 장소 중간 찾기", "중간지점 찾기"는 "데이트 코스"만큼 검색된다 (네이버 데이터랩)
-const TITLE = "약속 장소 중간 지점 찾기 · 친구와 만나기 좋은 곳 추천";
+const TITLE = "약속 장소 중간 지점 찾기 · 다 같이 비슷하게 걸리는 동네 추천";
 const DESCRIPTION =
-  "각자 출발하는 역이나 동네를 넣으면, 가장 멀리서 오는 사람도 덜 걸리는 공평한 약속 장소를 찾아 드려요. 2~5명까지, 그 동네 맛집·카페로 코스까지 바로 짤 수 있어요.";
+  "각자 출발역만 넣으면 가장 멀리 사는 사람도 덜 걸리는 공평한 약속 장소를 찾아 드려요. 2~5명, 사람마다 걸리는 시간 비교와 그 동네 맛집·카페 코스까지 한 번에.";
 const IMAGE = ogImage();
 
 const BASE_METADATA: Metadata = {

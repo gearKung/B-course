@@ -9,8 +9,12 @@ import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 export const revalidate = 86400;
 
 // "크리스마스 데이트 코스", "크리스마스 데이트", "연말 데이트", "서울 크리스마스 명소"가 11~12월에 많이 검색된다
-const TITLE =
-  "크리스마스 데이트 코스 추천 · 서울 트리·일루미네이션 명소 · 연말 데이트";
+// 연도를 넣으면 지난해 글보다 최신으로 보인다 (12월 이후 다음 해 1월까지는 그해 크리스마스 기준)
+const CHRISTMAS_YEAR = (() => {
+  const kst = new Date(Date.now() + 9 * 3600_000);
+  return kst.getUTCMonth() === 0 ? kst.getUTCFullYear() - 1 : kst.getUTCFullYear();
+})();
+const TITLE = `${CHRISTMAS_YEAR} 크리스마스 데이트 코스 · 서울 트리·일루미네이션 명소와 근처 레스토랑`;
 const DESCRIPTION =
   "명동·종로·잠실·여의도·성수·강남·해운대·서면의 크리스마스 트리, 일루미네이션, 크리스마스 마켓과 근처 기념일 레스토랑을 모았어요. 고른 곳으로 크리스마스 데이트 코스와 시간표를 짜고 링크로 공유하세요.";
 const IMAGE = ogImage({ season: "christmas" });

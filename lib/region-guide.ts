@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { getCategory, type Category, type CategoryId } from "@/lib/course/categories";
 import { PROVINCES, type Hotspot, type Province } from "@/lib/course/regions";
 import type { Place } from "@/lib/course/types";
@@ -63,8 +64,14 @@ export function regionStartPath({ province, hotspot }: RegionRef) {
  * 카테고리별 리뷰 많은 순 인기 장소. 일부 카테고리가 실패하면 빈 목록으로 두고,
  * 전부 실패하면 오류를 던져 이전에 만들어 둔 페이지를 계속 보여주게 한다 (ISR).
  */
-export async function getGuideSections(ref: RegionRef): Promise<GuideSection[]> {
-  if (!isNaverSearchEnabled()) return [];
+export function getGuideSections(ref: RegionRef): Promise<GuideSection[]> {
+  // 검색 결과 제목(메타데이터)과 본문이 같은 목록을 쓰므로, 한 번 그릴 때 한 번만 불러오게 지역 id로 묶는다
+  return loadGuideSections(ref.province.id, ref.hotspot?.id ?? "");
+}
+
+const loadGuideSections = cache(async (provinceId: string, hotspotId: string): Promise<GuideSection[]> => {
+  const ref = findRegion(provinceId, hotspotId || undefined);
+  if (!ref || !isNaverSearchEnabled()) return [];
   const center = ref.hotspot ?? ref.province;
   const query = {
     center: { lat: center.lat, lng: center.lng },
@@ -85,4 +92,4 @@ export async function getGuideSections(ref: RegionRef): Promise<GuideSection[]> 
     const r = results[i];
     return { category, places: r.status === "fulfilled" ? r.value : [] };
   });
-}
+});
