@@ -95,10 +95,12 @@ function jsonLd(areas: ChristmasArea[]) {
 export default async function ChristmasPage() {
   const areas = await getChristmasAreas();
   const shown = areas.filter((a) => a.spots.length > 0 || a.dinner.length > 0);
-  // 표지: 동네마다 첫 번째 명소의 크리스마스 사진 (명동 신세계 미디어 파사드, 종로 서울크리스마스페스티벌 …)
-  const covers = shown
-    .flatMap((a) => a.spots.flatMap((p) => (p.photo ? [p.photo] : [])).slice(0, 1))
-    .slice(0, 3);
+  // 표지: 명소 사진 중 빛 축제(밤 조명 사진)를 먼저, 모자라면 다른 명소로 3장 (서울빛초롱축제·서울크리스마스페스티벌·해운대빛축제 …)
+  const spotPhotos = shown.flatMap((a) => a.spots).filter((p) => p.photo);
+  const isFestival = (p: { category: string }) => /축제|행사/.test(p.category);
+  const covers = [...spotPhotos.filter(isFestival), ...spotPhotos.filter((p) => !isFestival(p))]
+    .slice(0, 3)
+    .map((p) => p.photo!);
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pt-8 sm:px-6 sm:pt-12">

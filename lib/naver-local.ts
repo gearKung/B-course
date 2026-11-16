@@ -582,7 +582,9 @@ function nameTokens(place: Place) {
   const regionWords = new Set(areaHints(place.address));
   return place.name
     .split(/\s+/)
-    .filter((t) => t.length >= 2 && !GENERIC_NAME_WORDS.test(t) && !regionWords.has(t) && !/(점|역)$/.test(t))
+    // 지점 이름(역삼점·강남역)은 빼되 "롯데백화점"·"신세계백화점"은 지점이 아니라 상호다
+    // (예전엔 "…백화점"까지 빠져서 "롯데백화점 본점"은 낱말이 하나도 남지 않아 블로그 근거를 늘 못 찾았다)
+    .filter((t) => t.length >= 2 && !GENERIC_NAME_WORDS.test(t) && !regionWords.has(t) && (!/(점|역)$/.test(t) || /백화점$/.test(t)))
     .map(normalize);
 }
 
