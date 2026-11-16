@@ -79,6 +79,7 @@ export async function getChristmasAreas(): Promise<ChristmasArea[]> {
   );
   // 한 동네라도 실패하면(초당 한도 등) 오류로 끝낸다 → 하루 갱신(ISR) 때는 전에 만든 온전한 페이지를 계속 보여준다
   // 단, 배포(빌드) 때는 아직 이전 페이지가 없어서 오류를 내면 배포 전체가 실패한다 → 빌드 때만 성공한 동네만으로 만든다
+  // (이때 실패한 검색이 있으면 lib/naver-local.ts가 갱신 주기를 10분으로 줄여서, 빈 페이지가 하루 동안 남지 않는다)
   const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
   if (failed && process.env.NEXT_PHASE !== "phase-production-build") throw failed.reason;
   const ok = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));

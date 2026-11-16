@@ -52,8 +52,12 @@ const STATUS_MESSAGES: Record<number, string> = {
   429: "오늘 검색 호출 한도를 초과했어요. 내일 다시 시도해주세요",
 };
 
-/** 초당 호출 한도(429)에 걸렸을 때 다시 시도하는 횟수 */
+/** 초당 호출 한도(429)·네이버 서버 오류에 걸렸을 때 다시 시도하는 횟수 */
 const RATE_LIMIT_RETRIES = 2;
+/** 실패한 검색을 다시 부를 때의 보관 시간(초). 이 검색이 들어간 페이지는 하루가 아니라 10분 뒤에 다시 만들어진다 */
+const FAILED_REVALIDATE = 600;
+/** 기다렸다 다시 부르면 될 수도 있는 실패 (한도 초과·네이버 서버 오류) */
+const isRetryable = (status: number) => status === 429 || status >= 500;
 
 async function hubGet<T>(api: "local" | "image" | "blog", params: Record<string, string>, revalidate: number): Promise<T[]> {
   return (await hubSearch<T>(api, params, revalidate)).items;
@@ -93,23 +97,41 @@ async function hubSearch<T>(
   const url = new URL(`${HUB_URL}/${api}`);
   for (const [k, v] of Object.entries({ ...params, format: "json" })) url.searchParams.set(k, v);
 
-  // 한꺼번에 많이 부르면 네이버가 초당 한도로 429를 돌려준다 → 잠깐 쉬었다가 최대 2번 다시 시도
-  let res: Response;
+  // 실패하면(초당 한도 429, 네이버 서버 오류 5xx, 연결 끊김) 잠깐 쉬었다가 최대 2번 다시 시도한다.
+  // 다시 부를 때는 보관 시간을 10분(FAILED_REVALIDATE)으로 건다. Next.js는 페이지를 만들 때 쓴 검색 중 가장 짧은 보관 시간을
+  // 그 페이지의 갱신 주기로 쓰므로, 검색이 하나라도 실패한 페이지는 하루가 아니라 10분 뒤에 다시 만들어진다.
+  // (실패한 응답 자체는 저장되지 않는다 — Next.js는 성공(200) 응답만 저장한다)
+  let res: Response | null = null;
+  let failure: unknown = null;
+  let dailyLimited = false;
   await acquireHubSlot();
   try {
     for (let attempt = 0; ; attempt++) {
-      res = await fetch(url, {
-        headers: { "X-NCP-APIGW-API-KEY-ID": clientId, "X-NCP-APIGW-API-KEY": clientSecret },
-        next: { revalidate },
-      });
-      if (res.status !== 429 || attempt >= RATE_LIMIT_RETRIES) break;
-      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) + Math.random() * 300));
+      try {
+        res = await fetch(url, {
+          headers: { "X-NCP-APIGW-API-KEY-ID": clientId, "X-NCP-APIGW-API-KEY": clientSecret },
+          next: { revalidate: attempt === 0 ? revalidate : Math.min(revalidate, FAILED_REVALIDATE) },
+        });
+        failure = null;
+      } catch (err) {
+        res = null;
+        failure = err;
+      }
+      if ((res && !isRetryable(res.status)) || attempt >= RATE_LIMIT_RETRIES) break;
+      // 하루 한도 초과는 기다려도 풀리지 않는다 → 10분 갱신이 걸리도록 한 번만 바로 다시 부르고 그만둔다
+      dailyLimited = res?.status === 429 && (await res.clone().text()).includes("일별");
+      if (dailyLimited && attempt >= 1) break;
+      if (!dailyLimited) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) + Math.random() * 300));
     }
   } finally {
     releaseHubSlot();
   }
 
+  if (!res) {
+    throw failure instanceof Error ? failure : new Error("네이버 검색에 연결하지 못했어요");
+  }
   if (!res.ok) {
+    if (res.status === 429 && !dailyLimited) throw new Error("검색이 잠시 몰렸어요. 잠시 후 다시 시도해주세요");
     throw new Error(STATUS_MESSAGES[res.status] ?? `네이버 검색 오류 (${res.status})`);
   }
 
