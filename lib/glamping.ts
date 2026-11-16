@@ -221,8 +221,17 @@ const DAY = 86400;
 /** 군 단위라 넓게 */
 const AREA_RADIUS = 25000;
 const GLAMPING_LIMIT = 20;
+/** 화면 목록에 보여줄 수 */
 const MART_LIMIT = 4;
 const NEARBY_LIMIT = 6;
+/**
+ * 코스를 짤 때 고르는 후보 수 (화면 목록엔 앞쪽 NEARBY_LIMIT·MART_LIMIT곳만 보여준다).
+ * 후보가 많을수록 글램핑장마다 더 가까운 곳이 들어가고 코스끼리 덜 겹친다. 같은 검색 결과에서 더 많이 남기는 것이라 검색 횟수는 그대로다
+ */
+const COURSE_POOL = 15;
+const MART_POOL = 10;
+/** 후보 순위 한 칸을 거리 몇 m로 칠지: 가까운 곳을 고르되, 거리가 비슷하면 인기 있는(앞 순위) 곳을 먼저 */
+const RANK_STEP_METERS = 300;
 
 /** 글램핑·캠핑 숙소로 볼 업종/이름 */
 const GLAMPING_PATTERN = /글램핑|캠핑|야영|카라반|오토캠/;
@@ -250,6 +259,8 @@ export type GlampingGuide = {
   covers: PlacePhoto[];
   /** 글램핑장마다 그곳을 숙소로 묶은 1박 2일 코스 (glampings와 같은 순서). 화면에서 고른 글램핑장의 코스를 보여준다 */
   courses: CourseSnapshot[];
+  /** 장소 id → 사진 (시간표 장소 옆에 붙인다). 목록에 없는 코스 장소의 사진도 들어 있다 */
+  photos: Record<string, PlacePhoto>;
 };
 
 function inArea(area: GlampingArea, places: Place[]) {
@@ -315,7 +326,7 @@ async function findMarts(area: GlampingArea) {
   const found = await searchLocalMany([`${area.name} 하나로마트`, `${area.name} 마트`], DAY).catch(() => []);
   return inArea(area, found)
     .filter((p) => MART_PATTERN.test(p.category) || MART_PATTERN.test(p.name))
-    .slice(0, MART_LIMIT);
+    .slice(0, MART_POOL);
 }
 
 /** 근처 장소 목록에서 뺄 이름 (지나가는 길에 있는 곳이지 일부러 들를 곳이 아님) */
@@ -331,22 +342,32 @@ const NEARBY_SECTIONS: { category: CategoryId; title: string }[] = [
 
 async function findNearby(area: GlampingArea) {
   const query = { center: { lat: area.lat, lng: area.lng }, area: area.name, radius: AREA_RADIUS, provinceId: area.provinceId };
-  const results = await Promise.allSettled(
+  // 고속도로 휴게소 매장(홍천휴게소 열린매장 등)은 코스로 들를 곳이 아니다
+  const isStop = (p: Place) => !NOT_A_STOP.test(p.name);
+  const popular = async (categoryId: CategoryId) => {
+    const category = getCategory(categoryId)!;
     // 코스 채우기용이라 최근 후기 수로 다시 줄 세우지 않는다 (블로그 검색 절약)
-    NEARBY_SECTIONS.map((s) => searchPopular(getCategory(s.category)!, query, NEARBY_LIMIT, DAY, 0)),
-  );
+    const base = (await searchPopular(category, query, COURSE_POOL, DAY, 0)).filter(isStop);
+    if (base.length >= COURSE_POOL) return base;
+    // 후보가 모자라면(시골은 "가볼만한곳"이 5~8곳뿐) 검색어를 넓혀(놀거리·명소 추천 등, 리뷰순만) 뒤에 채운다.
+    // 기본 검색은 저장된 결과를 다시 쓰므로 늘어나는 검색은 넓힌 검색어만큼. 화면 목록(앞 6곳)은 기본 검색 순서 그대로
+    const more = await searchPopular(category, query, COURSE_POOL, DAY, 0, {}).catch(() => []);
+    const seen = new Set(base.map((p) => p.id));
+    return [...base, ...more.filter((p) => isStop(p) && !seen.has(p.id))].slice(0, COURSE_POOL);
+  };
+  const results = await Promise.allSettled(NEARBY_SECTIONS.map((s) => popular(s.category)));
   return NEARBY_SECTIONS.map((s, i) => {
     const r = results[i];
-    // 고속도로 휴게소 매장(홍천휴게소 열린매장 등)은 코스로 들를 곳이 아니다
-    const places = r.status === "fulfilled" ? r.value.filter((p) => !NOT_A_STOP.test(p.name)) : [];
-    return { ...s, places };
+    return { ...s, places: r.status === "fulfilled" ? r.value : [] };
   });
 }
 
-/** 근처 볼거리·카페·맛집에도 사진을 붙인다 (목록이 글자만 있으면 눈에 잘 안 들어와서) */
-async function withNearbyPhotos(nearby: Awaited<ReturnType<typeof findNearby>>): Promise<GlampingGuide["nearby"]> {
+type NearbyPool = Awaited<ReturnType<typeof findNearby>>;
+
+/** 화면 목록(앞쪽 NEARBY_LIMIT곳)에 사진을 붙인다 (목록이 글자만 있으면 눈에 잘 안 들어와서) */
+async function withNearbyPhotos(pools: NearbyPool): Promise<GlampingGuide["nearby"]> {
   const out: GlampingGuide["nearby"] = [];
-  for (const section of nearby) out.push({ ...section, places: await withPhotos(section.places) });
+  for (const section of pools) out.push({ ...section, places: await withPhotos(section.places.slice(0, NEARBY_LIMIT)) });
   return out;
 }
 
@@ -355,10 +376,20 @@ function asPlace(g: Place): Place {
   return { id: g.id, name: g.name, category: g.category, address: g.address, lat: g.lat, lng: g.lng, link: g.link };
 }
 
-/** 기준(글램핑장)에서 가장 가까운 곳. exclude: 이미 코스에 넣은 곳 (카페·맛집 목록에 같은 가게가 겹칠 수 있다) */
-function nearestTo(base: Place, places: Place[], exclude: Place[] = []) {
+/**
+ * 기준(글램핑장)에서 가까운 곳. 거리 + 순위 × rankStep(m)이 가장 작은 곳을 고른다 (rankStep 0이면 가장 가까운 곳).
+ * exclude: 이미 코스에 넣은 곳 (카페·맛집 목록에 같은 가게가 겹칠 수 있다)
+ */
+function nearestTo(base: Place, places: Place[], exclude: Place[] = [], rankStep = 0) {
   const used = new Set(exclude.flatMap((p) => [p.id, p.name]));
-  return [...places].filter((p) => !used.has(p.id) && !used.has(p.name)).sort((a, b) => distanceMeters(base, a) - distanceMeters(base, b))[0] ?? null;
+  let best: Place | null = null;
+  let bestScore = Infinity;
+  places.forEach((p, rank) => {
+    if (used.has(p.id) || used.has(p.name)) return;
+    const score = distanceMeters(base, p) + rank * rankStep;
+    if (score < bestScore) [best, bestScore] = [p, score];
+  });
+  return best as Place | null;
 }
 
 function stop(place: Place, categoryId: CategoryId | null, extra: Partial<CourseStop> = {}): CourseStop {
@@ -369,19 +400,20 @@ function stop(place: Place, categoryId: CategoryId | null, extra: Partial<Course
  * 고른 글램핑장을 숙소로, 그 근처 볼거리·장보기(첫째 날)와 카페·맛집(둘째 날)을 묶는다.
  * 그 글램핑장에서 가장 가까운 다른 글램핑장 2곳은 Plan B 후보로 넣어 예약이 마감이면 바로 바꿀 수 있게 한다.
  */
-function buildCourse(area: GlampingArea, camp: Glamping, glampings: Glamping[], marts: Place[], nearby: GlampingGuide["nearby"]): CourseSnapshot {
+function buildCourse(area: GlampingArea, camp: Glamping, glampings: Glamping[], marts: Place[], pools: NearbyPool): CourseSnapshot {
   const others = glampings.filter((g) => g.id !== camp.id).sort((a, b) => distanceMeters(camp, a) - distanceMeters(camp, b));
   const picked: Place[] = [camp];
-  const pick = (places: Place[]) => {
-    const place = nearestTo(camp, places.filter((p) => !NOT_FOR_COURSE.test(p.name)), picked);
+  const pick = (places: Place[], rankStep: number) => {
+    const place = nearestTo(camp, places.filter((p) => !NOT_FOR_COURSE.test(p.name)), picked, rankStep);
     if (place) picked.push(place);
     return place;
   };
-  const listOf = (category: CategoryId) => nearby.find((n) => n.category === category)?.places ?? [];
-  const sight = pick(listOf("tour"));
-  const mart = pick(marts);
-  const cafe = pick(listOf("cafe"));
-  const food = pick(listOf("food"));
+  const listOf = (category: CategoryId) => pools.find((n) => n.category === category)?.places ?? [];
+  const sight = pick(listOf("tour"), RANK_STEP_METERS);
+  // 마트는 인기보다 가까운 게 중요하다
+  const mart = pick(marts, 0);
+  const cafe = pick(listOf("cafe"), RANK_STEP_METERS);
+  const food = pick(listOf("food"), RANK_STEP_METERS);
 
   const stops: CourseStop[] = [
     ...(sight ? [stop(asPlace(sight), "tour")] : []),
@@ -400,10 +432,11 @@ function buildCourse(area: GlampingArea, camp: Glamping, glampings: Glamping[], 
 }
 
 export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuide> {
-  if (!isNaverSearchEnabled()) return { glampings: [], marts: [], nearby: [], covers: [], courses: [] };
-  const [glampings, marts, rawNearby] = await Promise.all([findGlampings(area), findMarts(area), findNearby(area)]);
-  const nearby = await withNearbyPhotos(rawNearby);
-  const courses = glampings.map((camp) => buildCourse(area, camp, glampings, marts, nearby));
+  if (!isNaverSearchEnabled()) return { glampings: [], marts: [], nearby: [], covers: [], courses: [], photos: {} };
+  const [glampings, martPool, pools] = await Promise.all([findGlampings(area), findMarts(area), findNearby(area)]);
+  const nearby = await withNearbyPhotos(pools);
+  const courses = glampings.map((camp) => buildCourse(area, camp, glampings, martPool, pools));
+  const photos = await coursePhotos(glampings, nearby, courses);
   // 표지: 큰 사진은 "OO 글램핑" 풍경 사진(텐트 바깥 모습이 많다. 가게 사진 1장은 실내·화장실일 때가 있어서),
   // 작은 두 장은 인기 글램핑장 사진. 모자라면 풍경 사진으로 채운다 (/glamping 목록과 같은 검색어라 캐시를 같이 쓴다)
   const scene = await searchScenePhotos(`${area.name} 글램핑`, 3).catch(() => []);
@@ -411,9 +444,29 @@ export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuid
   const covers = candidates.filter((p, i) => candidates.findIndex((c) => c.thumbnail === p.thumbnail) === i).slice(0, 3);
   return {
     glampings,
-    marts,
+    marts: martPool.slice(0, MART_LIMIT),
     nearby,
     covers,
     courses,
+    photos,
   };
+}
+
+/**
+ * 시간표 장소 옆 사진. 글램핑장·화면 목록에서 이미 찾은 사진을 쓰고,
+ * 목록 밖 후보(7~15위)가 코스에 들어갔으면 그곳 사진만 더 찾는다 (볼거리·카페·맛집만. 마트는 사진 없이)
+ */
+async function coursePhotos(glampings: Glamping[], nearby: GlampingGuide["nearby"], courses: CourseSnapshot[]) {
+  const photos: Record<string, PlacePhoto> = {};
+  const looked = new Set<string>();
+  for (const p of [...glampings, ...nearby.flatMap((n) => n.places)]) {
+    looked.add(p.id);
+    if (p.photo) photos[p.id] = p.photo;
+  }
+  const missing = new Map<string, Place>();
+  for (const s of courses.flatMap((c) => c.stops)) {
+    if (s.place && s.categoryId && s.categoryId !== "stay" && !looked.has(s.place.id)) missing.set(s.place.id, s.place);
+  }
+  for (const p of await withPhotos([...missing.values()])) if (p.photo) photos[p.id] = p.photo;
+  return photos;
 }

@@ -113,9 +113,6 @@ function CoverPhotos({ photos, name }: { photos: PlacePhoto[]; name: string }) {
 export default async function GlampingGuide({ area }: { area: GlampingArea }) {
   const guide = await getGlampingGuide(area);
   const others = GLAMPING_AREAS.filter((a) => a.id !== area.id);
-  // 시간표의 장소 옆에 붙일 사진 (글램핑장·근처 장소 목록에서 찾은 것)
-  const photoById: Record<string, PlacePhoto> = {};
-  for (const p of [...guide.glampings, ...guide.nearby.flatMap((n) => n.places)]) if (p.photo) photoById[p.id] = p.photo;
 
   const jsonLd = [
     {
@@ -186,7 +183,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
         )}
       </header>
 
-      <GlampingPlanner areaName={area.name} glampings={guide.glampings} courses={guide.courses} photos={photoById} />
+      <GlampingPlanner areaName={area.name} glampings={guide.glampings} courses={guide.courses} photos={guide.photos} />
 
       {/* "가평 애견동반 글램핑"처럼 많이 찾는 조건별로 따로 모아 보여준다 (해당하는 곳이 있을 때만) */}
       {FEATURE_SECTIONS.map(({ label, title }) => {
