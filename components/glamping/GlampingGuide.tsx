@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import type { Place, PlacePhoto } from "@/lib/course/types";
 import GlampingPlanner from "@/components/glamping/GlampingPlanner";
+import CoverPhotos from "@/components/ui/CoverPhotos";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { FEATURE_SECTIONS, findGlampingArea, getGlampingGuide, GLAMPING_AREAS, type GlampingArea } from "@/lib/glamping";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -89,25 +90,6 @@ function PlaceRow({
   );
 }
 
-/** 맨 위 표지: 큰 사진 1장 + 작은 사진 2장 */
-function CoverPhotos({ photos, name }: { photos: PlacePhoto[]; name: string }) {
-  if (photos.length === 0) return null;
-  const [main, ...rest] = photos;
-  return (
-    <div className={`grid h-52 gap-2 sm:h-80 ${rest.length ? "grid-cols-3 grid-rows-2" : "grid-cols-1"}`}>
-      <NaverPhoto photo={main} alt={`${name} 글램핑 사진`} priority className={`h-full w-full rounded-2xl ${rest.length ? "col-span-2 row-span-2" : ""}`} />
-      {rest.map((p, i) => (
-        <NaverPhoto
-          key={p.thumbnail}
-          photo={p}
-          alt={`${name} 글램핑 사진 ${i + 2}`}
-          priority
-          className={`h-full w-full rounded-2xl ${rest.length === 1 ? "row-span-2" : ""}`}
-        />
-      ))}
-    </div>
-  );
-}
 
 /** 글램핑 지역 페이지 본문 (서버 컴포넌트) */
 export default async function GlampingGuide({ area }: { area: GlampingArea }) {
@@ -172,7 +154,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
         <p className="max-w-2xl text-base leading-7 text-ink-sub">
           {area.intro} 서울에서 {area.fromSeoul} 걸려요. 대표 볼거리는 {area.sights.join(", ")}이에요.
         </p>
-        <CoverPhotos photos={guide.covers} name={area.name} />
+        <CoverPhotos photos={guide.covers} alt={`${area.name} 글램핑 사진`} />
         {guide.courses.length > 0 && (
           <a
             href="#course"

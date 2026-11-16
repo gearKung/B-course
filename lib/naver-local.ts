@@ -828,11 +828,23 @@ export async function searchPlaceReviews(name: string, address: string): Promise
  * 장소가 아닌 풍경 사진 몇 장 ("가평 글램핑" 같은 지역 대표 사진용). 가로 사진 먼저, 배너·글자 캡처 모양은 뺀다.
  * 하루 캐시라 같은 검색어는 하루 한 번만 네이버를 부른다
  */
-export async function searchScenePhotos(query: string, max = 3): Promise<PlacePhoto[]> {
+export async function searchScenePhotos(
+  query: string,
+  max = 3,
+  {
+    bySource = true,
+    accept,
+  }: {
+    bySource?: boolean;
+    /** 사진 제목·원본 주소로 고르기 (예: 크리스마스 명소는 제목에 명소 이름과 "크리스마스·트리" 같은 말이 있는 것만) */
+    accept?: (title: string, link: string) => boolean;
+  } = {},
+): Promise<PlacePhoto[]> {
   const items = await hubGet<NaverImageItem>("image", { query, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
   return items
-    .filter(isPhotoShape)
-    .sort((a, b) => Number(isPortrait(a)) - Number(isPortrait(b)) || photoSourceRank(a.link) - photoSourceRank(b.link))
+    .filter((i) => isPhotoShape(i) && (!accept || accept(cleanText(i.title), i.link)))
+    // bySource=false: 네이버 정확도 순서를 그대로 둔다 ("신세계 본점 크리스마스"는 정확도 1위가 미디어 파사드인데, 출처 순으로 바꾸면 매장 안 사진이 앞에 온다)
+    .sort((a, b) => Number(isPortrait(a)) - Number(isPortrait(b)) || (bySource ? photoSourceRank(a.link) - photoSourceRank(b.link) : 0))
     .slice(0, max)
     .map((i) => ({ thumbnail: i.thumbnail, url: i.link }));
 }

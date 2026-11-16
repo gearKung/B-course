@@ -4,7 +4,8 @@ import { distanceMeters } from "@/lib/course/geo";
 import { newStopKey } from "@/lib/course/reducer";
 import { isInProvince } from "@/lib/course/regions";
 import type { CourseSnapshot, CourseStop, Place, PlacePhoto } from "@/lib/course/types";
-import { isNaverSearchEnabled, searchBlogTexts, searchLocalMany, searchPlacePhotos, searchPopular, searchScenePhotos } from "@/lib/naver-local";
+import { isNaverSearchEnabled, searchBlogTexts, searchLocalMany, searchPopular, searchScenePhotos } from "@/lib/naver-local";
+import { withPhotos, type PhotoPlace } from "@/lib/place-photos";
 
 /**
  * 글램핑 1박 2일 가이드 (/glamping, /glamping/가평 …).
@@ -248,8 +249,6 @@ const FEATURES: { label: string; pattern: RegExp }[] = [
 const FEATURE_MIN_POSTS = 2;
 const FEATURE_CONCURRENCY = 3;
 
-/** 사진 한 장이 붙은 장소 (못 찾으면 null → 화면엔 그림 글자) */
-export type PhotoPlace = Place & { photo: PlacePhoto | null };
 export type Glamping = PhotoPlace & { features: string[] };
 export type GlampingGuide = {
   glampings: Glamping[];
@@ -270,16 +269,6 @@ function inArea(area: GlampingArea, places: Place[]) {
     .filter((p) => p.distance <= AREA_RADIUS);
 }
 
-/** 장소마다 대표 사진 한 장 (하루 캐시). 네이버 초당 한도에 걸리지 않게 3곳씩 */
-async function withPhotos<T extends Place>(places: T[]): Promise<(T & { photo: PlacePhoto | null })[]> {
-  const out: (T & { photo: PlacePhoto | null })[] = [];
-  for (let i = 0; i < places.length; i += FEATURE_CONCURRENCY) {
-    const chunk = places.slice(i, i + FEATURE_CONCURRENCY);
-    const photos = await Promise.all(chunk.map((p) => searchPlacePhotos(p.name, p.address).catch(() => [])));
-    out.push(...chunk.map((p, j) => ({ ...p, photo: photos[j][0] ?? null })));
-  }
-  return out;
-}
 
 /** 지역 목록(/glamping) 카드 사진: "가평 글램핑" 풍경 사진 한 장 (하루 캐시, 지역당 네이버 1회) */
 export async function getGlampingAreaCover(area: GlampingArea): Promise<PlacePhoto | null> {

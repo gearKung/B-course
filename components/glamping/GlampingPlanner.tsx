@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import ScheduleList from "@/components/course/ScheduleList";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { logEvent } from "@/lib/analytics";
-import { formatDistance, formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
-import { buildSchedule, formatClock } from "@/lib/course/schedule";
+import { buildSchedule } from "@/lib/course/schedule";
 import { encodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { CourseSnapshot, Place, PlacePhoto } from "@/lib/course/types";
 import type { Glamping } from "@/lib/glamping";
@@ -59,59 +59,7 @@ export default function GlampingPlanner({ areaName, glampings, courses, photos }
               이 글램핑장을 숙소로, 가까운 볼거리·장보기·카페·맛집을 묶었어요. 아래 목록에서 다른 글램핑장을 고르면 그곳에 맞춰 코스를 다시 짜 드려요.
             </p>
           </div>
-          <ol className="flex flex-col">
-            {schedule.items.map((item, i) => {
-              const photo = photos[item.stop.place.id];
-              return (
-                <li key={item.stop.key} className="flex flex-col">
-                  {(i === 0 || schedule.items[i - 1].day !== item.day) && (
-                    <span
-                      className={`mb-2 w-fit rounded-full px-2.5 py-0.5 text-xs font-bold ${item.day === 1 ? "bg-brand-soft text-brand" : "bg-ink text-white"} ${i > 0 ? "mt-2" : ""}`}
-                    >
-                      {item.day === 1 ? "첫째 날" : "둘째 날"}
-                    </span>
-                  )}
-                  <div className="flex gap-3">
-                    <span className="w-12 shrink-0 pt-1 text-right text-[15px] font-bold text-ink">{formatClock(item.arrive).text}</span>
-                    <a
-                      href={naverPlaceSearchUrl(item.stop.place)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl bg-surface-soft px-3 py-2.5 transition-colors hover:bg-brand-soft/60"
-                    >
-                      {photo && <NaverPhoto photo={photo} alt={item.stop.place.name} className="h-14 w-14 shrink-0 rounded-xl" />}
-                      <span className="flex min-w-0 flex-1 flex-col gap-1">
-                        <span className="flex flex-wrap items-baseline gap-x-2">
-                          <span className="text-[15px] font-bold text-ink">
-                            {item.overnight && "🏕️ "}
-                            {item.stop.place.name}
-                          </span>
-                          <span className="text-xs text-ink-muted">{lastCategory(item.stop.place)}</span>
-                        </span>
-                        {item.overnight && (
-                          <span className="text-[13px] text-ink-sub">
-                            입실 {item.overnight.checkIn} · 다음 날 퇴실 {item.overnight.checkOut}
-                          </span>
-                        )}
-                        {item.stop.memo && <span className="text-[13px] text-ink-sub">📝 {item.stop.memo}</span>}
-                        {item.stop.alternates && item.stop.alternates.length > 0 && (
-                          <span className="text-[13px] text-ink-sub">
-                            <b className="font-semibold">Plan B</b> {item.stop.alternates.map((a) => a.name).join(", ")}
-                          </span>
-                        )}
-                      </span>
-                    </a>
-                  </div>
-                  {item.next && (
-                    <span className="py-1.5 pl-[60px] text-xs text-ink-muted">
-                      {TRAVEL_LABELS[item.next.mode].icon} {TRAVEL_LABELS[item.next.mode].label} {formatMinutes(item.next.minutes)} ·{" "}
-                      {formatDistance(item.next.meters)}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+          <ScheduleList schedule={schedule} photos={photos} />
           <div className="flex flex-col gap-2 sm:flex-row">
             {coursePath && (
               <Link

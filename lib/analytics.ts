@@ -35,7 +35,9 @@ export type AnalyticsEvent =
   | "test_open_course"
   | "test_share"
   | "glamping_pick"
-  | "glamping_start";
+  | "glamping_start"
+  | "christmas_pick"
+  | "christmas_start";
 
 export function logEvent(event: AnalyticsEvent, data?: Record<string, string | number | boolean>) {
   try {

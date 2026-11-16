@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import AreaTabs from "@/components/AreaTabs";
-import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
+import ChristmasPlanner from "@/components/christmas/ChristmasPlanner";
+import CoverPhotos from "@/components/ui/CoverPhotos";
 import { getChristmasAreas, type ChristmasArea } from "@/lib/christmas";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -16,7 +17,7 @@ const CHRISTMAS_YEAR = (() => {
 })();
 const TITLE = `${CHRISTMAS_YEAR} 크리스마스 데이트 코스 · 서울 트리·일루미네이션 명소와 근처 레스토랑`;
 const DESCRIPTION =
-  "명동·종로·잠실·여의도·성수·강남·해운대·서면의 크리스마스 트리, 일루미네이션, 크리스마스 마켓과 근처 기념일 레스토랑을 모았어요. 고른 곳으로 크리스마스 데이트 코스와 시간표를 짜고 링크로 공유하세요.";
+  "명동·종로·잠실·여의도·성수·강남·해운대·서면의 크리스마스 트리, 일루미네이션, 크리스마스 마켓과 근처 기념일 레스토랑을 사진과 함께 모았어요. 명소를 고르면 카페 → 트리 → 저녁까지 크리스마스 데이트 코스와 시간표가 바로 나와요.";
 const IMAGE = ogImage({ season: "christmas" });
 
 export const metadata: Metadata = {
@@ -58,7 +59,7 @@ const FAQ = [
   },
   {
     q: "코스는 어떻게 만들어요?",
-    a: "동네마다 있는 '이 동네 데이트 코스 자동으로 짜기'를 누르면 그 동네 인기 장소로 코스와 시간표가 바로 만들어져요. 여기 나온 트리 명소나 디너 레스토랑으로 장소를 바꿔 담고, 친구에게 링크나 투표로 보내면 돼요.",
+    a: "동네마다 트리 명소를 중심으로 오후 카페 → 해 질 무렵 트리·조명 → 저녁 레스토랑 코스를 미리 짜 두었어요. 다른 명소를 고르면 그 근처 카페와 레스토랑으로 코스가 바뀌어요. '이 코스로 시작하기'를 누르면 장소를 바꾸거나 더할 수 있고, 친구에게 링크나 투표로 보내면 돼요.",
   },
 ];
 
@@ -89,47 +90,15 @@ function jsonLd(areas: ChristmasArea[]) {
   ];
 }
 
-/** "서울 중구 명동길 74" → "중구 명동길" */
-function shortAddress(address: string) {
-  return address.split(" ").slice(1, 3).join(" ");
-}
-
-function PlaceRow({
-  place,
-  index,
-}: {
-  place: { name: string; category: string; address: string };
-  index: number;
-}) {
-  return (
-    <li>
-      <a
-        href={naverPlaceSearchUrl(place)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex items-center gap-3 rounded-2xl bg-surface-soft p-3 transition-colors hover:bg-brand-soft/60"
-      >
-        <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-ink/80 px-1.5 text-xs font-bold text-white">
-          {index + 1}
-        </span>
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate text-[15px] font-bold text-ink">
-            {place.name}
-          </span>
-          <span className="truncate text-xs text-ink-muted">
-            {place.category.split(" > ").slice(-1)[0]} ·{" "}
-            {shortAddress(place.address)}
-          </span>
-        </span>
-      </a>
-    </li>
-  );
-}
 
 /** /christmas — 크리스마스·연말 데이트 코스 (하루 한 번 갱신) */
 export default async function ChristmasPage() {
   const areas = await getChristmasAreas();
   const shown = areas.filter((a) => a.spots.length > 0 || a.dinner.length > 0);
+  // 표지: 동네마다 첫 번째 명소의 크리스마스 사진 (명동 신세계 미디어 파사드, 종로 서울크리스마스페스티벌 …)
+  const covers = shown
+    .flatMap((a) => a.spots.flatMap((p) => (p.photo ? [p.photo] : [])).slice(0, 1))
+    .slice(0, 3);
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pt-8 sm:px-6 sm:pt-12">
@@ -155,6 +124,7 @@ export default async function ChristmasPage() {
           모았어요. 마음에 드는 동네를 골라 낮엔 카페, 해 질 무렵 트리, 저녁
           식사까지 시간표로 짜 보세요.
         </p>
+        <CoverPhotos photos={covers} alt="크리스마스 트리·일루미네이션 명소 사진" />
       </header>
 
       {shown.length === 0 ? (
@@ -184,37 +154,29 @@ export default async function ChristmasPage() {
                     확인해 주세요.
                   </p>
                 </div>
-                {a.spots.length > 0 ? (
-                  <ol className="grid gap-2 sm:grid-cols-2">
-                    {a.spots.map((p, i) => (
-                      <PlaceRow key={p.id} place={p} index={i} />
-                    ))}
-                  </ol>
-                ) : (
+                {a.spots.length === 0 && (
                   <p className="text-sm text-ink-muted">
                     아직 올해 후기가 쌓이지 않았어요. 아래 레스토랑으로 연말
                     데이트 코스를 짜 보세요.
                   </p>
                 )}
-                {a.dinner.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    <h3 className="text-[15px] font-bold text-ink">
-                      🍷 {kw} 크리스마스 디너 레스토랑
-                    </h3>
-                    <ol className="grid gap-2 sm:grid-cols-2">
-                      {a.dinner.map((p, i) => (
-                        <PlaceRow key={p.id} place={p} index={i} />
-                      ))}
-                    </ol>
-                  </div>
-                )}
+                <ChristmasPlanner
+                  areaId={a.hotspot.id}
+                  keyword={kw}
+                  spots={a.spots}
+                  dinner={a.dinner}
+                  courses={a.courses}
+                  photos={a.photos}
+                />
                 <div className="flex flex-wrap gap-2">
-                  <Link
-                    href={`/?region=${a.province.id}.${a.hotspot.id}&auto=1`}
-                    className="flex h-11 items-center rounded-xl bg-brand px-4 text-sm font-bold text-white transition-colors hover:bg-brand-strong"
-                  >
-                    이 동네 데이트 코스 자동으로 짜기 →
-                  </Link>
+                  {a.courses.length === 0 && (
+                    <Link
+                      href={`/?region=${a.province.id}.${a.hotspot.id}&auto=1`}
+                      className="flex h-11 items-center rounded-xl bg-brand px-4 text-sm font-bold text-white transition-colors hover:bg-brand-strong"
+                    >
+                      이 동네 데이트 코스 자동으로 짜기 →
+                    </Link>
+                  )}
                   <Link
                     href={`/area/${a.province.id}/${a.hotspot.id}`}
                     className="flex h-11 items-center rounded-xl bg-surface px-4 text-sm font-bold text-ink-sub transition-colors hover:bg-line-soft"
