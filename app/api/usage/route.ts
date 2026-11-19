@@ -64,7 +64,8 @@ function describeDay(date: string, rows: Row[]) {
   for (const g of routes) {
     const okRows = g.rows.filter((r) => r.status === "ok");
     const bad = g.rows.filter((r) => r.status !== "ok");
-    const badText = bad.length ? `  · 거절·오류 ${bad.map((r) => `${r.status} ${fmt(r.count)}`).join(", ")}` : "";
+    // 거절·오류: "이미지 429 3" (429 = 네이버 한도 초과, 그 밖의 숫자 = 네이버 오류, fail = 연결 실패)
+    const badText = bad.length ? `  · 거절·오류 ${bad.map((r) => `${API_LABELS[r.api] ?? r.api} ${r.status} ${fmt(r.count)}`).join(", ")}` : "";
     lines.push(`  ${fmt(g.ok).padStart(7)}  ${LABELS[g.route] ?? g.route}  [${g.route}]  ${byApi(okRows)}${badText}`);
   }
   return lines;

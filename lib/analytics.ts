@@ -36,6 +36,7 @@ export type AnalyticsEvent =
   | "test_share"
   | "glamping_pick"
   | "glamping_start"
+  | "glamping_filter"
   | "christmas_pick"
   | "christmas_start";
 

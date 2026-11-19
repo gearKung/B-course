@@ -32,9 +32,25 @@ const shortAddress = (address: string) => address.split(" ").slice(2, 4).join(" 
  */
 export default function GlampingPlanner({ areaName, glampings, courses, photos }: Props) {
   const [selected, setSelected] = useState(0);
+  /** 조건 버튼으로 고른 시설 태그 (null = 전체) */
+  const [feature, setFeature] = useState<string | null>(null);
   const courseRef = useRef<HTMLElement>(null);
   const camp = glampings[selected];
   const course = courses[selected];
+
+  // 조건 버튼: 이 지역 글램핑장에 붙은 시설 태그를 많은 순으로 (해당하는 곳이 있는 태그만)
+  const features = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const g of glampings) for (const f of g.features) counts.set(f, (counts.get(f) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]);
+  }, [glampings]);
+  // 순위(몇 위)는 전체 목록 기준 그대로 두고 조건에 맞는 곳만 보여준다
+  const shown = glampings.map((g, i) => ({ g, i })).filter(({ g }) => !feature || g.features.includes(feature));
+
+  function chooseFeature(next: string | null) {
+    setFeature(next);
+    if (next) logEvent("glamping_filter", { feature: next });
+  }
 
   const schedule = useMemo(() => (course?.startTime ? buildSchedule(course.stops, course.startTime, course.travelPref ?? "car") : null), [course]);
   const coursePath = useMemo(() => (course ? `/?${SHARE_PARAM}=${encodeCourse(course)}` : null), [course]);
@@ -89,11 +105,32 @@ export default function GlampingPlanner({ areaName, glampings, courses, photos }
             확인하세요.
           </p>
         </div>
+        {features.length > 0 && (
+          <div role="group" aria-label="조건으로 고르기" className="scrollbar-none -mx-5 flex gap-1.5 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0">
+            {[[null, glampings.length] as const, ...features].map(([label, count]) => {
+              const active = feature === label;
+              return (
+                <button
+                  key={label ?? "all"}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => chooseFeature(label)}
+                  className={`flex h-9 shrink-0 items-center gap-1 rounded-full px-3.5 text-sm font-bold transition-colors ${
+                    active ? "bg-ink text-white" : "bg-surface text-ink-sub hover:bg-brand-soft hover:text-brand"
+                  }`}
+                >
+                  {label ?? "전체"}
+                  <span className={active ? "text-white/70" : "text-ink-muted"}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {glampings.length === 0 ? (
           <p className="py-4 text-sm text-ink-muted">글램핑장 정보를 불러오지 못했어요. 잠시 후 다시 확인해주세요.</p>
         ) : (
           <ol className="grid gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-            {glampings.map((g, i) => (
+            {shown.map(({ g, i }) => (
               <li key={g.id}>
                 <GlampingCard glamping={g} index={i} selected={i === selected} onPick={() => pick(i)} />
               </li>
