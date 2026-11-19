@@ -21,8 +21,13 @@ const TRENDING_LIMIT = 18;
  * 선택한 지역의 카테고리별 인기 장소 (리뷰 많은 순). category=trend면 요즘 뜨는 곳 (lib/course/trends.ts)
  * 지역 좌표가 고정이라 모든 사용자가 같은 주소로 부른다 → CDN 캐시 효과가 가장 크다.
  */
-/** 카테고리 인기 장소 캐시 시간(초) / 이보다 적게 찾으면 일부 검색이 빠진 것으로 보고 짧게 캐시 */
-const CATEGORY_TTL = 6 * 60 * 60;
+/**
+ * 카테고리 인기 장소 캐시 시간(초). 리뷰 많은 순위는 하루 안에 거의 안 바뀌어서 하루 (예전 6시간 → 같은 지역·업종을 하루 4번 다시 검색했다).
+ * 이보다 적게 찾으면(PARTIAL_BELOW) 일부 검색이 빠진 것으로 보고 짧게 캐시
+ */
+const CATEGORY_TTL = 24 * 60 * 60;
+/** 요즘 뜨는 곳 캐시 시간(초). 트렌드 목록은 하루 한 번 바뀌니 지역별 결과는 6시간이면 충분 (예전 1시간) */
+const TRENDING_TTL = 6 * 60 * 60;
 const PARTIAL_BELOW = 8;
 
 /** province=seoul&area=홍대·연남 → 그 동네(5km), area가 시·도 이름이면 시·도 전체(30km). 모르는 지역이면 null */
@@ -66,12 +71,12 @@ export async function GET(req: NextRequest) {
   try {
     // 요즘 뜨는 곳: 트렌드 후보 중 최근 네이버 검색량이 많이 오른 순 (lib/trend-ranking.ts)
     // 카테고리는 검색어를 늘려 넓게 찾고(searchPopular의 wide), 화면에선 8곳씩 옆으로 넘겨 본다
-    // 카테고리 순위는 자주 바뀌지 않아 6시간 캐시 (예전엔 1시간이라 같은 지역을 하루 24번 다시 검색했다)
+    // 카테고리 순위는 자주 바뀌지 않아 하루 캐시, 요즘 뜨는 곳은 6시간 (네이버 하루 한도 아끼기)
     const places = category
       ? await searchPopular(category, query, POPULAR_LIMIT, CATEGORY_TTL, RERANK_POOL, { subAreas: subAreasOf(query) })
-      : await searchTrending(await getRankedTrends(), query, TRENDING_LIMIT);
+      : await searchTrending(await getRankedTrends(), query, TRENDING_LIMIT, TRENDING_TTL);
     // 결과가 너무 적으면 초당 한도 등으로 일부 검색이 빠졌을 수 있어 CDN에 오래 두지 않는다 (곧 다시 시도)
-    const ttl = places.length < PARTIAL_BELOW ? 5 * 60 : category ? CATEGORY_TTL : 60 * 60;
+    const ttl = places.length < PARTIAL_BELOW ? 5 * 60 : category ? CATEGORY_TTL : TRENDING_TTL;
     return cachedJson({ places }, ttl);
   } catch (err) {
     const message = err instanceof Error ? err.message : "인기 장소를 불러오지 못했습니다";

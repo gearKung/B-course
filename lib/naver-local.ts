@@ -650,11 +650,17 @@ export async function searchSeasonalSpots(
   return picked;
 }
 
-export async function searchTrending(trends: (Trend & { growth?: number | null })[], query: AreaQuery, limit = 12) {
+export async function searchTrending(
+  trends: (Trend & { growth?: number | null })[],
+  query: AreaQuery,
+  limit = 12,
+  /** 지역 검색 결과 보관 시간(초) */
+  revalidate = DEFAULT_REVALIDATE,
+) {
   const hint = areaHints(query.area)[0];
   // 트렌드마다 "지역 + 키워드"와 "키워드"(전국 대표 매장 중 이 지역에 있는 곳) 두 번 검색
   const jobs = trends.flatMap((t) => [...(hint ? [`${hint} ${t.keyword}`] : []), t.keyword].map((q) => ({ query: q, sort: "random" as const, trend: t })));
-  const lists = await runQueries(jobs);
+  const lists = await runQueries(jobs, revalidate);
 
   const perTrend = await Promise.all(trends.map(async (trend) => {
     const candidates = dedupe(lists.filter((l) => l.job.trend === trend).flatMap((l) => l.places))

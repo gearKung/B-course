@@ -81,12 +81,38 @@ function tooMany(message: string, resetAt: number, now: number) {
   );
 }
 
-/** 막아야 하면 에러 Response, 통과면 null */
+/**
+ * 검색 로봇(구글·네이버·빙·다음, 광고 확인 로봇, 각종 수집 로봇). 브라우저 이름에 이런 말이 들어 있다.
+ * 구글 로봇은 페이지 화면을 실제로 그려 보느라 장소 사진·인기 장소 주소까지 불러서, 동네 페이지 100개를 돌면 그만큼 네이버 검색을 쓴다
+ */
+const CRAWLER_AGENT = /bot|crawl|spider|slurp|yeti|daumoa|mediapartners|bytespider|facebookexternalhit|kakaotalk-scrap/i;
+
+export function isCrawler(req: Request) {
+  return CRAWLER_AGENT.test(req.headers.get("user-agent") ?? "");
+}
+
+/** 네이버 검색을 쓰는 주소가 로봇에게 돌려줄 빈 결과 (평소 응답과 같은 모양이라 화면이 깨지지 않는다) */
+const EMPTY_FOR_CRAWLER: Partial<Record<Endpoint, object>> = {
+  search: { places: [] },
+  nearby: { places: [] },
+  popular: { places: [] },
+  photos: { photos: [] },
+  reviews: { reviews: [] },
+};
+
+/** 막아야 하면 에러 Response(또는 로봇용 빈 결과), 통과면 null */
 export function guardRequest(req: NextRequest, endpoint: Endpoint): Response | null {
   // 브라우저는 다른 사이트에서 보낸 요청에 cross-site를 붙인다 (서버 간 호출은 헤더가 없어 여기선 못 막고 아래 제한에 걸린다)
   // 단, 링크 미리보기 이미지(og)는 메신저·SNS가 자기 화면에서 바로 불러가므로 막지 않는다
   if (endpoint !== "og" && req.headers.get("sec-fetch-site") === "cross-site") {
     return Response.json({ error: "허용되지 않은 요청입니다" }, { status: 403 });
+  }
+
+  // 검색 로봇에겐 네이버 검색 없이 빈 결과를 준다 (검색 결과 노출은 페이지 본문으로 정해져 영향이 없다).
+  // 이 응답은 저장하면 안 된다: 사이트 앞단 저장소(CDN)는 주소만 보고 저장해서, 같은 주소로 온 사람에게도 빈 결과가 나간다
+  const empty = EMPTY_FOR_CRAWLER[endpoint];
+  if (empty && isCrawler(req)) {
+    return Response.json(empty, { headers: { "Cache-Control": "private, no-store" } });
   }
 
   const now = Date.now();
