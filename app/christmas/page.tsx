@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import AreaTabs from "@/components/AreaTabs";
-import ChristmasPlanner from "@/components/christmas/ChristmasPlanner";
+import SeasonPlanner from "@/components/season/SeasonPlanner";
 import CoverPhotos from "@/components/ui/CoverPhotos";
 import { getChristmasAreas, type ChristmasArea } from "@/lib/christmas";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -162,7 +162,8 @@ export default async function ChristmasPage() {
                     데이트 코스를 짜 보세요.
                   </p>
                 )}
-                <ChristmasPlanner
+                <SeasonPlanner
+                  variant="christmas"
                   areaId={a.hotspot.id}
                   keyword={kw}
                   spots={a.spots}
@@ -214,7 +215,11 @@ export default async function ChristmasPage() {
           ))}
         </dl>
         <p className="text-sm text-ink-sub">
-          친구들과 만난다면{" "}
+          12월 31일·1월 1일 데이트는{" "}
+          <Link href="/yearend" className="font-bold text-brand hover:underline">
+            연말·새해 해넘이·해돋이 명소
+          </Link>
+          에서 보세요. 친구들과 만난다면{" "}
           <Link
             href="/midpoint"
             className="font-bold text-brand hover:underline"
