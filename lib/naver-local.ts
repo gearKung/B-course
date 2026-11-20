@@ -54,7 +54,7 @@ const STATUS_MESSAGES: Record<number, string> = {
 
 /** 초당 호출 한도(429)·네이버 서버 오류에 걸렸을 때 다시 시도하는 횟수 */
 const RATE_LIMIT_RETRIES = 2;
-/** 실패한 검색을 다시 부를 때의 보관 시간(초). 이 검색이 들어간 페이지는 하루가 아니라 10분 뒤에 다시 만들어진다 */
+/** 두 번 다시 불러도 실패한 검색의 마지막 시도 보관 시간(초). 이 검색이 들어간 페이지는 하루가 아니라 10분 뒤에 다시 만들어진다 */
 const FAILED_REVALIDATE = 600;
 /** 기다렸다 다시 부르면 될 수도 있는 실패 (한도 초과·네이버 서버 오류) */
 const isRetryable = (status: number) => status === 429 || status >= 500;
@@ -98,19 +98,25 @@ async function hubSearch<T>(
   for (const [k, v] of Object.entries({ ...params, format: "json" })) url.searchParams.set(k, v);
 
   // 실패하면(초당 한도 429, 네이버 서버 오류 5xx, 연결 끊김) 잠깐 쉬었다가 최대 2번 다시 시도한다.
-  // 다시 부를 때는 보관 시간을 10분(FAILED_REVALIDATE)으로 건다. Next.js는 페이지를 만들 때 쓴 검색 중 가장 짧은 보관 시간을
-  // 그 페이지의 갱신 주기로 쓰므로, 검색이 하나라도 실패한 페이지는 하루가 아니라 10분 뒤에 다시 만들어진다.
+  // - 첫 번째 다시 시도는 원래 보관 기간 그대로 → 성공하면 결과를 원래대로(동네 페이지 3일 등) 보관한다.
+  // - 그래도 실패해 마지막으로 다시 부를 때만 보관 시간을 10분(FAILED_REVALIDATE)으로 건다. Next.js는 페이지를 만들 때 쓴 검색 중
+  //   가장 짧은 보관 시간을 그 페이지의 갱신 주기로 쓰므로, 검색이 끝내 실패한 페이지는 하루가 아니라 10분 뒤에 다시 만들어진다.
+  //   (예전엔 첫 번째 다시 시도부터 10분으로 걸어서, 다시 불러 성공한 결과까지 10분만 보관됐다. 로봇이 동네 페이지를 몰아서 돌면
+  //    초당 한도에 자주 걸리니 같은 검색이 10분마다 되풀이돼 11/20 하루 한도를 다 썼다)
+  // - 하루 한도 초과는 기다려도 풀리지 않으니, 10분 갱신 표시용으로 한 번만 바로 다시 부르고 그만둔다 (거절된 호출은 사용량에 안 잡힌다)
   // (실패한 응답 자체는 저장되지 않는다 — Next.js는 성공(200) 응답만 저장한다)
   let res: Response | null = null;
   let failure: unknown = null;
   let dailyLimited = false;
+  const shortRevalidate = Math.min(revalidate, FAILED_REVALIDATE);
+  let nextRevalidate = revalidate;
   await acquireHubSlot();
   try {
     for (let attempt = 0; ; attempt++) {
       try {
         res = await fetch(url, {
           headers: { "X-NCP-APIGW-API-KEY-ID": clientId, "X-NCP-APIGW-API-KEY": clientSecret },
-          next: { revalidate: attempt === 0 ? revalidate : Math.min(revalidate, FAILED_REVALIDATE) },
+          next: { revalidate: nextRevalidate },
         });
         failure = null;
       } catch (err) {
@@ -118,10 +124,15 @@ async function hubSearch<T>(
         failure = err;
       }
       if ((res && !isRetryable(res.status)) || attempt >= RATE_LIMIT_RETRIES) break;
-      // 하루 한도 초과는 기다려도 풀리지 않는다 → 10분 갱신이 걸리도록 한 번만 바로 다시 부르고 그만둔다
-      dailyLimited = res?.status === 429 && (await res.clone().text()).includes("일별");
-      if (dailyLimited && attempt >= 1) break;
-      if (!dailyLimited) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) + Math.random() * 300));
+      if (res?.status === 429 && (await res.clone().text()).includes("일별")) {
+        if (dailyLimited) break; // 10분 갱신 표시용 호출까지 마쳤다
+        dailyLimited = true;
+        nextRevalidate = shortRevalidate;
+        continue;
+      }
+      // 다음이 마지막 다시 시도일 때만 짧게 보관
+      nextRevalidate = attempt + 1 >= RATE_LIMIT_RETRIES ? shortRevalidate : revalidate;
+      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) + Math.random() * 300));
     }
   } finally {
     releaseHubSlot();
