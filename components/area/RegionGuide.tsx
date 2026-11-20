@@ -18,6 +18,7 @@ import {
   type GuideSection,
   type RegionRef,
 } from "@/lib/region-guide";
+import { seasonLinks } from "@/lib/season-links";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 
 /** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한곳", "성수 실내 데이트") — 사람들이 치는 그대로 */
@@ -227,6 +228,18 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
         >
           {name}에서 코스 만들기 →
         </Link>
+        {/* 시즌 동안: 크리스마스·연말 페이지의 이 동네 탭으로 (lib/season-links.ts) */}
+        {seasonLinks(province.id, hotspot?.id ?? null, name).map((s) => (
+          <Link
+            key={s.href}
+            href={s.href}
+            className={`flex w-fit items-center rounded-full px-3.5 py-2 text-[13px] font-bold transition-colors ${
+              s.variant === "christmas" ? "bg-danger/10 text-danger hover:bg-danger/15" : "bg-brand-soft text-brand hover:bg-brand-soft/70"
+            }`}
+          >
+            {s.label}
+          </Link>
+        ))}
       </header>
 
       {nearbySpots.length > 0 && (

@@ -102,6 +102,9 @@ const CHRISTMAS: SeasonConfig = {
 
 export type ChristmasArea = SeasonArea;
 
+/** 크리스마스 페이지에 탭이 있는 동네 (동네 페이지에서 시즌 링크를 걸 때) */
+export const CHRISTMAS_AREAS = CHRISTMAS.areas;
+
 export function getChristmasAreas(): Promise<ChristmasArea[]> {
   return getSeasonAreas(CHRISTMAS);
 }

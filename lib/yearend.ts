@@ -84,6 +84,9 @@ const YEAREND: SeasonConfig = {
 
 export type YearEndArea = SeasonArea;
 
+/** 연말·새해 페이지에 탭이 있는 동네 (동네 페이지에서 시즌 링크를 걸 때) */
+export const YEAREND_AREAS = YEAREND.areas;
+
 export function getYearEndAreas(): Promise<YearEndArea[]> {
   return getSeasonAreas(YEAREND);
 }
