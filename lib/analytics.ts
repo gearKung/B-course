@@ -40,7 +40,8 @@ export type AnalyticsEvent =
   | "christmas_pick"
   | "christmas_start"
   | "yearend_pick"
-  | "yearend_start";
+  | "yearend_start"
+  | "popular_guide_fallback";
 
 export function logEvent(event: AnalyticsEvent, data?: Record<string, string | number | boolean>) {
   try {

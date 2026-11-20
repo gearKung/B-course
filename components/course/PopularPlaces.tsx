@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import PlaceDetail from "@/components/course/PlaceDetail";
 import PhotoCarousel from "@/components/course/PhotoCarousel";
@@ -12,6 +13,7 @@ import {
 } from "@/lib/course/categories";
 import { formatRecentPosts } from "@/lib/course/format";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
+import { PROVINCES } from "@/lib/course/regions";
 import type { LatLng, Place } from "@/lib/course/types";
 import { usePopularPlaces } from "@/lib/course/use-nearby-places";
 import { useRainForecast } from "@/lib/course/use-place-info";
@@ -210,7 +212,7 @@ export default function PopularPlaces({
         ))}
       </div>
 
-      {error && <p className="py-8 text-center text-sm text-danger">{error}</p>}
+      {error && <PopularError error={error} region={region} />}
       {!loading && !error && places.length === 0 && (
         <p className="py-8 text-center text-sm text-ink-muted">
           {tab === "trend"
@@ -401,5 +403,30 @@ export default function PopularPlaces({
         </Sheet>
       )}
     </section>
+  );
+}
+
+/**
+ * 인기 장소를 못 불러왔을 때 (대부분 네이버 하루 한도 초과·검색 몰림): 빨간 오류 대신 부드럽게 안내하고,
+ * 미리 만들어 둔 동네 가이드 페이지로 보낸다. 가이드 페이지는 하루 한 번 만들어 두는 페이지라 한도가 바닥나도 장소 목록이 보인다
+ */
+function PopularError({ error, region }: { error: string; region: Props["region"] }) {
+  const busy = /한도|몰렸/.test(error);
+  const hotspot = region.isHotspot ? PROVINCES.find((p) => p.id === region.provinceId)?.hotspots.find((h) => h.name === region.name) : null;
+  const guide = hotspot ? `/area/${region.provinceId}/${hotspot.id}` : `/area/${region.provinceId}`;
+  return (
+    <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+      <p className="text-[15px] font-bold text-ink">{busy ? "지금은 인기 장소를 새로 불러오기 어려워요" : "인기 장소를 불러오지 못했어요"}</p>
+      <p className="text-[13px] leading-5 text-ink-muted">
+        {busy ? "찾는 분이 많아 검색이 잠시 쉬고 있어요. 대신 동네 가이드에서 인기 맛집·카페·가볼만한곳을 볼 수 있어요." : "잠시 후 다시 시도하거나, 동네 가이드에서 인기 장소를 볼 수 있어요."}
+      </p>
+      <Link
+        href={guide}
+        onClick={() => logEvent("popular_guide_fallback", { busy })}
+        className="mt-1 inline-flex h-10 items-center rounded-full bg-brand-soft px-4 text-sm font-bold text-brand transition-colors hover:bg-brand hover:text-white"
+      >
+        {region.name} 인기 맛집·카페·가볼만한곳 보기 →
+      </Link>
+    </div>
   );
 }

@@ -47,10 +47,23 @@ const HUB_URL = "https://naverapihub.apigw.ntruss.com/search/v1";
 const DISPLAY = "5";
 const SORTS: Sort[] = ["random", "comment"];
 
+export const NAVER_QUOTA_MESSAGE = "오늘 검색 호출 한도를 초과했어요. 내일 다시 시도해주세요";
 const STATUS_MESSAGES: Record<number, string> = {
   401: "NAVER API HUB 인증 실패: Client ID/Secret과 Application에 사용할 API(지역/이미지/블로그)가 등록됐는지 확인하세요",
-  429: "오늘 검색 호출 한도를 초과했어요. 내일 다시 시도해주세요",
+  429: NAVER_QUOTA_MESSAGE,
 };
+
+/**
+ * 하루 한도 초과를 한 번 보면, 이 서버는 잠시 동안 다시 시도하지 않는다 (검색마다 2번씩 거절받느라 응답이 6~12초씩 늦어졌다).
+ * 한도가 언제 풀릴지 몰라 15분 뒤 다시 확인한다 (저장된 결과를 다시 쓴 성공 응답은 한도와 상관없어서 그걸로 풀지 않는다). 서버(인스턴스)마다 따로 센다
+ */
+const QUOTA_PAUSE_MS = 15 * 60_000;
+let quotaExhaustedUntil = 0;
+
+/** 오늘 네이버 하루 한도를 다 쓴 것으로 보이는지 (이 서버가 최근 15분 안에 "일별 사용량 초과"를 받았으면 true) */
+export function isNaverQuotaExhausted() {
+  return Date.now() < quotaExhaustedUntil;
+}
 
 /** 초당 호출 한도(429)·네이버 서버 오류에 걸렸을 때 다시 시도하는 횟수 */
 const RATE_LIMIT_RETRIES = 2;
@@ -107,9 +120,11 @@ async function hubSearch<T>(
   // (실패한 응답 자체는 저장되지 않는다 — Next.js는 성공(200) 응답만 저장한다)
   let res: Response | null = null;
   let failure: unknown = null;
-  let dailyLimited = false;
   const shortRevalidate = Math.min(revalidate, FAILED_REVALIDATE);
-  let nextRevalidate = revalidate;
+  // 이미 하루 한도 초과를 봤으면 한 번만, 10분 보관으로 부른다 (저장된 결과가 있으면 그걸 쓰고, 없으면 바로 실패 + 10분 갱신 표시)
+  const paused = isNaverQuotaExhausted();
+  let dailyLimited = paused;
+  let nextRevalidate = paused ? shortRevalidate : revalidate;
   await acquireHubSlot();
   try {
     for (let attempt = 0; ; attempt++) {
@@ -123,8 +138,9 @@ async function hubSearch<T>(
         res = null;
         failure = err;
       }
-      if ((res && !isRetryable(res.status)) || attempt >= RATE_LIMIT_RETRIES) break;
+      if ((res && !isRetryable(res.status)) || attempt >= RATE_LIMIT_RETRIES || paused) break;
       if (res?.status === 429 && (await res.clone().text()).includes("일별")) {
+        quotaExhaustedUntil = Date.now() + QUOTA_PAUSE_MS;
         if (dailyLimited) break; // 10분 갱신 표시용 호출까지 마쳤다
         dailyLimited = true;
         nextRevalidate = shortRevalidate;
