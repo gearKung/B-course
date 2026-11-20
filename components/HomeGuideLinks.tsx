@@ -2,6 +2,7 @@ import Link from "next/link";
 import RegionTabs from "@/components/RegionTabs";
 import { isChristmasSeason } from "@/lib/christmas";
 import { PROVINCES } from "@/lib/course/regions";
+import { isYearEndSeason } from "@/lib/yearend";
 
 /** 홈 탭으로 보여줄 지역 (검색량이 많은 곳부터). 나머지 시·도는 맨 아래 메뉴에서 */
 const FEATURED_PROVINCES = ["seoul", "busan", "gyeonggi", "incheon", "daegu", "jeju", "gangwon"];
@@ -22,6 +23,7 @@ export default function HomeGuideLinks() {
     ...(isChristmasSeason()
       ? [{ href: "/christmas", title: "크리스마스 데이트 코스", desc: "트리·일루미네이션 명소와 기념일 레스토랑" }]
       : []),
+    ...(isYearEndSeason() ? [{ href: "/yearend", title: "연말·새해 데이트 코스", desc: "해넘이·카운트다운·해돋이 명소와 연말 디너" }] : []),
     { href: "/midpoint", title: "약속 장소 중간 지점 찾기", desc: "각자 출발지를 넣으면 모두에게 공평한 동네를 찾아요" },
     { href: "/glamping", title: "글램핑 1박 2일 코스", desc: "경기·강원·충청 글램핑장과 장보기·볼거리까지" },
   ];

@@ -16,6 +16,7 @@ const LABELS: Record<string, string> = {
   "/glamping/[area]": "글램핑 지역 페이지",
   "/glamping": "글램핑 목록",
   "/christmas": "크리스마스",
+  "/yearend": "연말·새해",
   "/": "홈",
   기타: "기타 (페이지 밖)",
 };

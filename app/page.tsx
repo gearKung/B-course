@@ -5,6 +5,7 @@ import HomeGuideLinks from "@/components/HomeGuideLinks";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { RegionSelection } from "@/lib/course/types";
 import { isChristmasSeason } from "@/lib/christmas";
+import { isAfterChristmas } from "@/lib/yearend";
 import { isPollEnabled } from "@/lib/poll-store";
 import { findRegion } from "@/lib/region-guide";
 import { isNaverSearchEnabled } from "@/lib/naver-local";
@@ -98,8 +99,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             <span className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-sm font-extrabold text-[#ff5f8f]">시작 →</span>
           </Link>
         )}
-        {/* 11~12월: 크리스마스 페이지로 가는 한 줄 배너 */}
-        {!sharedCourse && isChristmasSeason() && (
+        {/* 11~12월: 크리스마스 페이지로 가는 한 줄 배너. 크리스마스가 지나면(12/26~1/1) 연말·새해 페이지로 */}
+        {!sharedCourse && isAfterChristmas() && (
+          <Link
+            href="/yearend"
+            className="flex w-fit items-center gap-1.5 rounded-full bg-brand-soft px-3.5 py-2 text-[13px] font-bold text-brand transition-colors hover:bg-brand-soft/70"
+          >
+            🎆 연말·새해 데이트 코스 · 해넘이·해돋이 명소 보러 가기 →
+          </Link>
+        )}
+        {!sharedCourse && isChristmasSeason() && !isAfterChristmas() && (
           <Link
             href="/christmas"
             className="flex w-fit items-center gap-1.5 rounded-full bg-danger/10 px-3.5 py-2 text-[13px] font-bold text-danger transition-colors hover:bg-danger/15"

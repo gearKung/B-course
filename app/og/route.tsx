@@ -277,6 +277,11 @@ export async function GET(req: NextRequest) {
       title: "크리스마스 데이트 코스\n트리·일루미네이션 명소",
       lines: ["명동 · 종로 · 잠실 · 여의도 · 성수 · 강남 · 해운대 · 서면"],
     }) ||
+    (season === "yearend" && {
+      badge: "🎆 연말 · 새해 데이트",
+      title: "연말 데이트 코스\n해넘이·카운트다운·해돋이 명소",
+      lines: ["보신각 · 롯데월드타워 · N서울타워 · 한강 · 해운대 · 광안리 · 정동진"],
+    }) ||
     (midpoint && midpointContent(midpoint)) ||
     (region && regionContent(region)) ||
     (glamping && glampingContent(glamping)) ||
