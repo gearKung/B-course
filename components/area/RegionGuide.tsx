@@ -20,6 +20,7 @@ import {
 } from "@/lib/region-guide";
 import { seasonLinks } from "@/lib/season-links";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
+import { isWinter, kstMonth } from "@/lib/kst-date";
 
 /** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한곳", "성수 실내 데이트") — 사람들이 치는 그대로 */
 const SECTION_LABEL: Record<string, string> = {
@@ -29,8 +30,15 @@ const SECTION_LABEL: Record<string, string> = {
   culture: "실내 데이트 (전시·박물관)",
 };
 
-function sectionTitle(name: string, section: GuideSection) {
-  return `${name} ${SECTION_LABEL[section.category.id] ?? section.category.label}`;
+/**
+ * 실내 데이트를 찾는 이유: 겨울(11~2월)엔 "추운 날", 그 밖엔 "비 오는 날".
+ * 12~2월엔 "OO 겨울 데이트", "추운 날 실내 데이트" 검색이 늘어 칸 제목·설명·안내 문구를 겨울에 맞춘다
+ */
+const indoorReason = (winter: boolean) => (winter ? "추운 날" : "비 오는 날");
+
+function sectionTitle(name: string, section: GuideSection, winter: boolean) {
+  const label = SECTION_LABEL[section.category.id] ?? section.category.label;
+  return section.category.id === "culture" && winter ? `${name} 추운 날 ${label}` : `${name} ${label}`;
 }
 
 /** "서울 성동구 아차산로9길 8" → "성동구 아차산로9길" */
@@ -55,8 +63,6 @@ function shortName(name: string, areaWords: string[]) {
   return short.length > 12 ? `${short.slice(0, 11)}…` : short;
 }
 
-/** 한국 시간 기준 이번 달 (페이지가 하루 한 번 새로 그려지므로 달이 바뀌면 제목도 따라 바뀐다) */
-const kstMonth = () => new Date(Date.now() + 9 * 3600_000).getUTCMonth() + 1;
 
 /**
  * 검색 결과 제목·설명. 검색어만 나열한 제목은 광고 페이지처럼 보여 잘 눌리지 않아서,
@@ -73,9 +79,10 @@ export async function regionMetadata(ref: RegionRef): Promise<Metadata> {
   const total = new Set(sections.flatMap((s) => s.places.map((p) => p.id))).size;
   const [food, cafe, tour] = [pick("food", 2), pick("cafe", 2), pick("tour", 1)];
   const headline = [...new Set([food[0], cafe[0]].filter(Boolean))];
+  const reason = indoorReason(isWinter());
 
   let title = `${kw} 데이트 코스 추천 · 가볼만한곳 · 맛집 · 카페`;
-  let description = `${kw} 데이트 코스 짜기: 리뷰 많은 ${kw} 맛집·카페·가볼만한곳과 비 오는 날 실내 데이트(전시·박물관)까지 모았어요. 고른 곳으로 동선과 시간표를 짜고 링크로 공유하세요.`;
+  let description = `${kw} 데이트 코스 짜기: 리뷰 많은 ${kw} 맛집·카페·가볼만한곳과 ${reason} 실내 데이트(전시·박물관)까지 모았어요. 고른 곳으로 동선과 시간표를 짜고 링크로 공유하세요.`;
   if (headline.length > 0 && total >= 4) {
     title = `${kw} 데이트 코스 추천 ${kstMonth()}월 · ${headline.join("·")} 등 ${total}곳`;
     const parts = [
@@ -83,7 +90,7 @@ export async function regionMetadata(ref: RegionRef): Promise<Metadata> {
       cafe.length ? `카페 ${cafe.join("·")}` : "",
       tour.length ? `가볼만한곳 ${tour[0]}` : "",
     ].filter(Boolean);
-    description = `리뷰 많은 순으로 고른 ${kw} ${parts.join(", ")}까지. 비 오는 날 실내 데이트 장소도 있어요. 마음에 드는 곳을 고르면 동선과 시간표가 바로 짜져요.`;
+    description = `리뷰 많은 순으로 고른 ${kw} ${parts.join(", ")}까지. ${reason} 실내 데이트 장소도 있어요. 마음에 드는 곳을 고르면 동선과 시간표가 바로 짜져요.`;
   }
   const path = regionPath(ref);
   const image = ogImage({ region: `${ref.province.id}${ref.hotspot ? `.${ref.hotspot.id}` : ""}` });
@@ -115,7 +122,7 @@ function jsonLd(ref: RegionRef, sections: GuideSection[]) {
       .map((section) => ({
         "@context": "https://schema.org",
         "@type": "ItemList",
-        name: `${sectionTitle(name, section)} 인기 순위`,
+        name: `${sectionTitle(name, section, isWinter())} 인기 순위`,
         itemListOrder: "https://schema.org/ItemListOrderDescending",
         itemListElement: section.places.map((place, i) => ({
           "@type": "ListItem",
@@ -127,7 +134,7 @@ function jsonLd(ref: RegionRef, sections: GuideSection[]) {
 }
 
 /** 인기 순위로 자동으로 묶은 반나절 코스 예시 (시간표 + Plan B + 그대로 열기) */
-function SampleCourseCard({ name, sample }: { name: string; sample: SampleCourse }) {
+function SampleCourseCard({ name, sample, winter }: { name: string; sample: SampleCourse; winter: boolean }) {
   return (
     <section className="flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
       <div className="flex flex-col gap-1">
@@ -152,7 +159,11 @@ function SampleCourseCard({ name, sample }: { name: string; sample: SampleCourse
                 <span className="truncate text-xs text-ink-muted">
                   {item.stop.place.category.split(" > ").slice(-1)[0]} · {shortAddress(item.stop.place.address)} · {formatMinutes(item.stay)} 머무르기
                 </span>
-                {alt && <span className="text-xs text-ink-sub">☔ 비 오면 Plan B: {alt.name}</span>}
+                {alt && (
+                  <span className="text-xs text-ink-sub">
+                    {winter ? "🧣 추우면" : "☔ 비 오면"} Plan B: {alt.name}
+                  </span>
+                )}
                 {item.next && (
                   <span className="mt-1.5 w-fit rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink-sub">
                     {TRAVEL_LABELS[item.next.mode].icon} {TRAVEL_LABELS[item.next.mode].label} {formatMinutes(item.next.minutes)}
@@ -180,7 +191,10 @@ const chip =
 export default async function RegionGuide({ region }: { region: RegionRef }) {
   const sections = await getGuideSections(region);
   const name = regionKeyword(region);
-  const sample = buildSampleCourse(name, Object.fromEntries(sections.map((s) => [s.category.id, s.places])));
+  const winter = isWinter();
+  const sample = buildSampleCourse(name, Object.fromEntries(sections.map((s) => [s.category.id, s.places])), {
+    planBMemo: winter ? "추우면 Plan B 실내 장소로" : undefined,
+  });
   const full = regionFullName(region);
   const { province, hotspot } = region;
   // 시·도 페이지: 세부 지역 / 세부 지역 페이지: 같은 시·도의 다른 동네
@@ -219,7 +233,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
           가볼만한곳 · 맛집 추천
         </h1>
         <p className="max-w-2xl text-base leading-7 text-ink-sub">
-          {full}에서 데이트나 친구 약속 장소를 찾고 있다면, 네이버 리뷰가 많은 {name} 맛집·카페·가볼만한곳부터 살펴보세요. 비 오는 날엔
+          {full}에서 데이트나 친구 약속 장소를 찾고 있다면, 네이버 리뷰가 많은 {name} 맛집·카페·가볼만한곳부터 살펴보세요. {indoorReason(winter)}엔
           전시·박물관 같은 실내 데이트 장소도 모아 뒀어요. 마음에 드는 곳을 골라 앞뒤 코스와 시간표까지 한 번에 짤 수 있어요.
         </p>
         <Link
@@ -264,7 +278,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
           <section key={section.category.id} className="flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
             <div className="flex flex-col gap-1">
               <h2 className="text-lg font-bold text-ink">
-                {section.category.emoji} {sectionTitle(name, section)} 인기 순위
+                {section.category.emoji} {sectionTitle(name, section, winter)} 인기 순위
               </h2>
               <p className="text-[13px] text-ink-muted">최근 한 달 블로그 후기 수와 네이버 리뷰 수를 함께 반영한 순위예요.</p>
             </div>
@@ -305,7 +319,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
         ))
       )}
 
-      {sample && <SampleCourseCard name={name} sample={sample} />}
+      {sample && <SampleCourseCard name={name} sample={sample} winter={winter} />}
 
       <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
         <h2 className="text-lg font-bold text-ink">{name} 코스, 이렇게 짜 보세요</h2>

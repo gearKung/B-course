@@ -6,6 +6,7 @@ import { isInProvince } from "@/lib/course/regions";
 import type { CourseSnapshot, CourseStop, Place, PlacePhoto } from "@/lib/course/types";
 import { isNaverSearchEnabled, searchBlogTexts, searchLocalMany, searchPopular, searchScenePhotos } from "@/lib/naver-local";
 import { withPhotos, type PhotoPlace } from "@/lib/place-photos";
+import { isWinter } from "@/lib/kst-date";
 
 /**
  * 글램핑 1박 2일 가이드 (/glamping, /glamping/가평 …).
@@ -209,13 +210,9 @@ export function glampingGroup(area: GlampingArea): GlampingGroup {
 /** 겨울 태그 (11~2월엔 조건 버튼에서 앞으로) */
 export const WINTER_FEATURES = ["🛁 온수풀·스파", "🪵 불멍·화로", "🌡️ 난방"];
 
-/**
- * 11~2월: 겨울 글램핑 철. "겨울 글램핑", "온수풀 글램핑", "불멍 글램핑" 검색이 늘어 제목·조건 순서를 겨울에 맞춘다.
- * 서버(Vercel)는 세계 표준시라 한국 시간(+9시간)으로 달을 본다
- */
+/** 11~2월: 겨울 글램핑 철. "겨울 글램핑", "온수풀 글램핑", "불멍 글램핑" 검색이 늘어 제목·조건 순서를 겨울에 맞춘다 */
 export function isGlampingWinter(now = new Date()) {
-  const month = new Date(now.getTime() + 9 * 3600_000).getUTCMonth() + 1;
-  return month >= 11 || month <= 2;
+  return isWinter(now);
 }
 
 /** 글램핑장 특징 중 따로 모아 보여줄 것 (사람들이 많이 찾는 "가평 애견동반 글램핑" 같은 검색어용). 겨울엔 겨울 칸을 앞으로 */

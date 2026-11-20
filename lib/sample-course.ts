@@ -60,6 +60,8 @@ export type SampleOptions = {
   startTime?: string;
   /** 코스 제목 (없으면 "○○ 반나절 데이트 코스") */
   title?: string;
+  /** 실내 Plan B를 붙인 장소의 메모 (없으면 "비 오면 Plan B 실내 장소로". 겨울엔 "추우면 …") */
+  planBMemo?: string;
 };
 
 function nearest(from: Place, candidates: Place[] | undefined, used: Set<string>, random?: () => number) {
@@ -120,7 +122,7 @@ export function buildSampleCourse(regionName: string, lists: Lists, options: Sam
     key: newStopKey(),
     place: s.place,
     categoryId: s.categoryId,
-    memo: s.alternates ? "비 오면 Plan B 실내 장소로" : "",
+    memo: s.alternates ? (options.planBMemo ?? "비 오면 Plan B 실내 장소로") : "",
     ...(s.alternates ? { alternates: s.alternates } : {}),
   }));
   const title = options.title ?? `${regionName} 반나절 데이트 코스`;
