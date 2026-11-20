@@ -6,7 +6,15 @@ import type { Place, PlacePhoto } from "@/lib/course/types";
 import GlampingPlanner from "@/components/glamping/GlampingPlanner";
 import CoverPhotos from "@/components/ui/CoverPhotos";
 import NaverPhoto from "@/components/ui/NaverPhoto";
-import { FEATURE_SECTIONS, findGlampingArea, getGlampingGuide, GLAMPING_AREAS, type GlampingArea } from "@/lib/glamping";
+import {
+  featureSections,
+  findGlampingArea,
+  getGlampingGuide,
+  GLAMPING_AREAS,
+  isGlampingWinter,
+  WINTER_FEATURES,
+  type GlampingArea,
+} from "@/lib/glamping";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export function resolveAreaOrNotFound(id: string) {
@@ -17,8 +25,13 @@ export function resolveAreaOrNotFound(id: string) {
 
 export function glampingMetadata(area: GlampingArea): Metadata {
   // 검색창에 치는 형태로: "가평 글램핑 추천 · 애견동반·수영장 글램핑장 · 1박 2일 코스"
-  const title = `${area.name} 글램핑 추천 · 애견동반·수영장 글램핑장 · 1박 2일 코스`;
-  const description = `${area.name} 글램핑장 인기 순위와 애견동반·수영장·계곡 글램핑, 근처 마트·카페·맛집·가볼만한곳을 1박 2일 코스로 묶었어요. ${area.intro}`;
+  // 11~2월엔 "가평 겨울 글램핑", "온수풀 글램핑", "불멍 글램핑"이 많이 검색돼 겨울 제목으로
+  const title = isGlampingWinter()
+    ? `${area.name} 겨울 글램핑 추천 · 온수풀·불멍·애견동반 글램핑장 · 1박 2일 코스`
+    : `${area.name} 글램핑 추천 · 애견동반·수영장 글램핑장 · 1박 2일 코스`;
+  const description = isGlampingWinter()
+    ? `${area.name} 겨울 글램핑장 인기 순위와 온수풀·스파, 불멍, 난방 잘 되는 글램핑, 근처 마트·카페·맛집·가볼만한곳을 1박 2일 코스로 묶었어요. ${area.intro}`
+    : `${area.name} 글램핑장 인기 순위와 애견동반·수영장·계곡 글램핑, 근처 마트·카페·맛집·가볼만한곳을 1박 2일 코스로 묶었어요. ${area.intro}`;
   const path = `/glamping/${area.id}`;
   const image = ogImage({ glamping: area.id });
   return {
@@ -94,6 +107,7 @@ function PlaceRow({
 /** 글램핑 지역 페이지 본문 (서버 컴포넌트) */
 export default async function GlampingGuide({ area }: { area: GlampingArea }) {
   const guide = await getGlampingGuide(area);
+  const winter = isGlampingWinter();
   const others = GLAMPING_AREAS.filter((a) => a.id !== area.id);
 
   const jsonLd = [
@@ -147,12 +161,13 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
       <header className="flex flex-col gap-4">
         <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">🏕️ 1박 2일 글램핑 가이드</span>
         <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
-          {area.name} 글램핑 추천
+          {area.name} {winter ? "겨울 글램핑 추천" : "글램핑 추천"}
           <br />
           1박 2일 코스까지 한 번에
         </h1>
         <p className="max-w-2xl text-base leading-7 text-ink-sub">
           {area.intro} 서울에서 {area.fromSeoul} 걸려요. 대표 볼거리는 {area.sights.join(", ")}이에요.
+          {winter && " 겨울엔 아래 조건 버튼으로 온수풀·불멍·난방 되는 글램핑장을 골라 보세요."}
         </p>
         <CoverPhotos photos={guide.covers} alt={`${area.name} 글램핑 사진`} />
         {guide.courses.length > 0 && (
@@ -165,10 +180,16 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
         )}
       </header>
 
-      <GlampingPlanner areaName={area.name} glampings={guide.glampings} courses={guide.courses} photos={guide.photos} />
+      <GlampingPlanner
+        areaName={area.name}
+        glampings={guide.glampings}
+        courses={guide.courses}
+        photos={guide.photos}
+        priorityFeatures={winter ? WINTER_FEATURES : []}
+      />
 
       {/* "가평 애견동반 글램핑"처럼 많이 찾는 조건별로 따로 모아 보여준다 (해당하는 곳이 있을 때만) */}
-      {FEATURE_SECTIONS.map(({ label, title }) => {
+      {featureSections(winter).map(({ label, title }) => {
         const matched = guide.glampings.filter((g) => g.features.includes(label));
         if (matched.length === 0) return null;
         return (

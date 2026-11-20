@@ -1,21 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import NaverPhoto from "@/components/ui/NaverPhoto";
-import { getGlampingAreaCover, GLAMPING_AREAS, GLAMPING_GROUPS, glampingGroup } from "@/lib/glamping";
+import { getGlampingAreaCover, GLAMPING_AREAS, GLAMPING_GROUPS, glampingGroup, isGlampingWinter } from "@/lib/glamping";
 import { ogImage, SITE_NAME } from "@/lib/site";
 
-// "경기도 글램핑", "서울 근교 글램핑"이 많이 검색된다 (네이버 데이터랩: "가평 글램핑"의 약 70%). 강원·충청까지 넓혔다
-const TITLE = "서울 근교 글램핑 추천 순위 · 애견동반·수영장 글램핑과 근처 맛집까지 1박 2일 코스";
-const DESCRIPTION = `${GLAMPING_AREAS.map((a) => a.name).join("·")} 글램핑장 인기 순위와 애견동반·수영장 글램핑, 근처 마트·카페·맛집·볼거리를 1박 2일 코스로 묶었어요.`;
 const IMAGE = ogImage({ glamping: "all" });
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: { canonical: "/glamping" },
-  openGraph: { type: "website", locale: "ko_KR", siteName: SITE_NAME, title: TITLE, description: DESCRIPTION, url: "/glamping", images: [IMAGE] },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [IMAGE.url] },
-};
+/**
+ * "경기도 글램핑", "서울 근교 글램핑"이 많이 검색된다 (네이버 데이터랩: "가평 글램핑"의 약 70%). 강원·충청까지 넓혔다.
+ * 11~2월엔 "서울 근교 겨울 글램핑", "온수풀 글램핑"이 늘어 겨울 제목으로 (그릴 때마다 날짜를 보도록 함수로)
+ */
+export function generateMetadata(): Metadata {
+  const winter = isGlampingWinter();
+  const title = winter
+    ? "서울 근교 겨울 글램핑 추천 순위 · 온수풀·불멍·애견동반 글램핑과 1박 2일 코스"
+    : "서울 근교 글램핑 추천 순위 · 애견동반·수영장 글램핑과 근처 맛집까지 1박 2일 코스";
+  const description = `${GLAMPING_AREAS.map((a) => a.name).join("·")} ${winter ? "겨울 글램핑장 인기 순위와 온수풀·불멍·난방 되는 글램핑" : "글램핑장 인기 순위와 애견동반·수영장 글램핑"}, 근처 마트·카페·맛집·볼거리를 1박 2일 코스로 묶었어요.`;
+  return {
+    title,
+    description,
+    alternates: { canonical: "/glamping" },
+    openGraph: { type: "website", locale: "ko_KR", siteName: SITE_NAME, title, description, url: "/glamping", images: [IMAGE] },
+    twitter: { card: "summary_large_image", title, description, images: [IMAGE.url] },
+  };
+}
 
 /** 목록은 하루 한 번 다시 그린다. 지역 카드 사진 검색은 7일 보관 (지역당 네이버 이미지 검색 1회, lib/naver-local.ts) */
 export const revalidate = 86400;
@@ -28,7 +36,7 @@ export default async function GlampingHub() {
       <header className="flex flex-col gap-3">
         <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">🏕️ 1박 2일 글램핑 가이드</span>
         <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
-          경기·강원·충청 글램핑
+          경기·강원·충청 {isGlampingWinter() ? "겨울 글램핑" : "글램핑"}
           <br />
           1박 2일 코스까지 한 번에
         </h1>

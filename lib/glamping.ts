@@ -206,12 +206,31 @@ export function glampingGroup(area: GlampingArea): GlampingGroup {
   return "서울·경기 근교";
 }
 
-/** 글램핑장 특징 중 따로 모아 보여줄 것 (사람들이 많이 찾는 "가평 애견동반 글램핑" 같은 검색어용) */
-export const FEATURE_SECTIONS: { label: string; title: string }[] = [
-  { label: "🐶 반려견 동반", title: "애견동반 글램핑" },
-  { label: "🏊 수영장", title: "수영장·온수풀 글램핑" },
-  { label: "💧 계곡·강 물놀이", title: "계곡·강 글램핑" },
-];
+/** 겨울 태그 (11~2월엔 조건 버튼에서 앞으로) */
+export const WINTER_FEATURES = ["🛁 온수풀·스파", "🪵 불멍·화로", "🌡️ 난방"];
+
+/**
+ * 11~2월: 겨울 글램핑 철. "겨울 글램핑", "온수풀 글램핑", "불멍 글램핑" 검색이 늘어 제목·조건 순서를 겨울에 맞춘다.
+ * 서버(Vercel)는 세계 표준시라 한국 시간(+9시간)으로 달을 본다
+ */
+export function isGlampingWinter(now = new Date()) {
+  const month = new Date(now.getTime() + 9 * 3600_000).getUTCMonth() + 1;
+  return month >= 11 || month <= 2;
+}
+
+/** 글램핑장 특징 중 따로 모아 보여줄 것 (사람들이 많이 찾는 "가평 애견동반 글램핑" 같은 검색어용). 겨울엔 겨울 칸을 앞으로 */
+export function featureSections(winter = isGlampingWinter()): { label: string; title: string }[] {
+  const summer = [
+    { label: "🐶 반려견 동반", title: "애견동반 글램핑" },
+    { label: "🏊 수영장", title: "수영장 글램핑" },
+    { label: "💧 계곡·강 물놀이", title: "계곡·강 글램핑" },
+  ];
+  const cold = [
+    { label: "🛁 온수풀·스파", title: "온수풀·스파 글램핑" },
+    { label: "🪵 불멍·화로", title: "불멍 글램핑" },
+  ];
+  return winter ? [...cold, ...summer] : [...summer, ...cold];
+}
 
 export function findGlampingArea(id: string) {
   return GLAMPING_AREAS.find((a) => a.id === id) ?? null;
@@ -248,6 +267,10 @@ const FEATURES: { label: string; pattern: RegExp }[] = [
   { label: "🏊 수영장", pattern: /수영장|온수풀|풀장|키즈풀/ },
   { label: "💧 계곡·강 물놀이", pattern: /계곡|강변|물놀이/ },
   { label: "♨️ 개별 화장실·샤워", pattern: /개별\s?(화장실|샤워)/ },
+  // 겨울: 온수풀·스파 ("스파게티"·"스파클링"은 빼고), 불멍, 난방
+  { label: "🛁 온수풀·스파", pattern: /온수\s?풀|온수\s?수영장|스파(?!게티|클)|자쿠지|월풀|노천탕|개별\s?욕조/ },
+  { label: "🪵 불멍·화로", pattern: /불멍|화로대|모닥불|캠프파이어|장작/ },
+  { label: "🌡️ 난방", pattern: /난방|히터|전기장판|온돌|보일러|난로/ },
 ];
 const FEATURE_MIN_POSTS = 2;
 const FEATURE_CONCURRENCY = 3;

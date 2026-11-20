@@ -18,6 +18,8 @@ type Props = {
   courses: CourseSnapshot[];
   /** 시간표 장소 옆에 붙일 사진 (장소 id → 사진) */
   photos: Record<string, PlacePhoto>;
+  /** 조건 버튼에서 앞에 둘 태그 (겨울엔 온수풀·불멍·난방) */
+  priorityFeatures?: string[];
 };
 
 const card = "flex flex-col gap-4 rounded-card bg-white p-5 shadow-card";
@@ -30,7 +32,7 @@ const shortAddress = (address: string) => address.split(" ").slice(2, 4).join(" 
  * 처음엔 인기 1위 글램핑장 코스를 보여주고, 목록에서 다른 글램핑장을 고르면 그곳을 숙소로 짠 코스로 바꾼다.
  * (코스는 서버에서 글램핑장마다 미리 짜 두었다 → 고를 때 네이버 검색을 다시 하지 않는다)
  */
-export default function GlampingPlanner({ areaName, glampings, courses, photos }: Props) {
+export default function GlampingPlanner({ areaName, glampings, courses, photos, priorityFeatures = [] }: Props) {
   const [selected, setSelected] = useState(0);
   /** 조건 버튼으로 고른 시설 태그 (null = 전체) */
   const [feature, setFeature] = useState<string | null>(null);
@@ -38,12 +40,16 @@ export default function GlampingPlanner({ areaName, glampings, courses, photos }
   const camp = glampings[selected];
   const course = courses[selected];
 
-  // 조건 버튼: 이 지역 글램핑장에 붙은 시설 태그를 많은 순으로 (해당하는 곳이 있는 태그만)
+  // 조건 버튼: 이 지역 글램핑장에 붙은 시설 태그 (해당하는 곳이 있는 태그만). 계절 태그(겨울: 온수풀·불멍·난방)를 먼저, 나머지는 많은 순
   const features = useMemo(() => {
     const counts = new Map<string, number>();
     for (const g of glampings) for (const f of g.features) counts.set(f, (counts.get(f) ?? 0) + 1);
-    return [...counts].sort((a, b) => b[1] - a[1]);
-  }, [glampings]);
+    const rank = (label: string) => {
+      const i = priorityFeatures.indexOf(label);
+      return i < 0 ? priorityFeatures.length : i;
+    };
+    return [...counts].sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1]);
+  }, [glampings, priorityFeatures]);
   // 순위(몇 위)는 전체 목록 기준 그대로 두고 조건에 맞는 곳만 보여준다
   const shown = glampings.map((g, i) => ({ g, i })).filter(({ g }) => !feature || g.features.includes(feature));
 
