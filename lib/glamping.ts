@@ -217,8 +217,11 @@ export function findGlampingArea(id: string) {
   return GLAMPING_AREAS.find((a) => a.id === id) ?? null;
 }
 
-/** 하루 한 번만 다시 검색 (페이지 갱신 주기와 같게. route의 revalidate와 맞출 것) */
-const DAY = 86400;
+/**
+ * 네이버 검색 결과 보관 기간: 3일 (예전 1일). 글램핑장·주변 장소 순위와 시설 후기는 며칠 사이 거의 안 바뀐다.
+ * 페이지는 하루 한 번 다시 그리되(route의 revalidate), 보관 중인 결과를 다시 쓴다. 사진은 7일 (lib/naver-local.ts)
+ */
+const SEARCH_REVALIDATE = 3 * 86400;
 /** 군 단위라 넓게 */
 const AREA_RADIUS = 25000;
 const GLAMPING_LIMIT = 20;
@@ -277,7 +280,7 @@ export async function getGlampingAreaCover(area: GlampingArea): Promise<PlacePho
 }
 
 async function featuresOf(place: Place) {
-  const texts = await searchBlogTexts(`${place.name} 글램핑`, DAY).catch(() => []);
+  const texts = await searchBlogTexts(`${place.name} 글램핑`, SEARCH_REVALIDATE).catch(() => []);
   return FEATURES.filter((f) => texts.filter((t) => f.pattern.test(t)).length >= FEATURE_MIN_POSTS).map((f) => f.label);
 }
 
@@ -290,7 +293,7 @@ const GLAMPING_QUERIES = ["글램핑", "글램핑장", "카라반", "애견동�
 async function findGlampings(area: GlampingArea): Promise<Glamping[]> {
   const found = await searchLocalMany(
     GLAMPING_QUERIES.map((q) => `${area.name} ${q}`),
-    DAY,
+    SEARCH_REVALIDATE,
   );
   // 그 시·군 주소인 곳을 먼저 (25km 안이라도 "강릉" 페이지 맨 위에 평창 글램핑장이 오지 않게)
   const district = area.name.replace(/도$/, "");
@@ -312,7 +315,7 @@ async function findGlampings(area: GlampingArea): Promise<Glamping[]> {
 }
 
 async function findMarts(area: GlampingArea) {
-  const found = await searchLocalMany([`${area.name} 하나로마트`, `${area.name} 마트`], DAY).catch(() => []);
+  const found = await searchLocalMany([`${area.name} 하나로마트`, `${area.name} 마트`], SEARCH_REVALIDATE).catch(() => []);
   return inArea(area, found)
     .filter((p) => MART_PATTERN.test(p.category) || MART_PATTERN.test(p.name))
     .slice(0, MART_POOL);
@@ -336,11 +339,11 @@ async function findNearby(area: GlampingArea) {
   const popular = async (categoryId: CategoryId) => {
     const category = getCategory(categoryId)!;
     // 코스 채우기용이라 최근 후기 수로 다시 줄 세우지 않는다 (블로그 검색 절약)
-    const base = (await searchPopular(category, query, COURSE_POOL, DAY, 0)).filter(isStop);
+    const base = (await searchPopular(category, query, COURSE_POOL, SEARCH_REVALIDATE, 0)).filter(isStop);
     if (base.length >= COURSE_POOL) return base;
     // 후보가 모자라면(시골은 "가볼만한곳"이 5~8곳뿐) 검색어를 넓혀(놀거리·명소 추천 등, 리뷰순만) 뒤에 채운다.
     // 기본 검색은 저장된 결과를 다시 쓰므로 늘어나는 검색은 넓힌 검색어만큼. 화면 목록(앞 6곳)은 기본 검색 순서 그대로
-    const more = await searchPopular(category, query, COURSE_POOL, DAY, 0, {}).catch(() => []);
+    const more = await searchPopular(category, query, COURSE_POOL, SEARCH_REVALIDATE, 0, {}).catch(() => []);
     const seen = new Set(base.map((p) => p.id));
     return [...base, ...more.filter((p) => isStop(p) && !seen.has(p.id))].slice(0, COURSE_POOL);
   };

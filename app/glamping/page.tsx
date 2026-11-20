@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [IMAGE.url] },
 };
 
-/** 지역 카드 사진을 하루 한 번 새로 고른다 (지역당 네이버 이미지 검색 1회) */
+/** 목록은 하루 한 번 다시 그린다. 지역 카드 사진 검색은 7일 보관 (지역당 네이버 이미지 검색 1회, lib/naver-local.ts) */
 export const revalidate = 86400;
 
 /** /glamping — 글램핑 지역 목록 */

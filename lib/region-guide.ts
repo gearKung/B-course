@@ -16,11 +16,16 @@ import { isNaverSearchEnabled, searchPopular } from "@/lib/naver-local";
  */
 const GUIDE_CATEGORIES: CategoryId[] = ["food", "cafe", "tour", "culture"];
 const PLACES_PER_SECTION = 8;
-/** 각 칸 후보 중 앞쪽 몇 곳을 최근 한 달 후기 수로 다시 줄 세울지 (가게당 블로그 검색 1회, 하루 캐시) */
+/** 각 칸 후보 중 앞쪽 몇 곳을 최근 한 달 후기 수로 다시 줄 세울지 (가게당 블로그 검색 1회, 3일 보관 — lib/naver-local.ts) */
 const RERANK_POOL = 12;
 
-/** 페이지 갱신 주기와 같게: 하루 한 번만 네이버를 다시 부른다 (route의 revalidate와 맞출 것) */
+/** 페이지를 다시 그리는 주기 (route의 revalidate와 맞출 것). 제목의 "이번 달"이 바뀌도록 하루 한 번 */
 export const GUIDE_REVALIDATE = 86400;
+/**
+ * 장소 검색 결과 보관 기간. 리뷰 많은 순위는 며칠 사이 거의 안 바뀌어서 3일 (예전 1일 → 동네 페이지 약 100개를 매일 전부 다시 검색했다).
+ * 페이지는 하루 한 번 다시 그리되, 보관 중인 검색 결과를 다시 쓴다. 보관이 끝나는 날이 페이지마다 흩어져 하루에 몰리지도 않는다
+ */
+const GUIDE_SEARCH_REVALIDATE = 3 * 86400;
 
 export type RegionRef = { province: Province; hotspot: Hotspot | null };
 export type GuideSection = { category: Category; places: Place[] };
@@ -82,7 +87,7 @@ const loadGuideSections = cache(async (provinceId: string, hotspotId: string): P
 
   const categories = GUIDE_CATEGORIES.map((id) => getCategory(id)!);
   const results = await Promise.allSettled(
-    categories.map((category) => searchPopular(category, query, PLACES_PER_SECTION, GUIDE_REVALIDATE, RERANK_POOL)),
+    categories.map((category) => searchPopular(category, query, PLACES_PER_SECTION, GUIDE_SEARCH_REVALIDATE, RERANK_POOL)),
   );
   // 한 카테고리라도 실패하면(초당 한도 등) 오류로 끝낸다 → 하루 갱신(ISR) 때 빈 칸이 생긴 페이지를 하루 동안 저장하지 않고
   // 전에 만든 온전한 페이지를 계속 보여준다 (처음 만드는 페이지면 다음 방문 때 다시 시도)

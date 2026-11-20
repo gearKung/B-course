@@ -429,7 +429,7 @@ async function recentMentions(place: Place, areaWords: string[]): Promise<{ rece
   const { items, total } = await hubSearch<NaverBlogItem>(
     "blog",
     { query: placeQuery(place.name, place.address), display: String(MENTION_SCAN), sort: "date" },
-    DAY_SECONDS,
+    MENTION_REVALIDATE,
   );
   // 브랜드 이름이 짧으면("어니언", "광야") 동네 이름이 함께 나온 글만 센다.
   // 동네 이름 = 가게 이름 속 위치 단어("성수") + 주소의 동·구 + 사용자가 고른 지역 이름("홍대", "연남")
@@ -575,6 +575,13 @@ const EVIDENCE_MIN_POSTS = 2;
 /** 트렌드 하나에서 근거를 확인해 볼 최대 가게 수 (블로그 검색 호출 상한) */
 const EVIDENCE_MAX_CHECKS = 5;
 const DAY_SECONDS = 60 * 60 * 24;
+/**
+ * "최근 한 달 후기 수"(인기 순위 다시 매기기) 블로그 검색 보관 기간. 한 달 치를 세는 거라 2~3일 차이는 순위에 영향이 작다.
+ * (예전 1일 → 동네 페이지마다 매일 블로그 검색 48회. 네이버 하루 한도를 가장 많이 쓰던 곳)
+ */
+const MENTION_REVALIDATE = 3 * DAY_SECONDS;
+/** 장소·풍경 사진 검색 보관 기간. 가게 사진은 거의 안 바뀐다 (예전 1일) */
+const PHOTO_REVALIDATE = 7 * DAY_SECONDS;
 
 /** 가게 이름에서 근거 확인에 쓸 고유한 단어 ("코트야드 메리어트 서울 명동 모모카페" → 코트야드, 메리어트, 모모카페) */
 const GENERIC_NAME_WORDS = /^(서울|카페|본점|호텔|뷔페|레스토랑|베이커리|다이닝|라운지|디저트|맛집|식당|키친|하우스)$/;
@@ -761,7 +768,7 @@ export async function searchPlacePhotos(name: string, address: string, keyword?:
     photoSourceRank(a.link) - photoSourceRank(b.link) || Number(isPortrait(a)) - Number(isPortrait(b));
 
   const [general, menu] = await Promise.all([
-    hubGet<NaverImageItem>("image", { query, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS),
+    hubGet<NaverImageItem>("image", { query, display: PHOTO_CANDIDATES, sort: "sim" }, PHOTO_REVALIDATE),
     keyword ? searchMenuPhotos(name, keyword, matches) : Promise.resolve([]),
   ]);
   const items = general.filter(matches);
@@ -773,7 +780,7 @@ export async function searchPlacePhotos(name: string, address: string, keyword?:
     // 플레이스 사진 중 제목이 가게 이름과 똑같은 것만 더한다
     const exact = normalize(name);
     const seen = new Set(items.map((i) => i.link));
-    const extra = await hubGet<NaverImageItem>("image", { query: name, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
+    const extra = await hubGet<NaverImageItem>("image", { query: name, display: PHOTO_CANDIDATES, sort: "sim" }, PHOTO_REVALIDATE);
     items.push(...extra.filter((i) => !seen.has(i.link) && photoSourceRank(i.link) === 0 && normalize(cleanText(i.title)) === exact && isPhotoShape(i)));
   }
   // 요즘 뜨는 메뉴 사진을 앞에 (최대 MENU_PHOTO_COUNT장), 나머지는 출처 순
@@ -794,7 +801,7 @@ const MENU_PHOTO_COUNT = 3;
 async function searchMenuPhotos(name: string, keyword: string, matches: (i: NaverImageItem) => boolean) {
   const core = normalize(keyword.split(/\s+/)[0] ?? keyword);
   if (core.length < 2) return [];
-  const items = await hubGet<NaverImageItem>("image", { query: `${name} ${keyword}`, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
+  const items = await hubGet<NaverImageItem>("image", { query: `${name} ${keyword}`, display: PHOTO_CANDIDATES, sort: "sim" }, PHOTO_REVALIDATE);
   return items.filter((i) => matches(i) && normalize(cleanText(i.title)).includes(core));
 }
 
@@ -848,7 +855,7 @@ export async function searchScenePhotos(
     accept?: (title: string, link: string) => boolean;
   } = {},
 ): Promise<PlacePhoto[]> {
-  const items = await hubGet<NaverImageItem>("image", { query, display: PHOTO_CANDIDATES, sort: "sim" }, DAY_SECONDS);
+  const items = await hubGet<NaverImageItem>("image", { query, display: PHOTO_CANDIDATES, sort: "sim" }, PHOTO_REVALIDATE);
   return items
     .filter((i) => isPhotoShape(i) && (!accept || accept(cleanText(i.title), i.link)))
     // bySource=false: 네이버 정확도 순서를 그대로 둔다 ("신세계 본점 크리스마스"는 정확도 1위가 미디어 파사드인데, 출처 순으로 바꾸면 매장 안 사진이 앞에 온다)
