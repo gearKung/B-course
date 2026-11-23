@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import InfoPage, { InfoSection } from "@/components/InfoPage";
-import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
+import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "개인정보처리방침",
@@ -107,8 +107,8 @@ export default function PrivacyPage() {
 
       <InfoSection title="5. 이용자의 권리">
         <p>
-          이용자는 브라우저 설정에서 쿠키와 사이트 데이터를 언제든지 삭제하거나 거부할 수 있습니다. 개인정보와 관련한 열람·정정·삭제 요청이나 궁금한 점은 아래 연락처로
-          문의해 주세요.
+          이용자는 브라우저 설정에서 쿠키와 사이트 데이터를 언제든지 삭제하거나 거부할 수 있습니다. 서비스는 이용자를 알아볼 수 있는 정보를 따로 보관하지 않아,
+          브라우저에 남은 기록은 이용자가 직접 지울 수 있습니다. 개인정보 침해가 걱정되면 아래 신고센터에서 상담받을 수 있습니다.
         </p>
       </InfoSection>
 
@@ -116,11 +116,9 @@ export default function PrivacyPage() {
         <p>서비스는 만 14세 미만 아동의 개인정보를 따로 수집하지 않습니다.</p>
       </InfoSection>
 
-      <InfoSection title="7. 개인정보 보호책임자 및 문의">
+      <InfoSection title="7. 개인정보 보호책임자 및 신고">
         <p>
           개인정보 보호책임자: {SITE_NAME} 운영자
-          <br />
-          이메일: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </p>
         <p>
           개인정보 침해에 대한 신고나 상담은 개인정보침해신고센터(국번 없이 118,{" "}

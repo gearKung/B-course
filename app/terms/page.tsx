@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import InfoPage, { InfoSection } from "@/components/InfoPage";
-import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
+import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "이용약관",
@@ -59,9 +59,9 @@ export default function TermsPage() {
         </p>
       </InfoSection>
 
-      <InfoSection title="7. 약관의 변경과 문의">
+      <InfoSection title="7. 약관의 변경">
         <p>
-          약관이 바뀌면 이 페이지에 바뀐 내용과 시행일을 알립니다. 궁금한 점은 <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>로 문의해 주세요. 이 약관은{" "}
+          약관이 바뀌면 이 페이지에 바뀐 내용과 시행일을 알립니다. 이 약관은{" "}
           {UPDATED}부터 적용됩니다.
         </p>
       </InfoSection>

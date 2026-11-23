@@ -2,7 +2,7 @@ import Link from "next/link";
 import InstallApp from "@/components/InstallApp";
 import Logo from "@/components/Logo";
 import { PROVINCES } from "@/lib/course/regions";
-import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
+import { SITE_NAME } from "@/lib/site";
 
 const LINKS = [
   { href: "/", label: "코스 만들기" },
@@ -10,7 +10,7 @@ const LINKS = [
   { href: "/midpoint", label: "약속 장소 중간 찾기" },
   // 글램핑 지역별 페이지는 /glamping 목록에서 이어진다 (하단에 16개를 다 깔면 어수선해서)
   { href: "/glamping", label: "글램핑 1박 2일" },
-  { href: "/about", label: "서비스 소개·문의" },
+  { href: "/about", label: "서비스 소개" },
   { href: "/privacy", label: "개인정보처리방침" },
   { href: "/terms", label: "이용약관" },
 ];
@@ -61,7 +61,7 @@ export default function Footer() {
             © {new Date().getFullYear()} {SITE_NAME}. All rights reserved.
           </span>
           <span>
-            문의 <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-brand">{CONTACT_EMAIL}</a> · 지도 · 장소 정보 © NAVER Corp.
+            지도 · 장소 정보 © NAVER Corp.
           </span>
         </div>
       </div>

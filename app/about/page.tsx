@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import InfoPage, { InfoSection } from "@/components/InfoPage";
-import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
+import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "서비스 소개 · 문의",
-  description: `${SITE_NAME}는 데이트·친구 약속·여행 코스를 한 번에 짜는 서비스입니다. 추천 기준과 정보 출처, 문의 방법을 안내합니다.`,
+  title: "서비스 소개",
+  description: `${SITE_NAME}는 데이트·친구 약속·여행 코스를 한 번에 짜는 서비스입니다. 추천 기준과 정보 출처를 안내합니다.`,
   alternates: { canonical: "/about" },
 };
 
 export default function AboutPage() {
   return (
     <InfoPage
-      title="서비스 소개 · 문의"
+      title="서비스 소개"
       intro={`${SITE_NAME}는 "어디 가지?"를 빨리 정하도록 돕는 코스 짜기 서비스입니다. 가고 싶은 곳 하나만 정하면, 그 앞뒤로 갈 곳과 시간표, 막혔을 때 바로 갈 대체 장소까지 한 번에 묶어 드려요.`}
     >
       <InfoSection title="할 수 있는 것">
@@ -57,12 +57,7 @@ export default function AboutPage() {
         </p>
       </InfoSection>
 
-      <InfoSection title="문의">
-        <p>
-          잘못된 정보 신고, 제휴, 기능 제안은 이메일로 보내 주세요.
-          <br />
-          이메일: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-        </p>
+      <InfoSection title="운영 정책">
         <p>
           <Link href="/privacy">개인정보처리방침</Link> · <Link href="/terms">이용약관</Link>
         </p>
