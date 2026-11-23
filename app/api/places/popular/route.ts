@@ -38,7 +38,9 @@ function resolveArea(provinceId: string | null, area: string | undefined) {
   if (!province || !area) return null;
   if (area === province.name) return { name: province.name, lat: province.lat, lng: province.lng, provinceId: province.id, isHotspot: false };
   const hotspot = province.hotspots.find((h) => h.name === area);
-  return hotspot ? { name: hotspot.name, lat: hotspot.lat, lng: hotspot.lng, provinceId: province.id, isHotspot: true } : null;
+  return hotspot
+    ? { name: hotspot.name, lat: hotspot.lat, lng: hotspot.lng, provinceId: province.id, isHotspot: true, radius: hotspot.radius }
+    : null;
 }
 
 /** 시·도 전체(반경 30km)일 때만: 그 시·도의 주요 동네 이름 ("홍대·연남" → "홍대") */
@@ -68,7 +70,7 @@ async function computePopular(provinceId: string, area: string, categoryId: stri
   const query = {
     center: { lat: region.lat, lng: region.lng },
     area: region.name,
-    radius: region.isHotspot ? RADIUS_OPTIONS[0] : RADIUS_OPTIONS[1],
+    radius: region.isHotspot ? (region.radius ?? RADIUS_OPTIONS[0]) : RADIUS_OPTIONS[1],
     // 선택한 시·도 주소인 곳만 (경기 전체 반경이 서울까지 닿아도 서울 매장은 제외)
     provinceId: region.provinceId,
   };

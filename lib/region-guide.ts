@@ -81,7 +81,7 @@ const loadGuideSections = cache(async (provinceId: string, hotspotId: string): P
   const query = {
     center: { lat: center.lat, lng: center.lng },
     area: regionName(ref),
-    radius: ref.hotspot ? 5000 : 30000,
+    radius: ref.hotspot ? (ref.hotspot.radius ?? 5000) : 30000,
     provinceId: ref.province.id,
   };
 

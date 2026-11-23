@@ -3,6 +3,11 @@ import type { LatLng } from "./types";
 export type Hotspot = LatLng & {
   id: string;
   name: string;
+  /**
+   * 동네 가이드·인기 장소를 찾는 반경(m). 없으면 5km.
+   * 시 전체를 다니는 곳(영종도·남양주·양평 등)은 넓게, 다른 동네와 붙어 있는 서울 골목(서촌·문래·가로수길)은 좁게
+   */
+  radius?: number;
 };
 
 export type Province = LatLng & {
@@ -39,6 +44,10 @@ export const PROVINCES: Province[] = [
       { id: "nowon", name: "노원", lat: 37.6551, lng: 127.0613 },
       { id: "magok", name: "마곡·발산", lat: 37.5602, lng: 126.8302 },
       { id: "mokdong", name: "목동", lat: 37.5262, lng: 126.8751 },
+      // 2026-11 데이터랩 "OO 데이트(코스)" 검색량으로 추가 (행궁동 = 100일 때 서촌 58, 문래 45, 가로수길 47)
+      { id: "seochon", name: "서촌", lat: 37.5795, lng: 126.971, radius: 3000 },
+      { id: "mullae", name: "문래", lat: 37.5168, lng: 126.8956, radius: 3000 },
+      { id: "garosu", name: "가로수길·신사", lat: 37.5205, lng: 127.023, radius: 3000 },
     ],
   },
   {
@@ -58,6 +67,16 @@ export const PROVINCES: Province[] = [
       { id: "bucheon", name: "부천", lat: 37.4842, lng: 126.7828 },
       { id: "beomgye", name: "안양 범계", lat: 37.3896, lng: 126.9508 },
       { id: "uijeongbu", name: "의정부", lat: 37.7385, lng: 127.0459 },
+      // 2026-11 데이터랩 검색량으로 추가 (행궁동 = 100일 때 평택 37, 동탄 34, 남양주 31, 김포 26, 안산 22, 이천 16, 양평 12, 포천 11, 광명 10)
+      { id: "pyeongtaek", name: "평택", lat: 36.9916, lng: 127.0858, radius: 8000 },
+      { id: "dongtan", name: "동탄", lat: 37.2003, lng: 127.0957, radius: 6000 },
+      { id: "namyangju", name: "남양주", lat: 37.6, lng: 127.25, radius: 12000 },
+      { id: "gimpo", name: "김포", lat: 37.643, lng: 126.665, radius: 10000 },
+      { id: "ansan", name: "안산", lat: 37.3165, lng: 126.8385, radius: 8000 },
+      { id: "icheon", name: "이천", lat: 37.272, lng: 127.435, radius: 10000 },
+      { id: "yangpyeong", name: "양평", lat: 37.51, lng: 127.42, radius: 12000 },
+      { id: "pocheon", name: "포천", lat: 37.93, lng: 127.24, radius: 12000 },
+      { id: "gwangmyeong", name: "광명", lat: 37.445, lng: 126.87, radius: 6000 },
     ],
   },
   {
@@ -70,6 +89,10 @@ export const PROVINCES: Province[] = [
       { id: "wolmido", name: "월미도·차이나타운", lat: 37.4757, lng: 126.6176 },
       { id: "bupyeong", name: "부평", lat: 37.4895, lng: 126.7245 },
       { id: "ganghwa", name: "강화", lat: 37.7466, lng: 126.488 },
+      // 2026-11 데이터랩 검색량으로 추가 (영종도 31, 청라 13, 구월동 13)
+      { id: "yeongjong", name: "영종도", lat: 37.465, lng: 126.45, radius: 10000 },
+      { id: "cheongna", name: "청라", lat: 37.535, lng: 126.646 },
+      { id: "guwol", name: "구월동", lat: 37.45, lng: 126.703 },
     ],
   },
   {
@@ -193,6 +216,8 @@ export const PROVINCES: Province[] = [
       { id: "gunsan", name: "군산", lat: 35.9676, lng: 126.7366 },
       { id: "namwon", name: "남원", lat: 35.4164, lng: 127.3904 },
       { id: "buan", name: "부안", lat: 35.7317, lng: 126.733 },
+      // 2026-11 데이터랩 검색량으로 추가 (익산 14)
+      { id: "iksan", name: "익산", lat: 35.9483, lng: 126.9577, radius: 10000 },
     ],
   },
   {
@@ -216,6 +241,8 @@ export const PROVINCES: Province[] = [
       { id: "gyeongju", name: "경주", lat: 35.8562, lng: 129.2247 },
       { id: "andong", name: "안동", lat: 36.5684, lng: 128.7294 },
       { id: "pohang", name: "포항", lat: 36.019, lng: 129.3435 },
+      // 2026-11 데이터랩 검색량으로 추가 (구미 19)
+      { id: "gumi", name: "구미", lat: 36.1195, lng: 128.3446, radius: 8000 },
     ],
   },
   {
@@ -229,6 +256,9 @@ export const PROVINCES: Province[] = [
       { id: "geoje", name: "거제", lat: 34.8806, lng: 128.6211 },
       { id: "namhae", name: "남해", lat: 34.8375, lng: 127.8925 },
       { id: "jinju", name: "진주", lat: 35.18, lng: 128.1076 },
+      // 2026-11 데이터랩 검색량으로 추가 (김해 20, 양산 14)
+      { id: "gimhae", name: "김해", lat: 35.222, lng: 128.87, radius: 8000 },
+      { id: "yangsan", name: "양산", lat: 35.335, lng: 129.037, radius: 8000 },
     ],
   },
 ];
