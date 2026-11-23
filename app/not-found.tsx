@@ -35,6 +35,7 @@ export default function NotFound() {
             <li key={p.id}>
               <Link
                 href={`/area/${p.id}`}
+                prefetch={false}
                 className="inline-flex h-9 items-center rounded-full bg-white px-3.5 text-sm font-semibold text-ink-sub shadow-sm transition-colors hover:bg-brand-soft hover:text-brand"
               >
                 {p.name}

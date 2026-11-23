@@ -54,6 +54,7 @@ export default async function GlampingHub() {
               <li key={area.id}>
                 <Link
                   href={`/glamping/${area.id}`}
+                  prefetch={false}
                   className="flex h-full flex-col overflow-hidden rounded-card bg-white shadow-card transition-all duration-200 hover:-translate-y-1 hover:shadow-card-hover"
                 >
                   <NaverPhoto photo={covers.get(area.id)} alt={`${area.name} 글램핑 사진`} className="aspect-[16/9] w-full" />

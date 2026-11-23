@@ -41,13 +41,13 @@ export default function RegionTabs({ regions }: { regions: RegionTab[] }) {
           <ul className="flex flex-wrap gap-2">
             {r.spots.map((h) => (
               <li key={h.id}>
-                <Link href={`/area/${r.id}/${h.id}`} className={chip}>
+                <Link href={`/area/${r.id}/${h.id}`} prefetch={false} className={chip}>
                   {h.name.replace(/·/g, " ")} 데이트
                 </Link>
               </li>
             ))}
           </ul>
-          <Link href={`/area/${r.id}`} className="w-fit py-1.5 text-sm font-bold text-brand hover:underline">
+          <Link href={`/area/${r.id}`} prefetch={false} className="w-fit py-1.5 text-sm font-bold text-brand hover:underline">
             {r.name} 데이트 코스 전체 보기 →
           </Link>
         </div>

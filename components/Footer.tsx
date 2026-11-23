@@ -47,7 +47,7 @@ export default function Footer() {
           {PROVINCES.map((p) => (
             <li key={p.id}>
               {/* 링크 글자도 검색어 형태로 ("서울 데이트 코스") — 검색엔진이 링크 대상 페이지의 주제로 읽는다 */}
-              <Link href={`/area/${p.id}`} className="inline-block py-1 text-ink-sub transition-colors hover:text-brand">
+              <Link href={`/area/${p.id}`} prefetch={false} className="inline-block py-1 text-ink-sub transition-colors hover:text-brand">
                 {p.name} 데이트 코스
               </Link>
             </li>

@@ -1,10 +1,19 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { getCategory, type CategoryId } from "@/lib/course/categories";
 import { distanceMeters } from "@/lib/course/geo";
 import { newStopKey } from "@/lib/course/reducer";
 import { isInProvince } from "@/lib/course/regions";
 import type { CourseSnapshot, CourseStop, Place, PlacePhoto } from "@/lib/course/types";
-import { isNaverSearchEnabled, searchBlogTexts, searchLocalMany, searchPopular, searchScenePhotos } from "@/lib/naver-local";
+import {
+  isNaverQuotaExhausted,
+  isNaverSearchEnabled,
+  NAVER_QUOTA_MESSAGE,
+  searchBlogTexts,
+  searchLocalMany,
+  searchPopular,
+  searchScenePhotos,
+} from "@/lib/naver-local";
 import { withPhotos, type PhotoPlace } from "@/lib/place-photos";
 import { isWinter } from "@/lib/kst-date";
 
@@ -445,6 +454,27 @@ function buildCourse(area: GlampingArea, camp: Glamping, glampings: Glamping[], 
 
 export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuide> {
   if (!isNaverSearchEnabled()) return { glampings: [], marts: [], nearby: [], covers: [], courses: [], photos: {} };
+  return cachedGlampingGuide(area.id);
+}
+
+/**
+ * 계산한 가이드(글램핑장·주변 장소·사진·코스)를 통째로 하루 보관한다. 이 보관은 배포해도 남아서,
+ * 배포 직후에도 네이버를 다시 부르지 않고 바로 그린다. 하루가 지나 다시 계산할 때 실패하면(글램핑장을 하나도 못 찾는 등) 예전 가이드를 그대로 쓴다.
+ * (11/23: 배포 직후 하루 한도가 바닥나자 글램핑 지역 페이지가 오류(500)로 떴다). 만드는 방식을 바꾸면 이름 끝 번호(v1)를 올린다
+ */
+const cachedGlampingGuide = unstable_cache(
+  async (areaId: string) => {
+    const area = findGlampingArea(areaId);
+    if (!area) throw new Error("모르는 글램핑 지역");
+    return computeGlampingGuide(area);
+  },
+  ["glamping-guide-v1"],
+  { revalidate: 86400 },
+);
+
+async function computeGlampingGuide(area: GlampingArea): Promise<GlampingGuide> {
+  // 오늘 한도를 이미 다 썼으면 검색을 시작하지 않는다 (보관된 가이드가 있으면 그걸 쓴다. 새로고침마다 검색이 다시 나가지 않게)
+  if (isNaverQuotaExhausted()) throw new Error(NAVER_QUOTA_MESSAGE);
   const [glampings, martPool, pools] = await Promise.all([findGlampings(area), findMarts(area), findNearby(area)]);
   const nearby = await withNearbyPhotos(pools);
   const courses = glampings.map((camp) => buildCourse(area, camp, glampings, martPool, pools));
@@ -454,6 +484,8 @@ export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuid
   const scene = await searchScenePhotos(`${area.name} 글램핑`, 3).catch(() => []);
   const candidates = [...scene.slice(0, 1), ...glampings.flatMap((g) => (g.photo ? [g.photo] : [])), ...scene.slice(1)];
   const covers = candidates.filter((p, i) => candidates.findIndex((c) => c.thumbnail === p.thumbnail) === i).slice(0, 3);
+  // 만드는 도중 하루 한도가 바닥났으면 사진·장소가 빠진 가이드일 수 있어 보관하지 않는다 (예전 가이드를 계속 쓴다)
+  if (isNaverQuotaExhausted()) throw new Error(NAVER_QUOTA_MESSAGE);
   return {
     glampings,
     marts: martPool.slice(0, MART_LIMIT),

@@ -276,7 +276,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
           <ul className="flex flex-wrap gap-2">
             {nearbySpots.map((h) => (
               <li key={h.id}>
-                <Link href={`/area/${province.id}/${h.id}`} className={chip}>
+                <Link href={`/area/${province.id}/${h.id}`} prefetch={false} className={chip}>
                   {h.name}
                 </Link>
               </li>
@@ -355,7 +355,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
         <ul className="flex flex-wrap gap-2">
           {PROVINCES.filter((p) => p.id !== province.id).map((p) => (
             <li key={p.id}>
-              <Link href={`/area/${p.id}`} className={chip}>
+              <Link href={`/area/${p.id}`} prefetch={false} className={chip}>
                 {p.name}
               </Link>
             </li>

@@ -183,6 +183,7 @@ export default async function ChristmasPage() {
                   )}
                   <Link
                     href={`/area/${a.province.id}/${a.hotspot.id}`}
+                    prefetch={false}
                     className="flex h-11 items-center rounded-xl bg-surface px-4 text-sm font-bold text-ink-sub transition-colors hover:bg-line-soft"
                   >
                     {kw} 카페·가볼만한곳 더 보기

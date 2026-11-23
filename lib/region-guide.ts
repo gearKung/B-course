@@ -1,9 +1,10 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { getCategory, type Category, type CategoryId } from "@/lib/course/categories";
 import { PROVINCES, type Hotspot, type Province } from "@/lib/course/regions";
 import type { Place } from "@/lib/course/types";
-import { isNaverSearchEnabled, searchPopular } from "@/lib/naver-local";
+import { isNaverQuotaExhausted, isNaverSearchEnabled, NAVER_QUOTA_MESSAGE, searchPopular } from "@/lib/naver-local";
 
 /**
  * 지역 안내 페이지(/area/서울, /area/서울/성수)의 데이터.
@@ -66,8 +67,8 @@ export function regionStartPath({ province, hotspot }: RegionRef) {
 }
 
 /**
- * 카테고리별 리뷰 많은 순 인기 장소. 일부 카테고리가 실패하면 빈 목록으로 두고,
- * 전부 실패하면 오류를 던져 이전에 만들어 둔 페이지를 계속 보여주게 한다 (ISR).
+ * 카테고리별 리뷰 많은 순 인기 장소. 한 카테고리라도 실패하면 오류를 던진다 (빈 칸이 생긴 목록을 보관하지 않게).
+ * 한 번 만든 목록은 배포해도 남는 보관소에 두고 쓴다 (아래 cachedGuideSections)
  */
 export function getGuideSections(ref: RegionRef): Promise<GuideSection[]> {
   // 검색 결과 제목(메타데이터)과 본문이 같은 목록을 쓰므로, 한 번 그릴 때 한 번만 불러오게 지역 id로 묶는다
@@ -75,8 +76,16 @@ export function getGuideSections(ref: RegionRef): Promise<GuideSection[]> {
 }
 
 const loadGuideSections = cache(async (provinceId: string, hotspotId: string): Promise<GuideSection[]> => {
+  if (!findRegion(provinceId, hotspotId || undefined) || !isNaverSearchEnabled()) return [];
+  return cachedGuideSections(provinceId, hotspotId);
+});
+
+async function computeGuideSections(provinceId: string, hotspotId: string): Promise<GuideSection[]> {
   const ref = findRegion(provinceId, hotspotId || undefined);
-  if (!ref || !isNaverSearchEnabled()) return [];
+  if (!ref) return [];
+  // 오늘 한도를 이미 다 썼으면 검색을 시작하지 않는다 (보관된 목록이 있으면 그걸 쓰고, 없으면 바로 실패).
+  // 실패한 페이지는 저장되지 않아 새로고침할 때마다 다시 그리는데, 그때마다 검색 90여 번을 다시 부르던 것을 막는다
+  if (isNaverQuotaExhausted()) throw new Error(NAVER_QUOTA_MESSAGE);
   const center = ref.hotspot ?? ref.province;
   const query = {
     center: { lat: center.lat, lng: center.lng },
@@ -89,12 +98,21 @@ const loadGuideSections = cache(async (provinceId: string, hotspotId: string): P
   const results = await Promise.allSettled(
     categories.map((category) => searchPopular(category, query, PLACES_PER_SECTION, GUIDE_SEARCH_REVALIDATE, RERANK_POOL)),
   );
-  // 한 카테고리라도 실패하면(초당 한도 등) 오류로 끝낸다 → 하루 갱신(ISR) 때 빈 칸이 생긴 페이지를 하루 동안 저장하지 않고
-  // 전에 만든 온전한 페이지를 계속 보여준다 (처음 만드는 페이지면 다음 방문 때 다시 시도)
+  // 한 카테고리라도 실패하면(초당 한도 등) 오류로 끝낸다 → 빈 칸이 생긴 목록을 보관하지 않고 예전 목록을 계속 쓴다
+  // (처음 만드는 동네면 다음 방문 때 다시 시도)
   const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
   if (failed) throw failed.reason;
   return categories.map((category, i) => {
     const r = results[i];
     return { category, places: r.status === "fulfilled" ? r.value : [] };
   });
-});
+}
+
+/**
+ * 계산한 목록을 통째로 보관한다 (하루). 이 보관은 배포해도 남는다.
+ * - 배포하면 페이지 저장분이 비어서 동네 페이지 121개를 다시 그려야 하는데, 이때 네이버를 다시 부르지 않고 보관된 목록으로 바로 그린다.
+ *   (11/23: 배포 직후 하루 한도가 바닥나자 처음 그리는 동네 페이지가 15초 넘게 걸린 뒤 오류(500)로 떴다)
+ * - 하루가 지나면 다시 계산하고, 그때 실패하면(한도 초과 등) 예전 목록을 그대로 쓴다.
+ * 목록을 만드는 방식을 바꾸면 이름 끝 번호(v1)를 올려 예전 목록을 버린다
+ */
+const cachedGuideSections = unstable_cache(computeGuideSections, ["region-guide-sections-v1"], { revalidate: GUIDE_REVALIDATE });

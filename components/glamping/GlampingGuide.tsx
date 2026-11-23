@@ -266,7 +266,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
         <ul className="flex flex-wrap gap-2">
           {others.map((a) => (
             <li key={a.id}>
-              <Link href={`/glamping/${a.id}`} className={chip}>
+              <Link href={`/glamping/${a.id}`} prefetch={false} className={chip}>
                 {a.name} 글램핑
               </Link>
             </li>
