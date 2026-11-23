@@ -1,9 +1,9 @@
 import "server-only";
-import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { getCategory, type Category, type CategoryId } from "@/lib/course/categories";
 import { PROVINCES, type Hotspot, type Province } from "@/lib/course/regions";
 import type { Place } from "@/lib/course/types";
+import { durableCache } from "@/lib/durable-cache";
 import { isNaverQuotaExhausted, isNaverSearchEnabled, NAVER_QUOTA_MESSAGE, searchPopular } from "@/lib/naver-local";
 
 /**
@@ -115,4 +115,4 @@ async function computeGuideSections(provinceId: string, hotspotId: string): Prom
  * - 하루가 지나면 다시 계산하고, 그때 실패하면(한도 초과 등) 예전 목록을 그대로 쓴다.
  * 목록을 만드는 방식을 바꾸면 이름 끝 번호(v1)를 올려 예전 목록을 버린다
  */
-const cachedGuideSections = unstable_cache(computeGuideSections, ["region-guide-sections-v1"], { revalidate: GUIDE_REVALIDATE });
+const cachedGuideSections = durableCache(computeGuideSections, "region-guide-sections-v1", GUIDE_REVALIDATE);

@@ -1,5 +1,5 @@
 import "server-only";
-import { unstable_cache } from "next/cache";
+import { durableCache } from "@/lib/durable-cache";
 
 /**
  * 장소 이름의 최근 30일 네이버 검색량 (데이터랩 검색어 트렌드).
@@ -68,7 +68,7 @@ async function fetchBatch(names: string[]): Promise<Record<string, number>> {
   return Object.fromEntries(names.map((n) => [n, total(n) / anchor]));
 }
 
-const cachedBatch = unstable_cache(fetchBatch, ["place-search-volume-v1"], { revalidate: CACHE_SECONDS });
+const cachedBatch = durableCache(fetchBatch, "place-search-volume-v1", CACHE_SECONDS);
 
 /** 이름별 검색량. 못 구한 이름은 결과에 없다 */
 export async function placeSearchVolumes(names: string[]): Promise<Map<string, number>> {

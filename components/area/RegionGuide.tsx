@@ -20,6 +20,7 @@ import {
   type RegionRef,
 } from "@/lib/region-guide";
 import { regionIntro } from "@/lib/region-intros";
+import { glampingAreaFor, hasGlampingIn } from "@/lib/glamping";
 import { seasonLinks } from "@/lib/season-links";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 import { isWinter, kstMonth } from "@/lib/kst-date";
@@ -195,6 +196,12 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
   const name = regionKeyword(region);
   const winter = isWinter();
   const intro = regionIntro(region.province.id, region.hotspot?.id ?? null);
+  const glamping = region.hotspot ? glampingAreaFor(region.province.id, region.hotspot.id) : null;
+  const glampingLink = glamping
+    ? { href: `/glamping/${glamping.id}`, label: `🏕️ ${glamping.name} 글램핑 추천 · 1박 2일 코스 보기 →` }
+    : !region.hotspot && hasGlampingIn(region.province.id)
+      ? { href: "/glamping", label: `🏕️ ${region.province.name} 글램핑 추천 · 1박 2일 코스 보기 →` }
+      : null;
   const sample = buildSampleCourse(name, Object.fromEntries(sections.map((s) => [s.category.id, s.places])), {
     planBMemo: winter ? "추우면 Plan B 실내 장소로" : undefined,
   });
@@ -268,6 +275,16 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
             {s.label}
           </Link>
         ))}
+        {/* 글램핑 페이지가 있는 동네(가평·양평·강릉 …)면 그 글램핑 1박 2일 가이드로, 시·도 페이지면 글램핑 목록으로 (서로 잇기: 사이트 안 연결) */}
+        {glampingLink && (
+          <Link
+            href={glampingLink.href}
+            prefetch={false}
+            className="flex w-fit items-center rounded-full bg-white px-3.5 py-2 text-[13px] font-bold text-ink-sub shadow-sm transition-colors hover:bg-brand-soft hover:text-brand"
+          >
+            {glampingLink.label}
+          </Link>
+        )}
       </header>
 
       {nearbySpots.length > 0 && (

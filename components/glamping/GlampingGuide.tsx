@@ -16,6 +16,7 @@ import {
   WINTER_FEATURES,
   type GlampingArea,
 } from "@/lib/glamping";
+import { findRegion } from "@/lib/region-guide";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export function resolveAreaOrNotFound(id: string) {
@@ -178,6 +179,16 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
           >
             추천 1박 2일 코스 보기 ↓
           </a>
+        )}
+        {/* 같은 동네의 데이트 가이드로 (서로 잇기: 사이트 안 연결). 글램핑 지역 id는 동네 페이지 id와 같다 */}
+        {findRegion(area.provinceId, area.id) && (
+          <Link
+            href={`/area/${area.provinceId}/${area.id}`}
+            prefetch={false}
+            className="flex w-fit items-center rounded-full bg-white px-3.5 py-2 text-[13px] font-bold text-ink-sub shadow-sm transition-colors hover:bg-brand-soft hover:text-brand"
+          >
+            📍 {area.name} 데이트 코스 · 맛집·카페·가볼만한곳 보기 →
+          </Link>
         )}
       </header>
 

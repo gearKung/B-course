@@ -1,7 +1,7 @@
-import { unstable_cache } from "next/cache";
 import type { NextRequest } from "next/server";
 import { cachedJson, cleanParam, guardRequest } from "@/lib/api-guard";
 import { getCategory } from "@/lib/course/categories";
+import { durableCache } from "@/lib/durable-cache";
 import { PROVINCES } from "@/lib/course/regions";
 import type { Place } from "@/lib/course/types";
 import { isNaverQuotaExhausted, NAVER_QUOTA_MESSAGE, searchPopular, searchTrending } from "@/lib/naver-local";
@@ -62,7 +62,7 @@ class PartialResult extends Error {
  * 결과가 너무 적으면 보관하지 않도록 PartialResult로 던진다
  */
 async function computePopular(provinceId: string, area: string, categoryId: string): Promise<Place[]> {
-  // 오늘 한도를 다 썼으면 계산을 시작하지 않고 바로 실패 (보관된 결과가 있으면 그게 나간다 — 아래 unstable_cache)
+  // 오늘 한도를 다 썼으면 계산을 시작하지 않고 바로 실패 (보관된 결과가 있으면 그게 나간다 — 아래 durableCache)
   if (isNaverQuotaExhausted()) throw new Error(NAVER_QUOTA_MESSAGE);
   const region = resolveArea(provinceId, area);
   const category = getCategory(categoryId);
@@ -89,8 +89,8 @@ async function computePopular(provinceId: string, area: string, categoryId: stri
  * 보관 기간이 지나면 예전 결과를 바로 내주고 뒤에서 새로 계산하며, 새 계산이 실패하면(하루 한도 초과 등) 예전 결과를 계속 쓴다.
  * 계산 방식을 바꾸면 이름 끝 번호(v1)를 올려 예전 결과를 버린다
  */
-const popularByCategory = unstable_cache(computePopular, ["popular-places-v1"], { revalidate: CATEGORY_TTL });
-const popularTrending = unstable_cache(computePopular, ["popular-trending-v1"], { revalidate: TRENDING_TTL });
+const popularByCategory = durableCache(computePopular, "popular-places-v1", CATEGORY_TTL);
+const popularTrending = durableCache(computePopular, "popular-trending-v1", TRENDING_TTL);
 
 export async function GET(req: NextRequest) {
   const blocked = guardRequest(req, "popular");

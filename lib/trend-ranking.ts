@@ -1,5 +1,5 @@
 import "server-only";
-import { unstable_cache } from "next/cache";
+import { durableCache } from "@/lib/durable-cache";
 import { TRENDING_SLOTS, TRENDS, type RankedTrend, type Trend } from "@/lib/course/trends";
 import { isFoodTerm } from "@/lib/naver-local";
 import { discoverTrendTerms, type DiscoveredTerm } from "@/lib/trend-discovery";
@@ -156,7 +156,7 @@ async function buildReport(): Promise<TrendReport> {
 }
 
 // 계산 규칙을 바꾸면 키 버전을 올린다 (배포 즉시 새 규칙으로 다시 계산)
-const cachedReport = unstable_cache(buildReport, ["trend-report-v11"], { revalidate: DAY });
+const cachedReport = durableCache(buildReport, "trend-report-v11", DAY);
 
 let lastFailure = 0;
 

@@ -1,5 +1,4 @@
 import "server-only";
-import { unstable_cache } from "next/cache";
 import { getCategory, type CategoryId } from "@/lib/course/categories";
 import { distanceMeters } from "@/lib/course/geo";
 import { newStopKey } from "@/lib/course/reducer";
@@ -14,6 +13,7 @@ import {
   searchPopular,
   searchScenePhotos,
 } from "@/lib/naver-local";
+import { durableCache } from "@/lib/durable-cache";
 import { withPhotos, type PhotoPlace } from "@/lib/place-photos";
 import { isWinter } from "@/lib/kst-date";
 
@@ -243,6 +243,19 @@ export function findGlampingArea(id: string) {
 }
 
 /**
+ * 동네 페이지(/area/…)와 글램핑 페이지(/glamping/…)를 서로 잇기 위한 짝. 글램핑 지역 id는 같은 동네의 동네 페이지 id와 같게 정해 두었다
+ * (가평·양평·포천·파주·강화·춘천·강릉·원주·속초·태안·천안·공주·청주·제천·충주. 홍천은 동네 페이지가 없다)
+ */
+export function glampingAreaFor(provinceId: string, hotspotId: string) {
+  return GLAMPING_AREAS.find((a) => a.provinceId === provinceId && a.id === hotspotId) ?? null;
+}
+
+/** 이 시·도에 글램핑 페이지가 있는지 (시·도 동네 페이지에서 글램핑 목록으로 이을 때) */
+export function hasGlampingIn(provinceId: string) {
+  return GLAMPING_AREAS.some((a) => a.provinceId === provinceId);
+}
+
+/**
  * 네이버 검색 결과 보관 기간: 3일 (예전 1일). 글램핑장·주변 장소 순위와 시설 후기는 며칠 사이 거의 안 바뀐다.
  * 페이지는 하루 한 번 다시 그리되(route의 revalidate), 보관 중인 결과를 다시 쓴다. 사진은 7일 (lib/naver-local.ts)
  */
@@ -462,14 +475,14 @@ export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuid
  * 배포 직후에도 네이버를 다시 부르지 않고 바로 그린다. 하루가 지나 다시 계산할 때 실패하면(글램핑장을 하나도 못 찾는 등) 예전 가이드를 그대로 쓴다.
  * (11/23: 배포 직후 하루 한도가 바닥나자 글램핑 지역 페이지가 오류(500)로 떴다). 만드는 방식을 바꾸면 이름 끝 번호(v1)를 올린다
  */
-const cachedGlampingGuide = unstable_cache(
+const cachedGlampingGuide = durableCache(
   async (areaId: string) => {
     const area = findGlampingArea(areaId);
     if (!area) throw new Error("모르는 글램핑 지역");
     return computeGlampingGuide(area);
   },
-  ["glamping-guide-v1"],
-  { revalidate: 86400 },
+  "glamping-guide-v1",
+  86400,
 );
 
 async function computeGlampingGuide(area: GlampingArea): Promise<GlampingGuide> {
