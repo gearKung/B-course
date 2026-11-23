@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import AdUnit from "@/components/ui/AdUnit";
 import { formatRecentPosts } from "@/lib/course/format";
 import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { formatClock } from "@/lib/course/schedule";
@@ -331,6 +332,8 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
           </section>
         ))
       )}
+
+      {sections.length > 0 && <AdUnit />}
 
       {sample && <SampleCourseCard name={name} sample={sample} winter={winter} />}
 

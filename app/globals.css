@@ -74,3 +74,8 @@ body {
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+/* 애드센스 칸(components/ui/AdUnit.tsx): 광고가 없거나 차단되면 빈 칸과 "광고" 글자를 숨긴다 */
+.ad-slot:has(ins.adsbygoogle[data-ad-status="unfilled"]) {
+  display: none;
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import AreaTabs from "@/components/AreaTabs";
 import SeasonPlanner from "@/components/season/SeasonPlanner";
+import AdUnit from "@/components/ui/AdUnit";
 import CoverPhotos from "@/components/ui/CoverPhotos";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 import { getYearEndAreas, type YearEndArea } from "@/lib/yearend";
@@ -151,6 +152,8 @@ export default async function YearEndPage() {
           })}
         </AreaTabs>
       )}
+
+      {shown.length > 0 && <AdUnit />}
 
       <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
         <h2 className="text-lg font-bold text-ink">연말·새해 데이트 코스 짜는 팁</h2>

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import type { Place, PlacePhoto } from "@/lib/course/types";
 import GlampingPlanner from "@/components/glamping/GlampingPlanner";
+import AdUnit from "@/components/ui/AdUnit";
 import CoverPhotos from "@/components/ui/CoverPhotos";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import {
@@ -187,6 +188,8 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
         photos={guide.photos}
         priorityFeatures={winter ? WINTER_FEATURES : []}
       />
+
+      {guide.glampings.length > 0 && <AdUnit />}
 
       {/* "가평 애견동반 글램핑"처럼 많이 찾는 조건별로 따로 모아 보여준다 (해당하는 곳이 있을 때만) */}
       {featureSections(winter).map(({ label, title }) => {

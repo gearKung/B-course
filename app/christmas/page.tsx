@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import AreaTabs from "@/components/AreaTabs";
 import SeasonPlanner from "@/components/season/SeasonPlanner";
+import AdUnit from "@/components/ui/AdUnit";
 import CoverPhotos from "@/components/ui/CoverPhotos";
 import { getChristmasAreas, type ChristmasArea } from "@/lib/christmas";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -192,6 +193,8 @@ export default async function ChristmasPage() {
           })}
         </AreaTabs>
       )}
+
+      {shown.length > 0 && <AdUnit />}
 
       <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
         <h2 className="text-lg font-bold text-ink">
