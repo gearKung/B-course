@@ -18,6 +18,7 @@ import {
   type GuideSection,
   type RegionRef,
 } from "@/lib/region-guide";
+import { regionIntro } from "@/lib/region-intros";
 import { seasonLinks } from "@/lib/season-links";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 import { isWinter, kstMonth } from "@/lib/kst-date";
@@ -192,6 +193,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
   const sections = await getGuideSections(region);
   const name = regionKeyword(region);
   const winter = isWinter();
+  const intro = regionIntro(region.province.id, region.hotspot?.id ?? null);
   const sample = buildSampleCourse(name, Object.fromEntries(sections.map((s) => [s.category.id, s.places])), {
     planBMemo: winter ? "추우면 Plan B 실내 장소로" : undefined,
   });
@@ -232,9 +234,20 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
           <br />
           가볼만한곳 · 맛집 추천
         </h1>
+        {/* 동네마다 다른 소개 (lib/region-intros.ts). 같은 틀의 문장만 있으면 검색엔진이 비슷한 페이지로 본다 */}
+        {intro && <p className="max-w-2xl text-base leading-7 text-ink">{intro}</p>}
         <p className="max-w-2xl text-base leading-7 text-ink-sub">
-          {full}에서 데이트나 친구 약속 장소를 찾고 있다면, 네이버 리뷰가 많은 {name} 맛집·카페·가볼만한곳부터 살펴보세요. {indoorReason(winter)}엔
-          전시·박물관 같은 실내 데이트 장소도 모아 뒀어요. 마음에 드는 곳을 골라 앞뒤 코스와 시간표까지 한 번에 짤 수 있어요.
+          {intro ? (
+            <>
+              네이버 리뷰가 많은 {name} 맛집·카페·가볼만한곳과 {indoorReason(winter)} 가기 좋은 전시·박물관 같은 실내 데이트 장소를 모아 뒀어요.
+            </>
+          ) : (
+            <>
+              {full}에서 데이트나 친구 약속 장소를 찾고 있다면, 네이버 리뷰가 많은 {name} 맛집·카페·가볼만한곳부터 살펴보세요. {indoorReason(winter)}엔
+              전시·박물관 같은 실내 데이트 장소도 모아 뒀어요.
+            </>
+          )}{" "}
+          마음에 드는 곳을 골라 앞뒤 코스와 시간표까지 한 번에 짤 수 있어요.
         </p>
         <Link
           href={regionStartPath(region)}
