@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { logEvent } from "@/lib/analytics";
 import { getCategory, inferCategoryId } from "@/lib/course/categories";
+import { largerThumbnail } from "@/lib/course/photo-url";
 import type { Place } from "@/lib/course/types";
 import { usePlacePhotos } from "@/lib/course/use-place-info";
 
@@ -109,7 +110,9 @@ export default function PhotoCarousel({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   key={photo.url}
-                  src={fallback.has(i) ? photo.thumbnail : photo.url}
+                  // 원본(photo.url)은 한 장에 수 MB까지 가서(홈 첫 화면 사진 8장이 14MB) 카드 크기에 맞는 큰 미리보기(712px)를 쓴다.
+                  // 못 불러오면 작은 미리보기로. 원본은 사진을 눌러 크게 볼 때만 (PlaceDetail)
+                  src={fallback.has(i) ? photo.thumbnail : largerThumbnail(photo.thumbnail)}
                   alt={i === 0 ? `${place.name} 사진` : ""}
                   loading="lazy"
                   referrerPolicy="no-referrer"

@@ -1,4 +1,5 @@
-@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+/* 글꼴 정의는 사이트 CSS 안에 바로 (외부 CSS를 한 번 더 받느라 첫 화면이 늦게 뜨지 않게). 자세한 설명은 이 파일 맨 위 */
+@import "./fonts/pretendard.css";
 @import "tailwindcss";
 
 /*

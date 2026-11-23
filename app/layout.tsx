@@ -39,6 +39,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className="h-full antialiased">
       <head>
+        {/* 글꼴 파일(app/fonts/pretendard.css)을 받는 곳에 미리 연결해 두어 글꼴이 빨리 도착하게 */}
+        <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
         {/* Google AdSense */}
         <script
           async
