@@ -18,16 +18,17 @@ import { withPhotos } from "@/lib/place-photos";
  */
 const GUIDE_CATEGORIES: CategoryId[] = ["food", "cafe", "tour", "culture"];
 const PLACES_PER_SECTION = 8;
-/** 각 칸 후보 중 앞쪽 몇 곳을 최근 한 달 후기 수로 다시 줄 세울지 (가게당 블로그 검색 1회, 3일 보관 — lib/naver-local.ts) */
+/** 각 칸 후보 중 앞쪽 몇 곳을 최근 한 달 후기 수로 다시 줄 세울지 (가게당 블로그 검색 1회, 7일 보관 — lib/naver-local.ts) */
 const RERANK_POOL = 12;
 
 /** 페이지를 다시 그리는 주기 (route의 revalidate와 맞출 것). 제목의 "이번 달"이 바뀌도록 하루 한 번 */
 export const GUIDE_REVALIDATE = 86400;
 /**
- * 장소 검색 결과 보관 기간. 리뷰 많은 순위는 며칠 사이 거의 안 바뀌어서 3일 (예전 1일 → 동네 페이지 약 100개를 매일 전부 다시 검색했다).
- * 페이지는 하루 한 번 다시 그리되, 보관 중인 검색 결과를 다시 쓴다. 보관이 끝나는 날이 페이지마다 흩어져 하루에 몰리지도 않는다
+ * 장소 검색 결과 보관 기간. 리뷰 많은 순위는 일주일 사이 거의 안 바뀌어서 7일 (1일 → 3일 → 7일. 하루에 쓰는 검색의 대부분이 동네 페이지라서).
+ * 페이지는 하루 한 번 다시 그리되, 보관 중인 검색 결과를 다시 쓴다 → 그날은 누가 봐도 같은 화면, 네이버 검색은 일주일에 한 번.
+ * 보관이 끝나는 날은 검색어마다 조금씩 흩어 놓는다 (lib/naver-local.ts spreadRevalidate)
  */
-const GUIDE_SEARCH_REVALIDATE = 3 * 86400;
+const GUIDE_SEARCH_REVALIDATE = 7 * 86400;
 
 export type RegionRef = { province: Province; hotspot: Hotspot | null };
 /** 목록의 장소: 대표 사진 한 장 (못 찾으면 null → 화면엔 업종 그림 글자) */

@@ -256,10 +256,10 @@ export function hasGlampingIn(provinceId: string) {
 }
 
 /**
- * 네이버 검색 결과 보관 기간: 3일 (예전 1일). 글램핑장·주변 장소 순위와 시설 후기는 며칠 사이 거의 안 바뀐다.
- * 페이지는 하루 한 번 다시 그리되(route의 revalidate), 보관 중인 결과를 다시 쓴다. 사진은 7일 (lib/naver-local.ts)
+ * 네이버 검색 결과 보관 기간: 7일 (1일 → 3일 → 7일). 글램핑장·주변 장소 순위와 시설 후기는 일주일 사이 거의 안 바뀐다.
+ * 페이지는 하루 한 번 다시 그리되(route의 revalidate), 보관 중인 결과를 다시 쓴다. 사진도 7일 (lib/naver-local.ts)
  */
-const SEARCH_REVALIDATE = 3 * 86400;
+const SEARCH_REVALIDATE = 7 * 86400;
 /** 군 단위라 넓게 */
 const AREA_RADIUS = 25000;
 const GLAMPING_LIMIT = 20;

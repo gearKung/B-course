@@ -33,7 +33,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const places = await searchNearby(category, { center, area, radius: safeRadius });
-    return cachedJson({ places }, 60 * 60);
+    // 같은 날 같은 기준 장소면 누가 찾든 같은 결과. 기준 좌표는 사람 위치가 아니라 고른 장소·지역 중심이라 주소가 겹친다
+    // (네이버 검색은 동네 이름으로만 찾아 하루 보관 — lib/naver-local.ts DEFAULT_REVALIDATE)
+    return cachedJson({ places }, 24 * 60 * 60);
   } catch (err) {
     const message = err instanceof Error ? err.message : "추천 장소를 불러오지 못했습니다";
     return Response.json({ error: message }, { status: 500 });

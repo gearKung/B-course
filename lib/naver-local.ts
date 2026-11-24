@@ -72,6 +72,24 @@ const FAILED_REVALIDATE = 600;
 /** 기다렸다 다시 부르면 될 수도 있는 실패 (한도 초과·네이버 서버 오류) */
 const isRetryable = (status: number) => status === 429 || status >= 500;
 
+/** 이 기간(초) 이상 보관하는 검색만 보관 기간을 흩는다 (하루짜리는 원래 하루 단위로 바뀌어야 하는 것들) */
+const SPREAD_FROM = 2 * 24 * 60 * 60;
+/** 보관 기간을 최대 이만큼 늘려 흩는다 (7일 → 7~9.8일) */
+const SPREAD_RATIO = 0.4;
+
+/**
+ * 오래 보관하는 검색은 검색어마다 보관 기간을 조금씩 다르게 늘린다.
+ * 같은 날 한꺼번에 보관한 결과(배포 직후·새 기능 첫날 수천 건)가 7일 뒤 같은 날 한꺼번에 끝나면
+ * 그날 다시 몰아서 검색해 하루 한도를 넘길 수 있어서, 끝나는 날을 사흘 정도에 걸쳐 흩어 놓는다.
+ * 같은 검색어는 늘 같은 값이고, 보관 기간은 저장 열쇠에 들어가지 않아 이미 보관된 결과도 그대로 쓴다
+ */
+function spreadRevalidate(revalidate: number, key: string) {
+  if (revalidate < SPREAD_FROM) return revalidate;
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  return Math.round(revalidate * (1 + (SPREAD_RATIO * (hash % 1000)) / 1000));
+}
+
 async function hubGet<T>(api: "local" | "image" | "blog", params: Record<string, string>, revalidate: number): Promise<T[]> {
   return (await hubSearch<T>(api, params, revalidate)).items;
 }
@@ -109,9 +127,10 @@ async function hubSearch<T>(
 
   const url = new URL(`${HUB_URL}/${api}`);
   for (const [k, v] of Object.entries({ ...params, format: "json" })) url.searchParams.set(k, v);
+  const keep = spreadRevalidate(revalidate, url.search);
 
   // 실패하면(초당 한도 429, 네이버 서버 오류 5xx, 연결 끊김) 잠깐 쉬었다가 최대 2번 다시 시도한다.
-  // - 첫 번째 다시 시도는 원래 보관 기간 그대로 → 성공하면 결과를 원래대로(동네 페이지 3일 등) 보관한다.
+  // - 첫 번째 다시 시도는 원래 보관 기간 그대로 → 성공하면 결과를 원래대로(동네 페이지 7일 등) 보관한다.
   // - 그래도 실패해 마지막으로 다시 부를 때만 보관 시간을 10분(FAILED_REVALIDATE)으로 건다. Next.js는 페이지를 만들 때 쓴 검색 중
   //   가장 짧은 보관 시간을 그 페이지의 갱신 주기로 쓰므로, 검색이 끝내 실패한 페이지는 하루가 아니라 10분 뒤에 다시 만들어진다.
   //   (예전엔 첫 번째 다시 시도부터 10분으로 걸어서, 다시 불러 성공한 결과까지 10분만 보관됐다. 로봇이 동네 페이지를 몰아서 돌면
@@ -120,11 +139,11 @@ async function hubSearch<T>(
   // (실패한 응답 자체는 저장되지 않는다 — Next.js는 성공(200) 응답만 저장한다)
   let res: Response | null = null;
   let failure: unknown = null;
-  const shortRevalidate = Math.min(revalidate, FAILED_REVALIDATE);
+  const shortRevalidate = Math.min(keep, FAILED_REVALIDATE);
   // 이미 하루 한도 초과를 봤으면 한 번만, 10분 보관으로 부른다 (저장된 결과가 있으면 그걸 쓰고, 없으면 바로 실패 + 10분 갱신 표시)
   const paused = isNaverQuotaExhausted();
   let dailyLimited = paused;
-  let nextRevalidate = paused ? shortRevalidate : revalidate;
+  let nextRevalidate = paused ? shortRevalidate : keep;
   await acquireHubSlot();
   try {
     for (let attempt = 0; ; attempt++) {
@@ -147,7 +166,7 @@ async function hubSearch<T>(
         continue;
       }
       // 다음이 마지막 다시 시도일 때만 짧게 보관
-      nextRevalidate = attempt + 1 >= RATE_LIMIT_RETRIES ? shortRevalidate : revalidate;
+      nextRevalidate = attempt + 1 >= RATE_LIMIT_RETRIES ? shortRevalidate : keep;
       await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) + Math.random() * 300));
     }
   } finally {
@@ -166,8 +185,12 @@ async function hubSearch<T>(
   return { items: data.items ?? [], total: Number(data.total) || 0 };
 }
 
-/** 검색 결과 기본 캐시 시간(초). 지역 안내 페이지처럼 하루 단위로 갱신하는 곳은 더 길게 넘긴다 */
-const DEFAULT_REVALIDATE = 60 * 60;
+/**
+ * 검색 결과 기본 보관 시간(초): 하루. 직접 검색(searchPlaces)·근처 추천(searchNearby)이 이 값을 쓴다 (예전 1시간).
+ * 네이버 장소 검색은 좌표 없이 "동네 이름 + 키워드" 글자로만 찾아서, 같은 날 같은 검색어·같은 동네면 누가 찾든 한 번만 부른다.
+ * 동네·글램핑 페이지처럼 더 오래 둬도 되는 곳은 더 길게 넘긴다
+ */
+const DEFAULT_REVALIDATE = 24 * 60 * 60;
 
 async function naverLocal(query: string, sort: Sort, revalidate = DEFAULT_REVALIDATE): Promise<Place[]> {
   const items = await hubGet<NaverLocalItem>("local", { query, display: DISPLAY, sort }, revalidate);
@@ -603,10 +626,11 @@ const EVIDENCE_MIN_POSTS = 2;
 const EVIDENCE_MAX_CHECKS = 5;
 const DAY_SECONDS = 60 * 60 * 24;
 /**
- * "최근 한 달 후기 수"(인기 순위 다시 매기기) 블로그 검색 보관 기간. 한 달 치를 세는 거라 2~3일 차이는 순위에 영향이 작다.
- * (예전 1일 → 동네 페이지마다 매일 블로그 검색 48회. 네이버 하루 한도를 가장 많이 쓰던 곳)
+ * "최근 한 달 후기 수"(인기 순위 다시 매기기) 블로그 검색 보관 기간. 한 달 치를 세는 거라 며칠 차이는 순위에 영향이 작다
+ * (모든 가게가 똑같이 며칠 전 기준이라 순서는 거의 그대로).
+ * (1일 → 3일 → 7일. 동네 페이지마다 블로그 검색 48회라 11/24에도 하루 검색의 3분의 1이 여기였다)
  */
-const MENTION_REVALIDATE = 3 * DAY_SECONDS;
+const MENTION_REVALIDATE = 7 * DAY_SECONDS;
 /** 장소·풍경 사진 검색 보관 기간. 가게 사진은 거의 안 바뀐다 (예전 1일) */
 const PHOTO_REVALIDATE = 7 * DAY_SECONDS;
 
