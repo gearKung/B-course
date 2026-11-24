@@ -2,9 +2,10 @@ import "server-only";
 import { cache } from "react";
 import { getCategory, type Category, type CategoryId } from "@/lib/course/categories";
 import { PROVINCES, type Hotspot, type Province } from "@/lib/course/regions";
-import type { Place } from "@/lib/course/types";
+import type { Place, PlacePhoto } from "@/lib/course/types";
 import { durableCache } from "@/lib/durable-cache";
 import { isNaverQuotaExhausted, isNaverSearchEnabled, NAVER_QUOTA_MESSAGE, searchPopular } from "@/lib/naver-local";
+import { withPhotos } from "@/lib/place-photos";
 
 /**
  * 지역 안내 페이지(/area/서울, /area/서울/성수)의 데이터.
@@ -29,7 +30,9 @@ export const GUIDE_REVALIDATE = 86400;
 const GUIDE_SEARCH_REVALIDATE = 3 * 86400;
 
 export type RegionRef = { province: Province; hotspot: Hotspot | null };
-export type GuideSection = { category: Category; places: Place[] };
+/** 목록의 장소: 대표 사진 한 장 (못 찾으면 null → 화면엔 업종 그림 글자) */
+export type GuidePlace = Place & { photo: PlacePhoto | null };
+export type GuideSection = { category: Category; places: GuidePlace[] };
 
 export function findRegion(provinceId: string, hotspotId?: string): RegionRef | null {
   const province = PROVINCES.find((p) => p.id === provinceId);
@@ -102,10 +105,16 @@ async function computeGuideSections(provinceId: string, hotspotId: string): Prom
   // (처음 만드는 동네면 다음 방문 때 다시 시도)
   const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
   if (failed) throw failed.reason;
-  return categories.map((category, i) => {
+  // 장소마다 대표 사진 한 장 (글자 목록만 있으면 처음 들어온 사람이 금방 나가서). 사진 검색 결과는 7일 보관 (lib/naver-local.ts)
+  // 칸마다 차례로 — 한꺼번에 32곳을 부르면 초당 한도에 걸린다 (withPhotos 안에서도 3곳씩)
+  const sections: GuideSection[] = [];
+  for (const [i, category] of categories.entries()) {
     const r = results[i];
-    return { category, places: r.status === "fulfilled" ? r.value : [] };
-  });
+    sections.push({ category, places: await withPhotos(r.status === "fulfilled" ? r.value : []) });
+  }
+  // 사진을 찾는 도중 하루 한도가 바닥났으면 사진이 빠진 목록이라 보관하지 않는다 (예전 목록을 계속 쓴다)
+  if (isNaverQuotaExhausted()) throw new Error(NAVER_QUOTA_MESSAGE);
+  return sections;
 }
 
 /**
@@ -113,6 +122,6 @@ async function computeGuideSections(provinceId: string, hotspotId: string): Prom
  * - 배포하면 페이지 저장분이 비어서 동네 페이지 121개를 다시 그려야 하는데, 이때 네이버를 다시 부르지 않고 보관된 목록으로 바로 그린다.
  *   (11/23: 배포 직후 하루 한도가 바닥나자 처음 그리는 동네 페이지가 15초 넘게 걸린 뒤 오류(500)로 떴다)
  * - 하루가 지나면 다시 계산하고, 그때 실패하면(한도 초과 등) 예전 목록을 그대로 쓴다.
- * 목록을 만드는 방식을 바꾸면 이름 끝 번호(v1)를 올려 예전 목록을 버린다
+ * 목록을 만드는 방식을 바꾸면 이름 끝 번호를 올려 예전 목록을 버린다 (v2: 장소 사진 추가)
  */
-const cachedGuideSections = durableCache(computeGuideSections, "region-guide-sections-v1", GUIDE_REVALIDATE);
+const cachedGuideSections = durableCache(computeGuideSections, "region-guide-sections-v2", GUIDE_REVALIDATE);

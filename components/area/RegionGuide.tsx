@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import AdUnit from "@/components/ui/AdUnit";
+import NaverPhoto from "@/components/ui/NaverPhoto";
+import { largerThumbnail } from "@/lib/course/photo-url";
 import { formatRecentPosts } from "@/lib/course/format";
 import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { formatClock } from "@/lib/course/schedule";
@@ -130,7 +132,12 @@ function jsonLd(ref: RegionRef, sections: GuideSection[]) {
         itemListElement: section.places.map((place, i) => ({
           "@type": "ListItem",
           position: i + 1,
-          item: { "@type": "LocalBusiness", name: place.name, address: place.address },
+          item: {
+            "@type": "LocalBusiness",
+            name: place.name,
+            address: place.address,
+            ...(place.photo ? { image: largerThumbnail(place.photo.thumbnail) } : {}),
+          },
         })),
       })),
   ];
@@ -323,10 +330,19 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
                       href={naverPlaceSearchUrl(place)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-3 rounded-2xl bg-surface-soft p-3 transition-colors hover:bg-brand-soft/60"
+                      className="flex items-center gap-3 rounded-2xl bg-surface-soft p-2.5 transition-colors hover:bg-brand-soft/60"
                     >
-                      <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-ink/80 px-1.5 text-xs font-bold text-white">
-                        {i + 1}
+                      {/* 대표 사진 + 순위 (사진이 없으면 업종 그림 글자) */}
+                      <span className="relative shrink-0">
+                        <NaverPhoto
+                          photo={place.photo}
+                          alt={`${place.name} 사진`}
+                          fallback={section.category.emoji}
+                          className="h-16 w-16 rounded-xl text-2xl"
+                        />
+                        <span className="absolute -left-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-ink px-1.5 text-[11px] font-bold text-white ring-2 ring-white">
+                          {i + 1}
+                        </span>
                       </span>
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate text-[15px] font-bold text-ink">{place.name}</span>
