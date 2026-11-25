@@ -27,13 +27,19 @@ import { seasonLinks } from "@/lib/season-links";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 import { isWinter, kstMonth } from "@/lib/kst-date";
 
-/** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한곳", "성수 실내 데이트") — 사람들이 치는 그대로 */
+/** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한곳", "서울 야경 명소") — 사람들이 치는 그대로 */
 const SECTION_LABEL: Record<string, string> = {
   food: "맛집",
   cafe: "카페",
   tour: "가볼만한곳",
+  night: "야경 명소",
   culture: "실내 데이트 (전시·박물관)",
 };
+
+/** 소개 문장의 장소 종류 나열. 야경 칸은 야경 명소가 넉넉한 곳에만 있어서 있을 때만 넣는다 (받침에 맞춰 "과/와") */
+function placeKinds(name: string, hasNight: boolean) {
+  return hasNight ? `${name} 맛집·카페·가볼만한곳·야경 명소와` : `${name} 맛집·카페·가볼만한곳과`;
+}
 
 /**
  * 실내 데이트를 찾는 이유: 겨울(11~2월)엔 "추운 날", 그 밖엔 "비 오는 날".
@@ -82,7 +88,7 @@ export async function regionMetadata(ref: RegionRef): Promise<Metadata> {
   const sections = await getGuideSections(ref).catch(() => [] as GuideSection[]);
   const pick = (id: string, n: number) => (sections.find((s) => s.category.id === id)?.places ?? []).slice(0, n).map((p) => shortName(p.name, areaWords));
   const total = new Set(sections.flatMap((s) => s.places.map((p) => p.id))).size;
-  const [food, cafe, tour] = [pick("food", 2), pick("cafe", 2), pick("tour", 1)];
+  const [food, cafe, tour, night] = [pick("food", 2), pick("cafe", 2), pick("tour", 1), pick("night", 1)];
   const headline = [...new Set([food[0], cafe[0]].filter(Boolean))];
   const reason = indoorReason(isWinter());
 
@@ -94,6 +100,8 @@ export async function regionMetadata(ref: RegionRef): Promise<Metadata> {
       food.length ? `맛집 ${food.join("·")}` : "",
       cafe.length ? `카페 ${cafe.join("·")}` : "",
       tour.length ? `가볼만한곳 ${tour[0]}` : "",
+      // 12월 "OO 야경" 검색에 걸리도록 야경 칸이 있으면 대표 한 곳 ("야경 N서울타워")
+      night.length ? `야경 ${night[0]}` : "",
     ].filter(Boolean);
     description = `리뷰 많은 순으로 고른 ${kw} ${parts.join(", ")}까지. ${reason} 실내 데이트 장소도 있어요. 마음에 드는 곳을 고르면 동선과 시간표가 바로 짜져요.`;
   }
@@ -213,6 +221,8 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
     planBMemo: winter ? "추우면 Plan B 실내 장소로" : undefined,
   });
   const full = regionFullName(region);
+  const hasNight = sections.some((s) => s.category.id === "night");
+  const kinds = placeKinds(name, hasNight);
   const { province, hotspot } = region;
   // 시·도 페이지: 세부 지역 / 세부 지역 페이지: 같은 시·도의 다른 동네
   const nearbySpots = province.hotspots.filter((h) => h.id !== hotspot?.id);
@@ -254,11 +264,12 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
         <p className="max-w-2xl text-base leading-7 text-ink-sub">
           {intro ? (
             <>
-              네이버 리뷰가 많은 {name} 맛집·카페·가볼만한곳과 {indoorReason(winter)} 가기 좋은 전시·박물관 같은 실내 데이트 장소를 모아 뒀어요.
+              네이버 리뷰가 많은 {kinds} {indoorReason(winter)} 가기 좋은 전시·박물관 같은 실내 데이트 장소를 모아 뒀어요.
             </>
           ) : (
             <>
-              {full}에서 데이트나 친구 약속 장소를 찾고 있다면, 네이버 리뷰가 많은 {name} 맛집·카페·가볼만한곳부터 살펴보세요. {indoorReason(winter)}엔
+              {full}에서 데이트나 친구 약속 장소를 찾고 있다면, 네이버 리뷰가 많은 {name} 맛집·카페·가볼만한곳
+              {hasNight ? "·야경 명소" : ""}부터 살펴보세요. {indoorReason(winter)}엔
               전시·박물관 같은 실내 데이트 장소도 모아 뒀어요.
             </>
           )}{" "}

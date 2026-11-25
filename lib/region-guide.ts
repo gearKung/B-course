@@ -13,11 +13,14 @@ import { sharedResult } from "@/lib/shared-result";
  */
 
 /**
- * 페이지에 싣는 카테고리. 맛집·카페·가볼만한곳 + 실내 데이트(전시·박물관: "실내 데이트", "비오는날 데이트" 검색용).
- * 카테고리 하나당 네이버 호출 6~12회라 4개까지만.
+ * 페이지에 싣는 카테고리. 맛집·카페·가볼만한곳·야경 명소 + 실내 데이트(전시·박물관: "실내 데이트", "비오는날 데이트" 검색용).
+ * 야경은 12월 "OO 야경 명소·야경 데이트" 검색용 (11/25 추가, 야경 거르는 규칙을 고친 뒤 서울 33곳·부산 24곳).
+ * 카테고리 하나당 처음 만들 때 네이버 호출 20~30회(검색 6 + 후기 수 12 + 사진 8)지만 7일 보관이라 그 뒤로는 하루에 조금씩만.
  */
-const GUIDE_CATEGORIES: CategoryId[] = ["food", "cafe", "tour", "culture"];
+const GUIDE_CATEGORIES: CategoryId[] = ["food", "cafe", "tour", "night", "culture"];
 const PLACES_PER_SECTION = 8;
+/** 야경 칸은 이보다 적게 찾으면 싣지 않는다 (홍대처럼 야경 명소가 적은 동네에 1~2곳만 있는 빈약한 칸이 생기지 않게) */
+const NIGHT_MIN_PLACES = 4;
 /** 각 칸 후보 중 앞쪽 몇 곳을 최근 한 달 후기 수로 다시 줄 세울지 (가게당 블로그 검색 1회, 7일 보관 — lib/naver-local.ts) */
 const RERANK_POOL = 12;
 
@@ -111,7 +114,10 @@ async function computeGuideSections(provinceId: string, hotspotId: string): Prom
   const sections: GuideSection[] = [];
   for (const [i, category] of categories.entries()) {
     const r = results[i];
-    sections.push({ category, places: await withPhotos(r.status === "fulfilled" ? r.value : []) });
+    const places = r.status === "fulfilled" ? r.value : [];
+    // 야경 명소가 적은 동네는 칸을 빼고 사진도 찾지 않는다
+    if (category.id === "night" && places.length < NIGHT_MIN_PLACES) continue;
+    sections.push({ category, places: await withPhotos(places) });
   }
   // 사진을 찾는 도중 하루 한도가 바닥났으면 사진이 빠진 목록이라 보관하지 않는다 (예전 목록을 계속 쓴다)
   if (isNaverQuotaExhausted()) throw new Error(NAVER_QUOTA_MESSAGE);
@@ -125,10 +131,11 @@ async function computeGuideSections(provinceId: string, hotspotId: string): Prom
  * - 하루가 지나면 보관된 목록으로 그리고 뒤에서 새로 계산한다. 실패하면(한도 초과 등) 예전 목록을 그대로 쓴다.
  * - 새로 계산할 땐 검색 결과(7일)·사진(7일) 보관을 다시 써서, 바뀐 검색만 네이버를 부른다.
  *   (예전 Next.js 보관(unstable_cache) 안에선 검색이 하나씩 보관되지 않아 하루마다 검색 90여 번을 전부 새로 했다)
- * 목록을 만드는 방식을 바꾸면 이름 끝 번호를 올려 예전 목록을 버린다 (v2: 장소 사진 추가)
+ * 목록을 만드는 방식을 바꾸면 이름 끝 번호를 올려 예전 목록을 버린다 (v2: 장소 사진 추가, v3: 야경 명소 칸 추가 —
+ * 다른 칸의 검색·사진은 7일 보관이 그대로 남아 있어 다시 만들 때 야경 검색만 새로 한다)
  */
 const sharedGuideSections = sharedResult({
-  name: "region-guide-sections-v2",
+  name: "region-guide-sections-v3",
   fresh: GUIDE_REVALIDATE,
   keep: 30 * 86400,
   compute: computeGuideSections,
