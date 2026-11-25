@@ -365,7 +365,7 @@ function limitPerBrand<T extends Place>(places: T[], max = 1) {
  */
 export async function searchNearby(category: Category, query: AreaQuery) {
   const lists = await runQueries(queryJobs(areaQueries(category.keywords, query.area)));
-  const relevant = dedupe(lists.flatMap((l) => l.places)).filter((p) => isRelevantPlace(p.category, category.id));
+  const relevant = dedupe(lists.flatMap((l) => l.places)).filter((p) => isRelevantPlace(p.category, category.id, p));
   return limitPerBrand(withinArea(relevant, query).sort((a, b) => a.distance - b.distance));
 }
 
@@ -396,7 +396,7 @@ export async function searchPopular(
   const lists = await runQueries(jobs, revalidate);
   const bySort = (sort: Sort) => lists.filter((l) => l.sort === sort).map((l) => l.places);
   const ranked = dedupe([...interleave(bySort("comment")), ...interleave(bySort("random"))]);
-  const relevant = ranked.filter((p) => isRelevantPlace(p.category, category.id));
+  const relevant = ranked.filter((p) => isRelevantPlace(p.category, category.id, p));
   const candidates = limitPerBrand(withinArea(relevant, query));
   if (rerankPool <= 0) return candidates.slice(0, limit);
   // 앞쪽 rerankPool곳만 종합 점수(최근 후기·검색량·리뷰 수)로 다시 줄 세우고, 나머지는 누적 리뷰 순서 그대로 뒤에 붙인다
@@ -725,7 +725,7 @@ export async function searchTrending(
       .filter((p) => isRelevantPlace(p.category))
       .filter((p) => {
         if (trend.match) return normalize(p.name).includes(normalize(trend.match));
-        if (trend.categoryId) return isRelevantPlace(p.category, trend.categoryId);
+        if (trend.categoryId) return isRelevantPlace(p.category, trend.categoryId, p);
         // 블로그에서 자동으로 찾은 키워드: 카페·식당·바 업종만 (이름에 키워드가 있어도 "알고코딩학원" 같은 곳은 제외)
         return isFoodPlace(p);
       });
