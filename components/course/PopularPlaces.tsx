@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import PlaceDetail from "@/components/course/PlaceDetail";
 import PhotoCarousel from "@/components/course/PhotoCarousel";
 import { PlusIcon } from "@/components/ui/icons";
@@ -42,6 +42,8 @@ type Tab = CategoryId | "trend";
 
 /** 한 페이지에 보여주는 개수 (4열 2줄 / 휴대폰 2열 4줄) */
 const PAGE_SIZE = 8;
+/** 이만큼 기다려도 안 나오면 "처음 찾는 곳이라 오래 걸려요" 안내 */
+const SLOW_NOTICE_MS = 3000;
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "trend", label: "🔥 요즘 뜨는" },
@@ -70,6 +72,17 @@ export default function PopularPlaces({
   const { places, loading, error } = usePopularPlaces(region, tab);
   const sectionRef = useRef<HTMLElement>(null);
   const forecast = useRainForecast(region);
+
+  // 한 달 동안 아무도 안 본 지역·카테고리는 서버가 네이버 검색을 수십 번 해서 10초쯤 걸린다.
+  // 3초 넘게 기다리면 빈 칸만 보여주지 않고 이유를 알려준다 (보통은 보관된 결과라 1초 안에 나온다)
+  const loadKey = `${region.provinceId},${region.name},${tab}`;
+  const [slowKey, setSlowKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setSlowKey(loadKey), SLOW_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [loading, loadKey]);
+  const showSlowNotice = loading && slowKey === loadKey;
 
   // 인기 순위는 그대로 두고(rank), 코스가 있으면 마지막 장소에서의 거리를 함께 계산
   const activeSort: SortMode = courseAnchor ? sortMode : "popular";
@@ -213,6 +226,11 @@ export default function PopularPlaces({
       </div>
 
       {error && <PopularError error={error} region={region} />}
+      {showSlowNotice && (
+        <p role="status" className="mb-3 text-sm text-ink-muted">
+          이 지역·카테고리는 처음 찾는 거라 10초쯤 걸려요. 한 번 찾아 두면 다음부터는 누구나 바로 볼 수 있어요.
+        </p>
+      )}
       {!loading && !error && places.length === 0 && (
         <p className="py-8 text-center text-sm text-ink-muted">
           {tab === "trend"

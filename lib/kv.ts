@@ -27,7 +27,12 @@ const memoryHash = globalStore.__pollMemory.hash;
 
 type Command = (string | number)[];
 
-export async function redis(commands: Command[]): Promise<unknown[]> {
+/**
+ * keepStatic: 하루 한 번 다시 그리는 페이지(동네·글램핑) 안에서 부를 때 true.
+ * "no-store"를 걸면 Next.js가 그 페이지를 매 방문마다 새로 그리는 페이지로 바꿔 버려서, 이때는 보관 설정을 아예 넘기지 않는다
+ * (설정이 없으면 보관하지 않고 매번 부르되 페이지 갱신 방식은 건드리지 않는다)
+ */
+export async function redis(commands: Command[], options: { keepStatic?: boolean } = {}): Promise<unknown[]> {
   if (useMemory) {
     return commands.map(([cmd, key, ...args]) => {
       const k = String(key);
@@ -63,7 +68,7 @@ export async function redis(commands: Command[]): Promise<unknown[]> {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(commands),
-    cache: "no-store",
+    ...(options.keepStatic ? {} : { cache: "no-store" as const }),
   });
   if (!res.ok) throw new Error(`저장소 오류 (${res.status})`);
   const results = (await res.json()) as { result?: unknown; error?: string }[];

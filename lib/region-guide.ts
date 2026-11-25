@@ -3,9 +3,9 @@ import { cache } from "react";
 import { getCategory, type Category, type CategoryId } from "@/lib/course/categories";
 import { PROVINCES, type Hotspot, type Province } from "@/lib/course/regions";
 import type { Place, PlacePhoto } from "@/lib/course/types";
-import { durableCache } from "@/lib/durable-cache";
 import { isNaverQuotaExhausted, isNaverSearchEnabled, NAVER_QUOTA_MESSAGE, searchPopular } from "@/lib/naver-local";
 import { withPhotos } from "@/lib/place-photos";
+import { sharedResult } from "@/lib/shared-result";
 
 /**
  * 지역 안내 페이지(/area/서울, /area/서울/성수)의 데이터.
@@ -72,7 +72,7 @@ export function regionStartPath({ province, hotspot }: RegionRef) {
 
 /**
  * 카테고리별 리뷰 많은 순 인기 장소. 한 카테고리라도 실패하면 오류를 던진다 (빈 칸이 생긴 목록을 보관하지 않게).
- * 한 번 만든 목록은 배포해도 남는 보관소에 두고 쓴다 (아래 cachedGuideSections)
+ * 한 번 만든 목록은 배포해도 남는 보관소에 두고 쓴다 (아래 sharedGuideSections)
  */
 export function getGuideSections(ref: RegionRef): Promise<GuideSection[]> {
   // 검색 결과 제목(메타데이터)과 본문이 같은 목록을 쓰므로, 한 번 그릴 때 한 번만 불러오게 지역 id로 묶는다
@@ -81,7 +81,7 @@ export function getGuideSections(ref: RegionRef): Promise<GuideSection[]> {
 
 const loadGuideSections = cache(async (provinceId: string, hotspotId: string): Promise<GuideSection[]> => {
   if (!findRegion(provinceId, hotspotId || undefined) || !isNaverSearchEnabled()) return [];
-  return cachedGuideSections(provinceId, hotspotId);
+  return (await sharedGuideSections(provinceId, hotspotId)).value;
 });
 
 async function computeGuideSections(provinceId: string, hotspotId: string): Promise<GuideSection[]> {
@@ -119,10 +119,17 @@ async function computeGuideSections(provinceId: string, hotspotId: string): Prom
 }
 
 /**
- * 계산한 목록을 통째로 보관한다 (하루). 이 보관은 배포해도 남는다.
- * - 배포하면 페이지 저장분이 비어서 동네 페이지 121개를 다시 그려야 하는데, 이때 네이버를 다시 부르지 않고 보관된 목록으로 바로 그린다.
+ * 계산한 목록을 통째로 Upstash 저장소에 30일 남겨 둔다 (lib/shared-result.ts). 이 보관은 배포해도 남는다.
+ * - 배포하면 페이지 저장분이 비어서 동네 페이지 138개를 다시 그려야 하는데, 이때 네이버를 다시 부르지 않고 보관된 목록으로 바로 그린다.
  *   (11/23: 배포 직후 하루 한도가 바닥나자 처음 그리는 동네 페이지가 15초 넘게 걸린 뒤 오류(500)로 떴다)
- * - 하루가 지나면 다시 계산하고, 그때 실패하면(한도 초과 등) 예전 목록을 그대로 쓴다.
+ * - 하루가 지나면 보관된 목록으로 그리고 뒤에서 새로 계산한다. 실패하면(한도 초과 등) 예전 목록을 그대로 쓴다.
+ * - 새로 계산할 땐 검색 결과(7일)·사진(7일) 보관을 다시 써서, 바뀐 검색만 네이버를 부른다.
+ *   (예전 Next.js 보관(unstable_cache) 안에선 검색이 하나씩 보관되지 않아 하루마다 검색 90여 번을 전부 새로 했다)
  * 목록을 만드는 방식을 바꾸면 이름 끝 번호를 올려 예전 목록을 버린다 (v2: 장소 사진 추가)
  */
-const cachedGuideSections = durableCache(computeGuideSections, "region-guide-sections-v2", GUIDE_REVALIDATE);
+const sharedGuideSections = sharedResult({
+  name: "region-guide-sections-v2",
+  fresh: GUIDE_REVALIDATE,
+  keep: 30 * 86400,
+  compute: computeGuideSections,
+});

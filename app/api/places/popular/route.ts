@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { cachedJson, cleanParam, guardRequest } from "@/lib/api-guard";
 import { getCategory } from "@/lib/course/categories";
-import { durableCache } from "@/lib/durable-cache";
 import { PROVINCES } from "@/lib/course/regions";
 import type { Place } from "@/lib/course/types";
 import { isNaverQuotaExhausted, NAVER_QUOTA_MESSAGE, searchPopular, searchTrending } from "@/lib/naver-local";
+import { sharedResult } from "@/lib/shared-result";
 import { getRankedTrends } from "@/lib/trend-ranking";
 
 /** 세부 권역(홍대·연남)은 5km, 시·도 전체(서울, 강원)는 30km 안에서 찾는다 */
@@ -62,7 +62,7 @@ class PartialResult extends Error {
  * 결과가 너무 적으면 보관하지 않도록 PartialResult로 던진다
  */
 async function computePopular(provinceId: string, area: string, categoryId: string): Promise<Place[]> {
-  // 오늘 한도를 다 썼으면 계산을 시작하지 않고 바로 실패 (보관된 결과가 있으면 그게 나간다 — 아래 durableCache)
+  // 오늘 한도를 다 썼으면 계산을 시작하지 않고 바로 실패 (보관된 결과가 있으면 그게 나간다 — 아래 sharedResult)
   if (isNaverQuotaExhausted()) throw new Error(NAVER_QUOTA_MESSAGE);
   const region = resolveArea(provinceId, area);
   const category = getCategory(categoryId);
@@ -84,13 +84,14 @@ async function computePopular(provinceId: string, area: string, categoryId: stri
 }
 
 /**
- * 계산한 결과를 통째로 보관한다 (카테고리 하루, 요즘 뜨는 곳 6시간). 사이트 앞단 저장소(CDN)는 배포할 때마다 비워져서
- * 배포 뒤 첫 방문자가 10초 넘게 기다렸는데, 이 보관은 배포와 상관없이 남는다.
- * 보관 기간이 지나면 예전 결과를 바로 내주고 뒤에서 새로 계산하며, 새 계산이 실패하면(하루 한도 초과 등) 예전 결과를 계속 쓴다.
+ * 계산한 결과를 통째로 Upstash 저장소에 30일 남겨 두고, 하루(요즘 뜨는 곳 6시간)가 지나면 예전 결과를 바로 내주며 뒤에서 새로 만든다.
+ * 새로 만들다 실패하면(하루 한도 초과 등) 예전 결과를 계속 쓴다. 배포와도 상관없이 남는다 (lib/shared-result.ts).
+ * (예전 Next.js 보관은 Vercel에서 하루 뒤 지워져, 그날 그 지역·업종을 처음 누른 사람이 11초를 기다렸다)
  * 계산 방식을 바꾸면 이름 끝 번호(v1)를 올려 예전 결과를 버린다
  */
-const popularByCategory = durableCache(computePopular, "popular-places-v1", CATEGORY_TTL);
-const popularTrending = durableCache(computePopular, "popular-trending-v1", TRENDING_TTL);
+const KEEP_SECONDS = 30 * 24 * 60 * 60;
+const sharedByCategory = sharedResult({ name: "popular-places-v1", fresh: CATEGORY_TTL, keep: KEEP_SECONDS, compute: computePopular });
+const sharedTrending = sharedResult({ name: "popular-trending-v1", fresh: TRENDING_TTL, keep: KEEP_SECONDS, compute: computePopular });
 
 export async function GET(req: NextRequest) {
   const blocked = guardRequest(req, "popular");
@@ -108,10 +109,12 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const places = category
-      ? await popularByCategory(region.provinceId, region.name, category.id)
-      : await popularTrending(region.provinceId, region.name, "trend");
-    return cachedJson({ places }, category ? CATEGORY_TTL : TRENDING_TTL);
+    const { value: places, age } = category
+      ? await sharedByCategory(region.provinceId, region.name, category.id)
+      : await sharedTrending(region.provinceId, region.name, "trend");
+    // 사이트 앞단엔 저장소 결과가 새로 바뀔 때까지 남은 시간만큼만 둔다 (오래된 결과를 하루 더 붙잡고 있지 않게). 최소 5분
+    const ttl = category ? CATEGORY_TTL : TRENDING_TTL;
+    return cachedJson({ places }, Math.max(5 * 60, ttl - age));
   } catch (err) {
     // 결과가 너무 적으면 초당 한도 등으로 일부 검색이 빠졌을 수 있어 보관하지 않고 CDN에도 짧게 (곧 다시 시도)
     if (err instanceof PartialResult) return cachedJson({ places: err.places }, 5 * 60);

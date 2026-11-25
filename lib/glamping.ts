@@ -13,9 +13,9 @@ import {
   searchPopular,
   searchScenePhotos,
 } from "@/lib/naver-local";
-import { durableCache } from "@/lib/durable-cache";
 import { withPhotos, type PhotoPlace } from "@/lib/place-photos";
 import { isWinter } from "@/lib/kst-date";
+import { sharedResult } from "@/lib/shared-result";
 
 /**
  * 글램핑 1박 2일 가이드 (/glamping, /glamping/가평 …).
@@ -467,23 +467,25 @@ function buildCourse(area: GlampingArea, camp: Glamping, glampings: Glamping[], 
 
 export async function getGlampingGuide(area: GlampingArea): Promise<GlampingGuide> {
   if (!isNaverSearchEnabled()) return { glampings: [], marts: [], nearby: [], covers: [], courses: [], photos: {} };
-  return cachedGlampingGuide(area.id);
+  return (await sharedGlampingGuide(area.id)).value;
 }
 
 /**
- * 계산한 가이드(글램핑장·주변 장소·사진·코스)를 통째로 하루 보관한다. 이 보관은 배포해도 남아서,
- * 배포 직후에도 네이버를 다시 부르지 않고 바로 그린다. 하루가 지나 다시 계산할 때 실패하면(글램핑장을 하나도 못 찾는 등) 예전 가이드를 그대로 쓴다.
+ * 계산한 가이드(글램핑장·주변 장소·사진·코스)를 통째로 Upstash 저장소에 30일 남겨 둔다 (lib/shared-result.ts). 이 보관은 배포해도 남아서,
+ * 배포 직후에도 네이버를 다시 부르지 않고 바로 그린다. 하루가 지나면 보관된 가이드로 그리고 뒤에서 새로 계산하며,
+ * 실패하면(글램핑장을 하나도 못 찾는 등) 예전 가이드를 그대로 쓴다. 새로 계산할 땐 검색(7일)·사진(7일) 보관을 다시 쓴다.
  * (11/23: 배포 직후 하루 한도가 바닥나자 글램핑 지역 페이지가 오류(500)로 떴다). 만드는 방식을 바꾸면 이름 끝 번호(v1)를 올린다
  */
-const cachedGlampingGuide = durableCache(
-  async (areaId: string) => {
+const sharedGlampingGuide = sharedResult({
+  name: "glamping-guide-v1",
+  fresh: 86400,
+  keep: 30 * 86400,
+  compute: async (areaId: string) => {
     const area = findGlampingArea(areaId);
     if (!area) throw new Error("모르는 글램핑 지역");
     return computeGlampingGuide(area);
   },
-  "glamping-guide-v1",
-  86400,
-);
+});
 
 async function computeGlampingGuide(area: GlampingArea): Promise<GlampingGuide> {
   // 오늘 한도를 이미 다 썼으면 검색을 시작하지 않는다 (보관된 가이드가 있으면 그걸 쓴다. 새로고침마다 검색이 다시 나가지 않게)
