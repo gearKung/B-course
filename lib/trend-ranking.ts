@@ -156,7 +156,8 @@ async function buildReport(): Promise<TrendReport> {
 }
 
 // 계산 규칙을 바꾸면 키 버전을 올린다 (배포 즉시 새 규칙으로 다시 계산)
-const cachedReport = durableCache(buildReport, "trend-report-v11", DAY);
+// v13: 가게 이름에 흔한 말(손님·테이블 등) 제외 — 배포하자마자 "요즘 뜨는 손님"이 빠지게
+const cachedReport = durableCache(buildReport, "trend-report-v13", DAY);
 
 let lastFailure = 0;
 

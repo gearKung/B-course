@@ -170,6 +170,20 @@ function riverSideFilter(center: Hotspot, places: Place[]): (p: Place) => boolea
   };
 }
 
+/** 동네 이름 수준의 넓은 장소 업종 (산·공원·지역명소). 이런 곳은 더 구체적인 이름과 겹치면 뺀다 */
+// 업종은 "여행,명소 > 산"처럼 꺾쇠 앞뒤에 띄어쓰기가 있다 (lib/naver-local.ts)
+const BROAD_PLACE = /지역명소|자연명소|공원|(^|>)\s*산$/;
+const compact = (name: string) => name.replace(/\s+/g, "");
+
+/**
+ * 한쪽 이름이 다른 쪽 이름으로 시작하면 같은 곳으로 본다 ("해운대" ⊂ "해운대해수욕장", "남산" ⊂ "남산공원" — 11/29 연말 페이지 점검).
+ * 짧은 쪽이 산·공원·지역명소일 때만 (석촌호수와 "석촌호수 ○○축제"처럼 장소와 그곳 행사는 둘 다 둔다)
+ */
+function overlapsBroadly(a: Place, b: Place) {
+  const [short, long] = compact(a.name).length <= compact(b.name).length ? [a, b] : [b, a];
+  return compact(long.name).startsWith(compact(short.name)) && BROAD_PLACE.test(short.category);
+}
+
 /** 근거가 확인된 후보에서 명소 칸을 채운다 (shownKeys: 앞 동네에 이미 나온 곳). 검색 순서 그대로, 카페만 맨 뒤로 */
 function chooseSpots<T extends Place>(config: SeasonConfig, found: T[], shownKeys: Set<string>) {
   const keys = new Set(shownKeys);
@@ -181,6 +195,13 @@ function chooseSpots<T extends Place>(config: SeasonConfig, found: T[], shownKey
     if (CAFE_CATEGORY.test(p.category)) {
       if (cafes >= config.maxCafeSpots) continue;
       cafes += 1;
+    }
+    // 이미 고른 곳과 겹치면 더 구체적인(이름이 긴) 쪽을 그 자리에 둔다
+    const same = out.findIndex((q) => overlapsBroadly(q, p));
+    if (same >= 0) {
+      if (compact(p.name).length > compact(out[same].name).length) out[same] = withStoreName(p);
+      keys.add(key);
+      continue;
     }
     keys.add(key);
     out.push(withStoreName(p));

@@ -34,8 +34,11 @@ export type RankedTrend = Trend & { growth: number | null; /** 기준어 대비 
  */
 export const EXCLUDED_TREND_TERMS: string[] = ["마라탕", "딸기뷔페"];
 
-/** "요즘 뜨는" 탭에 한 번에 싣는 트렌드 수 (트렌드 1개당 지역 검색 2회) */
-export const TRENDING_SLOTS = 7;
+/**
+ * "요즘 뜨는" 탭에 한 번에 싣는 트렌드 수 (트렌드 1개당 지역 검색 2회 + 메뉴 유행은 블로그 근거 확인 최대 5회).
+ * 7 → 9 (11/29): 서울 전체도 9~12곳뿐이라 다른 탭(24~48곳)보다 빈약해서. 꾸준한 브랜드 3자리 + 뜨는 메뉴 6자리
+ */
+export const TRENDING_SLOTS = 9;
 
 export const TRENDS: Trend[] = [
   { keyword: "한정선", label: "과일 찹쌀떡 오픈런", match: "한정선", categoryId: "cafe" },
