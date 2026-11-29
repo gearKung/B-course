@@ -128,6 +128,48 @@ function storeKey(p: Place) {
   return `${first.replace(/(본관|신관|별관)$/, "")} ${branch}`.trim();
 }
 
+/**
+ * 백화점은 화면에 건물 이름으로 보인다: 지점 이름 뒤에 붙은 관 이름을 뗀다
+ * ("신세계백화점 본점 더 리저브" → "신세계백화점 본점"). 사람들이 찾는 이름이고, 사진도 "신세계백화점 본점 크리스마스"로 찾아
+ * 미디어 파사드가 나온다. 지점 이름이 맨 끝이면("롯데백화점 에비뉴엘 잠실점") 그대로 둔다
+ */
+function withStoreName<T extends Place>(p: T): T {
+  if (!/백화점|쇼핑몰|아울렛/.test(p.category)) return p;
+  // "쥬디스태화백화점신관" → "쥬디스태화백화점" (붙은 관 이름 때문에 사진 제목과 안 맞아 사진을 못 찾았다)
+  const words = p.name.split(/\s+/).map((w, i) => (i === 0 ? w.replace(/(백화점)(본관|신관|별관)$/, "$1") : w));
+  const branch = words.findIndex((w, i) => i > 0 && /점$/.test(w));
+  const name = (branch > 0 && branch < words.length - 1 ? words.slice(0, branch + 1) : words).join(" ");
+  return name === p.name ? p : { ...p, name };
+}
+
+/** 서울에서 한강 남쪽 구. 명소·레스토랑이 강 건너편이면 데이트 동선이 끊긴다 (성수 탭에 청담 도산대로 레스토랑이 섞였다) */
+const SEOUL_SOUTH_GU = new Set(["강서구", "양천구", "구로구", "금천구", "영등포구", "동작구", "관악구", "서초구", "강남구", "송파구", "강동구"]);
+/** 동네 쪽을 정할 때 볼 거리: 동네 중심에서 이 안의 장소들은 강을 건너지 않았다고 본다 */
+const SIDE_SAMPLE_METERS = 2000;
+
+function seoulSide(p: Place): "north" | "south" | null {
+  const [city, gu] = p.address.split(/\s+/);
+  if (!city?.startsWith("서울") || !gu) return null;
+  return SEOUL_SOUTH_GU.has(gu) ? "south" : "north";
+}
+
+/**
+ * 서울 동네면 동네가 한강 어느 쪽인지 정하고(중심 2km 안 장소들의 다수), 같은 쪽 장소만 남기는 검사를 돌려준다.
+ * 서울이 아니거나 쪽을 정할 수 없으면 모두 통과
+ */
+function riverSideFilter(center: Hotspot, places: Place[]): (p: Place) => boolean {
+  const near = places.filter((p) => distanceMeters(center, p) <= SIDE_SAMPLE_METERS);
+  const sides = (near.length > 0 ? near : places).map(seoulSide).filter((s) => s !== null);
+  const south = sides.filter((s) => s === "south").length;
+  const north = sides.length - south;
+  if (south === north) return () => true;
+  const side = south > north ? "south" : "north";
+  return (p) => {
+    const s = seoulSide(p);
+    return s === null || s === side;
+  };
+}
+
 /** 근거가 확인된 후보에서 명소 칸을 채운다 (shownKeys: 앞 동네에 이미 나온 곳). 검색 순서 그대로, 카페만 맨 뒤로 */
 function chooseSpots<T extends Place>(config: SeasonConfig, found: T[], shownKeys: Set<string>) {
   const keys = new Set(shownKeys);
@@ -141,7 +183,7 @@ function chooseSpots<T extends Place>(config: SeasonConfig, found: T[], shownKey
       cafes += 1;
     }
     keys.add(key);
-    out.push(p);
+    out.push(withStoreName(p));
   }
   const order = (p: Place) => (CAFE_CATEGORY.test(p.category) ? 1 : 0);
   return out.sort((a, b) => order(a) - order(b)).slice(0, config.spotsPerArea);
@@ -205,12 +247,15 @@ export async function getSeasonAreas(config: SeasonConfig): Promise<SeasonArea[]
   // 레스토랑은 앞 동네에 나온 곳만 뒤에서 뺀다 (명소와 달리 동네마다 4곳씩 넉넉히 찾는다)
   const shown = new Set<string>();
   for (const [i, area] of ok.entries()) {
+    // 서울 동네는 한강 같은 쪽 장소만 (명소·레스토랑·코스 첫 카페)
+    const onSide = riverSideFilter(area.hotspot, [...area.spots, ...area.dinner, ...area.cafes]);
     area.spots = chooseSpots(
       config,
-      area.spots.filter((p) => owner.get(storeKey(p))?.area === i),
+      area.spots.filter((p) => owner.get(storeKey(p))?.area === i && onSide(p)),
       shown,
     );
-    area.dinner = area.dinner.filter((p) => !shown.has(p.id));
+    area.dinner = area.dinner.filter((p) => !shown.has(p.id) && onSide(p));
+    area.cafes = area.cafes.filter(onSide);
     area.spots.forEach((p) => shown.add(storeKey(p)).add(p.id));
     area.dinner.forEach((p) => shown.add(p.id));
   }
@@ -237,7 +282,15 @@ async function spotPhoto(config: SeasonConfig, place: Place) {
   };
   const query = place.name.includes(config.photoSuffix) ? place.name : `${place.name} ${config.photoSuffix}`;
   const scene = await searchScenePhotos(query, 1, { bySource: false, accept });
-  return scene.length > 0 ? scene : searchPlacePhotos(place.name, place.address);
+  if (scene.length > 0) return scene;
+  // 백화점은 가게 대표 사진으로 가면 식품관 음식 사진이 나온다 ("갤러리아백화점 명품관 WEST" → 샐러드, 11/29 점검).
+  // 관·매장 이름까지 붙은 긴 이름이면 앞 두 낱말로 한 번 더 찾고("갤러리아백화점 명품관 크리스마스"), 그래도 없으면 사진 없이 둔다
+  // (화면엔 시즌 그림 글자). "쥬디스태화백화점"처럼 건물 이름뿐이면 가게 대표 사진(건물 외관)으로
+  if (/백화점|쇼핑몰|아울렛/.test(place.category)) {
+    const short = place.name.split(/\s+/).slice(0, 2).join(" ");
+    if (short !== place.name) return searchScenePhotos(`${short} ${config.photoSuffix}`, 1, { bySource: false, accept });
+  }
+  return searchPlacePhotos(place.name, place.address);
 }
 
 /** 명소·레스토랑에 사진을 붙이고, 명소마다 코스를 짠다 (코스에 들어간 카페 사진도 찾는다) */

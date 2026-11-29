@@ -126,6 +126,11 @@ export type CourseAction =
   | { type: "setMemo"; key: string; memo: string }
   /** Plan B 후보로 바꿔 가기: 후보가 메인이 되고, 원래 장소는 후보로 내려간다 */
   | { type: "useAlternate"; key: string; placeId: string }
+  /**
+   * 메인 장소 + Plan B 후보를 한 줄로 보고(0번 = 메인) from번째를 to번째로 옮긴다.
+   * 0번 자리로 올라간 후보가 메인이 되고, 원래 메인은 후보로 내려간다
+   */
+  | { type: "reorderOptions"; key: string; from: number; to: number }
   | { type: "removeAlternate"; key: string; placeId: string }
   | { type: "focusStop"; key: string | null }
   | { type: "setRadius"; radius: RadiusMeters }

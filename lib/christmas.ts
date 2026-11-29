@@ -18,7 +18,7 @@ const SPOT_CATEGORY = /축제|행사|팝업|백화점|쇼핑몰|복합쇼핑|아
  * 이름·업종에 크리스마스가 있어도 데이트 장소가 아닌 곳.
  * 박람회(크리스마스 서울펫쇼), 백화점 부속시설(유아휴게실·라운지), 옥외광고 회사 등도 뺀다
  */
-const NOT_A_SPOT = /조명|디스플레이|기업|조경|꽃집|꽃배달|패션|도매|인테리어|소품|생활용품|제조|박람회|부속시설|광고|마케팅/;
+const NOT_A_SPOT = /조명|디스플레이|기업|조경|꽃집|꽃배달|패션|도매|인테리어|소품|생활용품|제조|박람회|부속시설|광고|마케팅|주류/;
 /** 팝업은 이름부터 크리스마스 행사인 곳만 (핫도그·와인 같은 음식 팝업이 블로그에 "크리스마스"와 함께 나와 섞였다) */
 const XMAS_EVENT_NAME = /크리스마스|홀리데이|산타|윈터|트리|마켓|xmas|christmas|holiday/i;
 /**
@@ -34,12 +34,22 @@ const isChristmasNamedCafe = (p: Place) =>
  */
 const STORE_NAME = /백화점|몰|플라자|아울렛|타운|스퀘어|스타필드|더현대|갤러리아/;
 const isShopInsideMall = (p: Place) => /백화점|쇼핑몰|아울렛/.test(p.category) && !STORE_NAME.test(p.name.split(/\s+/)[0]);
+/**
+ * 업종이 빵집·팝업이어도 다른 명소 안의 가게면 뺀다: 첫 낱말은 가게 이름인데 뒤에 백화점·몰·타운 이름이 붙은 곳
+ * ("옵스 롯데백화점 부산본점" 빵집, "크레페허브 롯데타운 크리스마스 마켓 팝업" 마켓 안 노점 — 11/29 페이지 점검에서 발견).
+ * 앞의 연도("2026 롯데타운 크리스마스 마켓")는 빼고 본다
+ */
+const isInsideAnotherPlace = (p: Place) => {
+  const words = p.name.split(/\s+/).filter((w) => !/^\d{4}$/.test(w));
+  return words.length > 1 && !STORE_NAME.test(words[0]) && words.slice(1).some((w) => STORE_NAME.test(w));
+};
 const isSpot = (p: Place) =>
   SPOT_CATEGORY.test(p.category) &&
   !NOT_A_SPOT.test(p.category) &&
   !(p.category.includes("팝업") && !XMAS_EVENT_NAME.test(p.name)) &&
   !isChristmasNamedCafe(p) &&
-  !isShopInsideMall(p);
+  !isShopInsideMall(p) &&
+  !isInsideAnotherPlace(p);
 
 /**
  * 저녁: "맛집"으로 찾으면 리뷰 많은 칼국수·돈가스·햄버거가 나와서,
@@ -64,7 +74,8 @@ const CHRISTMAS: SeasonConfig = {
     { provinceId: "seoul", hotspotId: "jamsil", landmarks: [{ placeName: "석촌호수", label: "석촌호수" }] },
     { provinceId: "seoul", hotspotId: "yeouido" },
     { provinceId: "seoul", hotspotId: "seongsu" },
-    { provinceId: "seoul", hotspotId: "gangnam" },
+    // 코엑스 별마당 도서관 대형 트리: 해마다 강남 대표 트리인데 "강남 크리스마스" 검색엔 백화점만 나와 이름으로 넣는다 (업종은 "도서관")
+    { provinceId: "seoul", hotspotId: "gangnam", landmarks: [{ placeName: "별마당 도서관", label: "코엑스 별마당 도서관" }] },
     { provinceId: "busan", hotspotId: "haeundae" },
     { provinceId: "busan", hotspotId: "seomyeon" },
   ],

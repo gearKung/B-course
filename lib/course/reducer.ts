@@ -116,6 +116,19 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
       return { ...updateStop(state, action.key, { place: next, alternates }), focusedKey: action.key };
     }
 
+    case "reorderOptions": {
+      const stop = state.stops.find((s) => s.key === action.key);
+      if (!stop?.place) return state;
+      const options = [stop.place, ...(stop.alternates ?? [])];
+      const { from, to } = action;
+      if (from === to || from < 0 || to < 0 || from >= options.length || to >= options.length) return state;
+      const [moved] = options.splice(from, 1);
+      options.splice(to, 0, moved);
+      const [place, ...alternates] = options;
+      const mainChanged = from === 0 || to === 0;
+      return { ...updateStop(state, action.key, { place, alternates }), ...(mainChanged ? { focusedKey: action.key } : {}) };
+    }
+
     case "removeAlternate": {
       const stop = state.stops.find((s) => s.key === action.key);
       if (!stop) return state;

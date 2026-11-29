@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState, type ReactNode } from "react";
-import { CloseIcon, PlusIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon } from "@/components/ui/icons";
 import { logEvent } from "@/lib/analytics";
 import { getCategory } from "@/lib/course/categories";
 import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS, walkMinutes, type TravelEstimate } from "@/lib/course/geo";
@@ -46,6 +46,9 @@ function Popover({ onClose, children, className = "" }: { onClose: () => void; c
 }
 
 const menuItem = "flex h-10 w-full items-center rounded-xl px-3 text-left text-sm font-medium text-ink-sub hover:bg-surface disabled:pointer-events-none disabled:opacity-30";
+/** Plan B 순서 바꾸기 위·아래 버튼 */
+const orderBtn =
+  "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-ink-sub shadow-sm hover:text-brand disabled:pointer-events-none disabled:opacity-30";
 
 function Stepper({ value, onChange }: { value: number; onChange: (minutes: number) => void }) {
   const btn = "flex h-7 w-7 items-center justify-center rounded-lg bg-white text-base font-bold text-ink-sub shadow-sm hover:text-brand disabled:opacity-30";
@@ -430,7 +433,7 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                   <div className={`mt-2 flex flex-col gap-1.5 rounded-2xl border border-line-soft bg-white p-2.5 ${indent}`}>
                     <div className="flex items-center justify-between px-1 text-xs font-extrabold text-ink-sub">
                       <span>
-                        Plan B<span className="hidden sm:inline"> · 웨이팅·만석이면 바로 바꿔요</span>
+                        Plan B<span className="hidden sm:inline"> · 웨이팅·만석이면 바로 바꿔요 · 위아래로 순서 바꾸기</span>
                       </span>
                       {alternates.length < MAX_ALTERNATES ? (
                         <button
@@ -446,37 +449,74 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                         </span>
                       )}
                     </div>
-                    {alternates.map((alt) => (
-                      <div key={alt.id} className="flex items-center gap-2 rounded-xl bg-surface-soft px-2.5 py-2">
-                        <a
-                          href={naverPlaceSearchUrl(alt)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 hover:underline"
+                    {/* 메인 장소 + 후보를 순서대로. 위·아래 버튼으로 순서를 바꾸고, 맨 위로 올라간 곳이 코스 장소가 된다 */}
+                    {[stop.place, ...alternates].map((option, j, options) => {
+                      const isMain = j === 0;
+                      const move = (to: number) => {
+                        if (to === 0) logEvent("use_plan_b");
+                        dispatch({ type: "reorderOptions", key: stop.key, from: j, to });
+                      };
+                      return (
+                        <div
+                          key={option.id}
+                          className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl px-2.5 py-2 ${isMain ? "bg-brand-soft/60" : "bg-surface-soft"}`}
                         >
-                          <span className="text-[13px] font-bold text-ink">{alt.name} ↗</span>
-                          <span className="text-[11px] text-ink-muted">{altDistance(stop.place!, alt)}</span>
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            logEvent("use_plan_b");
-                            dispatch({ type: "useAlternate", key: stop.key, placeId: alt.id });
-                          }}
-                          className="h-7 shrink-0 rounded-lg bg-brand-soft px-2.5 text-xs font-bold text-brand-strong hover:bg-brand hover:text-white"
-                        >
-                          여기로
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => dispatch({ type: "removeAlternate", key: stop.key, placeId: alt.id })}
-                          aria-label={`${alt.name} 후보 삭제`}
-                          className="flex h-7 w-6 shrink-0 items-center justify-center text-ink-muted hover:text-danger"
-                        >
-                          <CloseIcon className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                          {isMain && <span className="shrink-0 rounded-md bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">지금 코스</span>}
+                          <a
+                            href={naverPlaceSearchUrl(option)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex min-w-[8rem] flex-1 flex-wrap items-baseline gap-x-2 hover:underline"
+                          >
+                            <span className="text-[13px] font-bold text-ink">{option.name} ↗</span>
+                            {!isMain && <span className="text-[11px] text-ink-muted">{altDistance(stop.place!, option)}</span>}
+                          </a>
+                          {/* 좁은 화면에선 버튼 묶음이 다음 줄 오른쪽으로 내려간다 (장소 이름이 가려지지 않게) */}
+                          <span className="ml-auto flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => move(j - 1)}
+                              disabled={isMain}
+                              aria-label={j === 1 ? `${option.name} 코스 장소로 올리기` : `${option.name} 위로`}
+                              className={orderBtn}
+                            >
+                              <ChevronLeftIcon className="h-3.5 w-3.5 rotate-90" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => move(j + 1)}
+                              disabled={j === options.length - 1}
+                              aria-label={isMain ? `${option.name} Plan B로 내리기` : `${option.name} 아래로`}
+                              className={orderBtn}
+                            >
+                              <ChevronRightIcon className="h-3.5 w-3.5 rotate-90" />
+                            </button>
+                            {!isMain && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    logEvent("use_plan_b");
+                                    dispatch({ type: "useAlternate", key: stop.key, placeId: option.id });
+                                  }}
+                                  className="h-7 shrink-0 rounded-lg bg-brand-soft px-2.5 text-xs font-bold text-brand-strong hover:bg-brand hover:text-white"
+                                >
+                                  여기로
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => dispatch({ type: "removeAlternate", key: stop.key, placeId: option.id })}
+                                  aria-label={`${option.name} 후보 삭제`}
+                                  className="flex h-7 w-6 shrink-0 items-center justify-center text-ink-muted hover:text-danger"
+                                >
+                                  <CloseIcon className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </li>
