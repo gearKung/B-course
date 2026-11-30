@@ -103,12 +103,16 @@ export type CourseState = {
   radius: RadiusMeters;
   /** 약속 시작 시각 "HH:MM". null이면 시간표를 아직 안 짠 상태 */
   startTime: string | null;
+  /** 코스 날짜 "YYYY-MM-DD" (lib/course/date.ts). null이면 안 정함 → 영업시간은 오늘 기준 */
+  date: string | null;
   travelPref: TravelPref;
 };
 
 /** 저장·공유·불러오기 단위가 되는 코스 내용 (지역·피커 같은 화면 상태 제외) */
 export type CourseSnapshot = Pick<CourseState, "title" | "stops" | "anchorKey"> & {
   startTime?: string | null;
+  /** 없으면(자동으로 짠 코스 등) 불러올 때 지금 고른 날짜를 그대로 둔다. null이면 날짜를 지운다 */
+  date?: string | null;
   travelPref?: TravelPref;
 };
 
@@ -135,6 +139,7 @@ export type CourseAction =
   | { type: "focusStop"; key: string | null }
   | { type: "setRadius"; radius: RadiusMeters }
   | { type: "setStartTime"; time: string | null }
+  | { type: "setDate"; date: string | null }
   | { type: "setTravelPref"; pref: TravelPref }
   | { type: "setStay"; key: string; minutes: number }
   | { type: "setStayTimes"; key: string; checkIn?: string; checkOut?: string }

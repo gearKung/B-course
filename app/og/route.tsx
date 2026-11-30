@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { guardRequest } from "@/lib/api-guard";
+import { formatCourseDate } from "@/lib/course/date";
 import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
@@ -62,7 +63,8 @@ function courseContent(encoded: string): Content | null {
     return `${time}${i + 1}. ${p.name}`;
   });
   return {
-    badge: "공유받은 코스",
+    // 날짜를 골라 보낸 코스면 "12월 24일(목) 코스"
+    badge: course.date ? `${formatCourseDate(course.date)} 코스` : "공유받은 코스",
     title: course.title || `${places[0].name} 코스`,
     lines,
     footnote: places.length > MAX_STOPS ? `외 ${places.length - MAX_STOPS}곳` : undefined,

@@ -20,6 +20,7 @@ export type AnalyticsEvent =
   | "midpoint_share_kakao"
   | "midpoint_share_link"
   | "install_app"
+  | "set_course_date"
   | "photo_swipe"
   | "weather_indoor"
   | "auto_course"

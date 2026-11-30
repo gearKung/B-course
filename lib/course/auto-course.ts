@@ -36,6 +36,8 @@ export type AutoOptions = {
   steps?: CourseStep[];
   startTime?: string;
   title?: string;
+  /** 코스 날짜 (영업시간 맞추기를 그날 기준으로) */
+  date?: string | null;
 };
 
 /** 코스를 못 만들면(장소가 너무 적음) null */
@@ -66,6 +68,7 @@ export async function buildAutoCourse(region: AutoRegion, options: AutoOptions =
       steps,
       startTime: options.startTime,
       title: options.title,
+      date: options.date,
     })?.snapshot ?? null
   );
 }

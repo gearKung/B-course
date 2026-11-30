@@ -24,7 +24,7 @@ export default function VoteCreator({ state, siteUrl }: Props) {
   const [note, setNote] = useState<{ text: string; for: string } | null>(null);
   const [kakao, setKakao] = useState<KakaoSdk | null>(null);
 
-  const snapshot = { title: state.title, stops: state.stops, anchorKey: state.anchorKey, startTime: state.startTime, travelPref: state.travelPref };
+  const snapshot = { title: state.title, stops: state.stops, anchorKey: state.anchorKey, startTime: state.startTime, date: state.date, travelPref: state.travelPref };
   const encoded = encodeCourse(snapshot);
   const message = note && note.for === encoded ? note.text : null;
   const setMessage = (text: string | null) => setNote(text ? { text, for: encoded } : null);

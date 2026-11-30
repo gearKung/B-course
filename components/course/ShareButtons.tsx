@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatCourseDate } from "@/lib/course/date";
 import { MAX_WAYPOINTS } from "@/lib/course/naver-links";
 import { droppedWaypoints, openNaverRoute } from "@/lib/course/open-route";
 import { filledStops } from "@/lib/course/reducer";
@@ -67,7 +68,9 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
       const time = schedule?.items[i] ? `${formatClock(schedule.items[i].arrive).text} ` : "";
       return `${time}${i + 1}. ${place.name}${planB}`;
     });
-    return { url, long, title, text: `${title}\n${lines.join("\n")}` };
+    // 날짜를 골랐으면 제목 아래에 "12월 7일(월)"
+    const when = state.date ? `\n${formatCourseDate(state.date)}` : "";
+    return { url, long, title, text: `${title}${when}\n${lines.join("\n")}` };
   }
 
   /** 짧은 링크로 보냈으면 1년 보관으로 늘린다 (미리 만들어 둔 것은 2일 뒤 사라짐) */

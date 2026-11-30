@@ -3,6 +3,7 @@
 import { useState } from "react";
 import RegionPicker from "@/components/course/RegionPicker";
 import Sheet from "@/components/ui/Sheet";
+import { dayInfo, isValidCourseDate, shortCourseDate, upcomingDates, weekdayName } from "@/lib/course/date";
 import { resolveRegionCenter, PROVINCES } from "@/lib/course/regions";
 import type { RegionSelection, TravelPref } from "@/lib/course/types";
 
@@ -11,6 +12,9 @@ type Props = {
   onRegionChange: (region: RegionSelection) => void;
   startTime: string | null;
   onStartTimeChange: (time: string | null) => void;
+  /** 코스 날짜 "YYYY-MM-DD" (영업시간 경고가 그날 요일 기준이 된다) */
+  date: string | null;
+  onDateChange: (date: string | null) => void;
   travelPref: TravelPref;
   onTravelPrefChange: (pref: TravelPref) => void;
   /** "3곳 · 총 5.4km · 14:00~18:29" (코스가 있을 때) */
@@ -23,6 +27,22 @@ type Props = {
 };
 
 const QUICK_TIMES = ["10:00", "11:00", "12:00", "14:00", "17:00", "18:00", "19:00"];
+/** 날짜 칸: 오늘부터 일주일 (그 뒤는 "다른 날"에서 고른다) */
+const QUICK_DAYS = 7;
+
+/** 날짜 칸 글자: "오늘 월", "내일 화", "12/3 수" */
+function dayChipLabel(date: string, index: number) {
+  if (index === 0) return `오늘 ${weekdayName(date)}`;
+  if (index === 1) return `내일 ${weekdayName(date)}`;
+  const { month, day } = dayInfo(date);
+  return `${month + 1}/${day} ${weekdayName(date)}`;
+}
+
+/** 설정 줄 버튼 글자: "12/7(월) 14:00" / "시작 14:00" / "날짜·시각" */
+function whenLabel(date: string | null, startTime: string | null) {
+  if (date) return `${shortCourseDate(date)} ${startTime ?? "몇 시?"}`;
+  return startTime ? `시작 ${startTime}` : "날짜·시각";
+}
 
 const PREFS: { id: TravelPref; label: string }[] = [
   { id: "transit", label: "대중교통" },
@@ -44,6 +64,8 @@ export default function ControlBar({
   onRegionChange,
   startTime,
   onStartTimeChange,
+  date,
+  onDateChange,
   travelPref,
   onTravelPrefChange,
   summary,
@@ -71,12 +93,12 @@ export default function ControlBar({
       </button>
 
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => setOpen("time")} className={pill} aria-label="시작 시각 정하기">
+        <button type="button" onClick={() => setOpen("time")} className={pill} aria-label={`날짜와 시작 시각 정하기: ${whenLabel(date, startTime)}`}>
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0 fill-none stroke-brand stroke-2">
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v5l3 2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          {startTime ? `시작 ${startTime}` : "시작 시각"}
+          <span className="whitespace-nowrap">{whenLabel(date, startTime)}</span>
           <Chevron />
         </button>
         <div role="radiogroup" aria-label="이동 수단" className="flex rounded-xl bg-surface p-1">
@@ -137,8 +159,51 @@ export default function ControlBar({
       )}
 
       {open === "time" && (
-        <Sheet title="몇 시에 만나요?" onClose={() => setOpen(null)}>
-          <p className="mb-4 text-sm text-ink-sub">시작 시각을 정하면 장소마다 머무는 시간과 이동 시간을 더해 시간표를 짜 드려요.</p>
+        <Sheet title="언제 만나요?" onClose={() => setOpen(null)}>
+          {/* 날짜: 고르면 그날 쉬는 곳(월요일 미술관·화요일 경복궁 등)과 해 지는 시각까지 맞춰 알려 준다 */}
+          <h3 className="mb-1 text-[15px] font-bold text-ink">날짜</h3>
+          <p className="mb-3 text-[13px] text-ink-muted">고르면 그날 쉬는 곳(월요일 미술관 등)까지 미리 알려 드려요.</p>
+          <div className="flex flex-wrap gap-2">
+            {upcomingDates(QUICK_DAYS).map((d, i) => {
+              const { weekday } = dayInfo(d);
+              const selected = d === date;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onDateChange(selected ? null : d)}
+                  className={`h-10 rounded-full px-3.5 text-sm font-bold transition-colors ${
+                    selected
+                      ? "bg-ink text-white"
+                      : `bg-surface hover:bg-brand-soft hover:text-brand ${weekday === 0 ? "text-danger" : weekday === 6 ? "text-brand" : "text-ink-sub"}`
+                  }`}
+                >
+                  {dayChipLabel(d, i)}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <label className="flex items-center gap-3 text-sm font-semibold text-ink-sub">
+              다른 날
+              <input
+                type="date"
+                value={date ?? ""}
+                min={upcomingDates(1)[0]}
+                onChange={(e) => onDateChange(isValidCourseDate(e.target.value) ? e.target.value : null)}
+                className="h-10 rounded-xl bg-surface px-3 text-[15px] font-bold text-ink outline-none ring-brand focus:ring-2"
+              />
+            </label>
+            {date && (
+              <button type="button" onClick={() => onDateChange(null)} className="text-[13px] font-medium text-ink-muted hover:text-ink-sub">
+                날짜 지우기 (오늘 기준으로 보기)
+              </button>
+            )}
+          </div>
+
+          <h3 className="mb-1 mt-7 text-[15px] font-bold text-ink">시작 시각</h3>
+          <p className="mb-3 text-[13px] text-ink-muted">장소마다 머무는 시간과 이동 시간을 더해 시간표를 짜 드려요.</p>
           <div className="flex flex-wrap gap-2">
             {QUICK_TIMES.map((t) => (
               <button
@@ -177,6 +242,14 @@ export default function ControlBar({
               시작 시각 지우기 (순서만 보기)
             </button>
           )}
+          {/* 시각 칸을 누르면 바로 닫히지만, 날짜만 바꿀 때는 닫을 버튼이 필요하다 */}
+          <button
+            type="button"
+            onClick={() => setOpen(null)}
+            className="mt-6 h-12 w-full rounded-2xl bg-brand text-[15px] font-bold text-white transition-colors hover:bg-brand-strong"
+          >
+            {date || startTime ? "완료" : "닫기"}
+          </button>
         </Sheet>
       )}
     </div>

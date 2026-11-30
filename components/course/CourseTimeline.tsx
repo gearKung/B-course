@@ -5,6 +5,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon } from "@/components/ui/icons";
 import { logEvent } from "@/lib/analytics";
 import { getCategory } from "@/lib/course/categories";
+import { dayNotice, formatCourseDate } from "@/lib/course/date";
 import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS, walkMinutes, type TravelEstimate } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import { hoursWarning } from "@/lib/course/open-hours";
@@ -73,7 +74,9 @@ function Stepper({ value, onChange }: { value: number; onChange: (minutes: numbe
  * 장소 사이 "＋ 여기에 추가", 줄 끌어서 순서 바꾸기(컴퓨터), ⋯ 메뉴(순서·바꾸기·메모·삭제), Plan B 펼치기.
  */
 export default function CourseTimeline({ state, dispatch, notice, footer, onAutoBuild, autoBuilding = false, autoError = null, regionName }: Props) {
-  const { stops, startTime, travelPref, anchorKey, focusedKey } = state;
+  const { stops, startTime, date, travelPref, anchorKey, focusedKey } = state;
+  /** 그날 미리 알면 좋은 것 (크리스마스이브 예약 등) */
+  const dayTip = date ? dayNotice(date) : null;
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [stayKey, setStayKey] = useState<string | null>(null);
   const [memoKey, setMemoKey] = useState<string | null>(null);
@@ -84,11 +87,12 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
   const schedule = startTime ? buildSchedule(stops, startTime, travelPref) : null;
   const itemByKey = new Map<string, ScheduleItem>(schedule?.items.map((it) => [it.stop.key, it]) ?? []);
   const hasTimes = Boolean(schedule);
-  // 도착 시각에 문 닫았을 수 있는 곳 (업종별 보통 영업시간으로 짐작 — lib/course/open-hours.ts). 시작 시각을 정했을 때만
+  // 도착 시각에 문 닫았을 수 있는 곳 (업종별 보통 영업시간으로 짐작 — lib/course/open-hours.ts). 시작 시각을 정했을 때만.
+  // 요일 휴무(월요일 미술관 등)는 코스 날짜 기준 (안 골랐으면 오늘)
   const hourWarnings = new Map(
     (schedule?.items ?? []).flatMap((it) => {
       if (it.overnight) return [];
-      const w = hoursWarning(it.stop, it.arrive, it.stay);
+      const w = hoursWarning(it.stop, it.arrive, it.stay, date);
       return w ? [[it.stop.key, w] as const] : [];
     }),
   );
@@ -187,9 +191,14 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
         />
         <span className="hidden shrink-0 text-xs text-ink-muted lg:block">줄을 끌어서 순서를 바꿀 수 있어요</span>
       </div>
+      {dayTip && (
+        <p role="note" className="mb-3 rounded-xl bg-brand-soft/70 px-3 py-2 text-[13px] font-semibold text-ink-sub">
+          📅 {formatCourseDate(date!)} · {dayTip}
+        </p>
+      )}
       {hourWarnings.size > 0 && (
         <p role="status" className="mb-3 rounded-xl bg-[#fff6e5] px-3 py-2 text-[13px] font-semibold text-[#8a5a00]">
-          ⚠ {hourWarnings.size}곳은 도착 시각에 문을 닫았을 수 있어요. 아래 노란 칸에서 바로 고칠 수 있어요.
+          ⚠ {hourWarnings.size}곳은 {date ? `${formatCourseDate(date)} ` : ""}도착 시각에 문을 닫았을 수 있어요. 아래 노란 칸에서 바로 고칠 수 있어요.
         </p>
       )}
       {notice}
@@ -215,7 +224,7 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
               ? { key: before.stop.key, minutes: before.stay + extra, extra }
               : null;
           const openAlt =
-            warning && item ? alternates.find((alt) => !hoursWarning({ place: alt, categoryId: stop.categoryId }, item.arrive, item.stay)) : undefined;
+            warning && item ? alternates.find((alt) => !hoursWarning({ place: alt, categoryId: stop.categoryId }, item.arrive, item.stay, date)) : undefined;
 
           return (
             <Fragment key={stop.key}>

@@ -88,7 +88,7 @@ export function planFill(state: Pick<CourseState, "stops">): FillPlan | null {
  * random: 누를 때마다 다른 곳을 고르려고 (가까운 PICK_AMONG곳 중 하나)
  */
 export function fillCourse(
-  state: Pick<CourseState, "stops" | "title" | "anchorKey" | "startTime" | "travelPref">,
+  state: Pick<CourseState, "stops" | "title" | "anchorKey" | "startTime" | "travelPref"> & { date?: string | null },
   candidates: Partial<Record<CategoryId, Place[]>>,
   random: () => number = Math.random,
 ): CourseSnapshot | null {
@@ -157,7 +157,7 @@ export function fillCourse(
   return {
     title: state.title || `${first} 중심 코스`,
     // 채운 뒤 저녁이 브레이크타임에 걸리는 등 문 열기 전에 도착하면 앞 장소에서 더 머물게 맞춘다 (lib/course/open-hours.ts)
-    stops: alignToOpenHours(stops, startTime, state.travelPref),
+    stops: alignToOpenHours(stops, startTime, state.travelPref, state.date),
     // 메인 장소는 그대로 (없으면 처음 담은 곳)
     anchorKey: state.anchorKey ?? assigned[0].stop.key,
     startTime,

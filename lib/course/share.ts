@@ -1,4 +1,5 @@
 import { isCategoryId } from "./categories";
+import { isValidCourseDate } from "./date";
 import { newStopKey } from "./reducer";
 import { clampStay, isValidTime } from "./schedule";
 import { MAX_ALTERNATES, type CourseSnapshot, type CourseStop, type Place } from "./types";
@@ -14,11 +15,12 @@ import { MAX_ALTERNATES, type CourseSnapshot, type CourseStop, type Place } from
  * 시간표(선택, 정했을 때만 포함 → 예전 링크와 호환):
  *   h: 시작 시각 "HH:MM", m: "car"(자차일 때만), d: stop별 머무는 시간(분, 0=기본값)
  *   k: stop별 숙소 입실-퇴실 "15:00-11:00" (바꾼 경우만, 0=기본값)
+ *   w: 코스 날짜 "YYYY-MM-DD" (골랐을 때만)
  */
 type AltTuple = [string, string, number, number, string, string];
 type FilledTuple = [string, string, number, number, string, string, string, string] | [string, string, number, number, string, string, string, string, AltTuple[]];
 type EmptyTuple = [null, string, string];
-type Payload = { v: 1; t: string; a: number; s: (FilledTuple | EmptyTuple)[]; h?: string; m?: "car"; d?: number[]; k?: (string | 0)[] };
+type Payload = { v: 1; t: string; a: number; s: (FilledTuple | EmptyTuple)[]; h?: string; m?: "car"; d?: number[]; k?: (string | 0)[]; w?: string };
 
 export const SHARE_PARAM = "c";
 
@@ -60,6 +62,7 @@ export function encodeCourse(course: SharedCourse): string {
     }),
   };
   if (course.startTime) payload.h = course.startTime;
+  if (course.date) payload.w = course.date;
   if (course.travelPref === "car") payload.m = "car";
   const stays = course.stops.map((s) => s.stayMinutes ?? 0);
   if (stays.some(Boolean)) payload.d = stays;
@@ -126,6 +129,7 @@ export function decodeCourse(encoded: string): SharedCourse | null {
       stops,
       anchorKey: stops[payload.a]?.key ?? null,
       startTime: isValidTime(payload.h) ? payload.h : null,
+      date: isValidCourseDate(payload.w) ? payload.w : null,
       travelPref: payload.m === "car" ? "car" : "transit",
     };
   } catch {

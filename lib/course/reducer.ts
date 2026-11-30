@@ -1,4 +1,5 @@
 import { inferCategoryId, SUGGESTION_ORDER, type CategoryId } from "./categories";
+import { isValidCourseDate } from "./date";
 import { distanceMeters } from "./geo";
 import { clampStay, isValidTime } from "./schedule";
 import { MAX_ALTERNATES, type CourseAction, type CourseState, type CourseStop, type Place, type PickerTarget } from "./types";
@@ -18,6 +19,7 @@ export const initialCourseState: CourseState = {
   focusedKey: null,
   radius: 3000,
   startTime: null,
+  date: null,
   travelPref: "transit",
 };
 
@@ -144,6 +146,9 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
     case "setStartTime":
       return { ...state, startTime: action.time === null || isValidTime(action.time) ? action.time : state.startTime };
 
+    case "setDate":
+      return { ...state, date: action.date === null || isValidCourseDate(action.date) ? action.date : state.date };
+
     case "setTravelPref":
       return { ...state, travelPref: action.pref };
 
@@ -158,7 +163,7 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
     }
 
     case "load": {
-      const { title, stops, anchorKey, startTime, travelPref } = action.course;
+      const { title, stops, anchorKey, startTime, date, travelPref } = action.course;
       return {
         ...state,
         title,
@@ -166,6 +171,8 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
         anchorKey,
         // 시간표가 없는 코스(템플릿, 예전 링크)를 불러오면 이전 코스의 시간표가 남지 않게 초기화
         startTime: isValidTime(startTime) ? startTime : null,
+        // 날짜가 안 담긴 코스(자동 짜기·빈 칸 채우기)는 지금 고른 날짜를 그대로 쓴다. 링크·저장 코스는 그 코스의 날짜로
+        date: date === undefined ? state.date : isValidCourseDate(date) ? date : null,
         travelPref: travelPref ?? "transit",
         picker: null,
         focusedKey: anchorKey,

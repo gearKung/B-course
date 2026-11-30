@@ -102,9 +102,9 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
     const base = initialRegion ? { ...initialCourseState, region: initialRegion } : initialCourseState;
     return shared ? courseReducer(base, { type: "load", course: shared }) : base;
   });
-  const { stops, anchorKey, picker, radius, region, title, startTime, travelPref } = state;
+  const { stops, anchorKey, picker, radius, region, title, startTime, date, travelPref } = state;
   /** 저장·공유 단위로 묶은 코스 내용 */
-  const snapshot = useMemo(() => ({ title, stops, anchorKey, startTime, travelPref }), [title, stops, anchorKey, startTime, travelPref]);
+  const snapshot = useMemo(() => ({ title, stops, anchorKey, startTime, date, travelPref }), [title, stops, anchorKey, startTime, date, travelPref]);
 
   /* ---------- 저장: 만들던 코스 자동 저장 + 내 코스 ---------- */
 
@@ -277,7 +277,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
     try {
       // 다시 짤 땐 방금 코스와 같은 곳에서 시작하지 않게
       const currentFirst = autoBuilt ? (filledStops(state.stops)[0]?.place.id ?? undefined) : undefined;
-      const course = await buildAutoCourse(popularRegion, { avoidFirst: currentFirst });
+      const course = await buildAutoCourse(popularRegion, { avoidFirst: currentFirst, date });
       if (!course) {
         setAutoError("이 지역에선 서로 가까운 장소를 충분히 찾지 못했어요. 세부 지역을 골라 다시 해 보세요.");
         return;
@@ -368,6 +368,11 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
         onStartTimeChange={(time) => {
           if (time) logEvent("set_start_time");
           act({ type: "setStartTime", time });
+        }}
+        date={date}
+        onDateChange={(next) => {
+          if (next) logEvent("set_course_date");
+          act({ type: "setDate", date: next });
         }}
         travelPref={travelPref}
         onTravelPrefChange={(pref) => act({ type: "setTravelPref", pref })}
