@@ -1,5 +1,6 @@
 import { inferCategoryId, type CategoryId } from "./categories";
 import { distanceMeters } from "./geo";
+import { alignToOpenHours } from "./open-hours";
 import { filledStops, newStopKey } from "./reducer";
 import type { CourseSnapshot, CourseState, CourseStop, Place } from "./types";
 
@@ -152,12 +153,14 @@ export function fillCourse(
   if (added === 0) return null;
 
   const first = assigned[0].stop.place.name;
+  const startTime = state.startTime ?? "12:00";
   return {
     title: state.title || `${first} 중심 코스`,
-    stops,
+    // 채운 뒤 저녁이 브레이크타임에 걸리는 등 문 열기 전에 도착하면 앞 장소에서 더 머물게 맞춘다 (lib/course/open-hours.ts)
+    stops: alignToOpenHours(stops, startTime, state.travelPref),
     // 메인 장소는 그대로 (없으면 처음 담은 곳)
     anchorKey: state.anchorKey ?? assigned[0].stop.key,
-    startTime: state.startTime ?? "12:00",
+    startTime,
     travelPref: state.travelPref,
   };
 }

@@ -1,4 +1,5 @@
 import { distanceMeters } from "@/lib/course/geo";
+import { alignToOpenHours } from "@/lib/course/open-hours";
 import { newStopKey } from "@/lib/course/reducer";
 import { buildSchedule, type Schedule } from "@/lib/course/schedule";
 import { encodeCourse, SHARE_PARAM } from "@/lib/course/share";
@@ -118,13 +119,18 @@ export function buildSampleCourse(regionName: string, lists: Lists, options: Sam
   }
   if (steps.length < Math.min(3, template.length)) return null;
 
-  const stops: CourseStop[] = steps.map((s) => ({
-    key: newStopKey(),
-    place: s.place,
-    categoryId: s.categoryId,
-    memo: s.alternates ? (options.planBMemo ?? "비 오면 Plan B 실내 장소로") : "",
-    ...(s.alternates ? { alternates: s.alternates } : {}),
-  }));
+  // 문 열기 전·브레이크타임에 도착하지 않도록 앞 장소에서 더 머물게 맞춘다 (lib/course/open-hours.ts)
+  const stops: CourseStop[] = alignToOpenHours(
+    steps.map((s) => ({
+      key: newStopKey(),
+      place: s.place,
+      categoryId: s.categoryId,
+      memo: s.alternates ? (options.planBMemo ?? "비 오면 Plan B 실내 장소로") : "",
+      ...(s.alternates ? { alternates: s.alternates } : {}),
+    })),
+    startTime,
+    "transit",
+  );
   const title = options.title ?? `${regionName} 반나절 데이트 코스`;
   const snapshot: CourseSnapshot = { title, stops, anchorKey: stops[0].key, startTime, travelPref: "transit" };
   const encoded = encodeCourse(snapshot);

@@ -87,10 +87,10 @@ async function computePopular(provinceId: string, area: string, categoryId: stri
  * 계산한 결과를 통째로 Upstash 저장소에 30일 남겨 두고, 하루(요즘 뜨는 곳 6시간)가 지나면 예전 결과를 바로 내주며 뒤에서 새로 만든다.
  * 새로 만들다 실패하면(하루 한도 초과 등) 예전 결과를 계속 쓴다. 배포와도 상관없이 남는다 (lib/shared-result.ts).
  * (예전 Next.js 보관은 Vercel에서 하루 뒤 지워져, 그날 그 지역·업종을 처음 누른 사람이 11초를 기다렸다)
- * 계산 방식을 바꾸면 이름 끝 번호(v1)를 올려 예전 결과를 버린다
+ * 계산 방식을 바꾸면 이름 끝 번호를 올려 예전 결과를 버린다 (v2: 체인·몰 안 매장 제외, 11/30)
  */
 const KEEP_SECONDS = 30 * 24 * 60 * 60;
-const sharedByCategory = sharedResult({ name: "popular-places-v1", fresh: CATEGORY_TTL, keep: KEEP_SECONDS, compute: computePopular });
+const sharedByCategory = sharedResult({ name: "popular-places-v2", fresh: CATEGORY_TTL, keep: KEEP_SECONDS, compute: computePopular });
 const sharedTrending = sharedResult({ name: "popular-trending-v1", fresh: TRENDING_TTL, keep: KEEP_SECONDS, compute: computePopular });
 
 export async function GET(req: NextRequest) {

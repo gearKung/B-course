@@ -115,12 +115,38 @@ function isNightSpot(categoryText: string, place?: { name: string; address: stri
 }
 
 /**
+ * 데이트 목적지로 보기 어려운 대형 체인 (어디에나 있는 커피·빵·분식·피자 체인). 이름 앞(띄어쓰기 무시)으로 본다.
+ * 교수님 피드백(11/30): 브랜드 검색량이 커서 "스타벅스 한국프레스센터점"이 서울 카페 11위에 올라 코스의 첫 장소(앵커)가 됐다.
+ * 직접 검색해서 담는 건 그대로 된다 (추천 목록에서만 뺀다)
+ */
+const CHAIN_BRAND =
+  /^(스타벅스|투썸플레이스|이디야|메가엠지씨|메가MGC|메가커피|컴포즈커피|빽다방|할리스|파스쿠찌|커피빈|엔제리너스|탐앤탐스|폴바셋|더벤티|매머드커피|공차|바나프레소|텐퍼센트커피|커피에반하다|하삼동커피|카페베네|드롭탑|요거프레소|파리바게뜨|뚜레쥬르|배스킨라빈스|던킨|크리스피크림|김밥천국|김가네|고봉민김밥|바르다김선생|본죽|본도시락|한솥|이삭토스트|서브웨이|써브웨이|홍콩반점|역전우동|신전떡볶이|엽기떡볶이|명랑핫도그|교촌치킨|도미노피자|피자헛|파파존스|미스터피자)/i;
+
+/** 백화점·쇼핑몰 안 매장을 가리키는 낱말 ("IFC몰점", "더현대서울점", "강동아이파크더리버몰점"). "몰트위스키바"처럼 몰로 시작만 하는 말은 아니다 */
+const isMallWord = (w: string) => /백화점|아울렛|쇼핑몰|스타필드|더현대|타임스퀘어/.test(w) || /몰(점)?$/.test(w) || /^IFC/i.test(w);
+
+/**
+ * 추천 목록의 카페·식당·바로 낼 만한 곳인지: 대형 체인이 아니고, 백화점·몰 안 매장이 아닐 것
+ * (이름 둘째 낱말부터나 주소에 몰 이름이 있으면 매장 안 가게. 노티드 IFC몰점, 와인웍스 더현대서울점 등).
+ * 데이트 목적지 자체인 곳(별마당 도서관, 롯데월드타워 전망대 식당)은 이 업종이 아니거나 주소에 몰 이름이 없어 그대로 남는다
+ */
+export function isDateDestination(place: { name: string; address: string }) {
+  if (CHAIN_BRAND.test(place.name.replace(/\s+/g, ""))) return false;
+  const words = [...place.name.split(/\s+/).slice(1), ...place.address.split(/\s+/)];
+  return !words.some(isMallWord);
+}
+
+/** 체인·매장 안 가게를 거르는 업종 (명소·전시·야경은 몰 안에 있어도 목적지라서 거르지 않는다) */
+const DESTINATION_CHECKED = new Set<CategoryId>(["cafe", "food", "bar"]);
+
+/**
  * 추천 목록에 보여줄 장소인지: 생활 편의 업종이 아니고, 요청한 카테고리의 업종일 것.
- * place(이름·주소)를 넘기면 야경 탭에서 높은 층 식당·바도 받는다
+ * place(이름·주소)를 넘기면 야경 탭에서 높은 층 식당·바도 받고, 카페·식당·바에선 체인·매장 안 가게를 뺀다
  */
 export function isRelevantPlace(categoryText: string, categoryId?: CategoryId, place?: { name: string; address: string }) {
   if (EXCLUDED_PATTERN.test(categoryText)) return false;
   if (categoryId === "night") return isNightSpot(categoryText, place);
+  if (place && categoryId && DESTINATION_CHECKED.has(categoryId) && !isDateDestination(place)) return false;
   // 네이버는 카페·술집도 "음식점 > 카페,디저트"처럼 분류해서 "음식" 규칙에 걸린다. 맛집 목록엔 카페·바를 빼고
   if (categoryId === "food") {
     const inferred = inferCategoryId(categoryText);

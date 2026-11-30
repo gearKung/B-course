@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { Fragment, useState, type ReactNode } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon } from "@/components/ui/icons";
 import { logEvent } from "@/lib/analytics";
 import { getCategory } from "@/lib/course/categories";
 import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS, walkMinutes, type TravelEstimate } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
+import { hoursWarning } from "@/lib/course/open-hours";
 import { buildSchedule, formatClock, legTravel, MAX_STAY, MIN_STAY, STAY_STEP, stayOf, type ScheduleItem } from "@/lib/course/schedule";
 import { MAX_ALTERNATES, type CourseAction, type CourseState, type Place } from "@/lib/course/types";
 
@@ -82,6 +84,14 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
   const schedule = startTime ? buildSchedule(stops, startTime, travelPref) : null;
   const itemByKey = new Map<string, ScheduleItem>(schedule?.items.map((it) => [it.stop.key, it]) ?? []);
   const hasTimes = Boolean(schedule);
+  // 도착 시각에 문 닫았을 수 있는 곳 (업종별 보통 영업시간으로 짐작 — lib/course/open-hours.ts). 시작 시각을 정했을 때만
+  const hourWarnings = new Map(
+    (schedule?.items ?? []).flatMap((it) => {
+      if (it.overnight) return [];
+      const w = hoursWarning(it.stop, it.arrive, it.stay);
+      return w ? [[it.stop.key, w] as const] : [];
+    }),
+  );
 
   const insertAt = (index: number) => dispatch({ type: "openPicker", target: { type: "insert", index } });
   const togglePlanB = (key: string) =>
@@ -106,39 +116,51 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
     return (
       <section id="course" className="scroll-mt-24 rounded-card bg-white p-5 shadow-card">
         <h2 className="mb-1 text-lg font-extrabold text-ink">내 코스</h2>
-        <p className="mb-4 text-[13px] text-ink-muted">갈 곳을 담으면 이동 시간과 시간표가 자동으로 만들어지고, 링크 하나로 친구에게 보낼 수 있어요.</p>
+        <p className="mb-4 text-[13px] text-ink-muted">꼭 가고 싶은 곳 하나만 고르면, 그곳을 중심으로 동선과 시간표를 짜 드려요. 링크 하나로 친구에게 보낼 수도 있어요.</p>
         {notice}
-        {/* 처음 온 사람이 바로 결과를 볼 수 있게: 자동으로 짜기(완성된 시간표) / 직접 담기 */}
-        <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
+        {/*
+          교수님 피드백(11/30) 반영: 예전엔 "자동으로 짜기"가 파란 버튼이라 시선이 무작위 자동 생성으로 먼저 갔다.
+          ① 처음 온 사람: 취향 테스트 → 맞춤 코스 (위쪽 배너는 지나치기 쉬워 코스 칸 첫 선택지로 옮겼다)
+          ② 주 버튼: 꼭 가고 싶은 곳(앵커) 고르기 → 담으면 "이 장소 넣어서 코스 채우기"로 나머지를 근처에서 채운다
+          ③ 고르기 어려운 사람만: 인기 장소로 자동으로 짜기 (작은 글자 버튼)
+        */}
+        <div className="flex flex-col gap-2 sm:gap-3">
+          <Link
+            href="/test"
+            className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#ff5f8f] to-[#3182f6] px-4 py-3.5 text-white shadow-card transition-opacity hover:opacity-95 sm:px-5 sm:py-4"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-lg" aria-hidden="true">
+              💘
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-base font-bold">처음이라면, 1분 데이트 유형 테스트</span>
+              <span className="text-[13px] text-white/85">내 취향을 알려 주면 딱 맞는 코스를 바로 짜 드려요</span>
+            </span>
+            <span className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-sm font-extrabold text-[#ff5f8f]">시작 →</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => insertAt(0)}
+            className="flex items-center gap-3 rounded-2xl bg-brand px-4 py-3.5 text-left text-white transition-colors hover:bg-brand-strong sm:px-5 sm:py-4"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20" aria-hidden="true">
+              <PlusIcon className="h-5 w-5" />
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-base font-bold">꼭 가고 싶은 곳 하나 고르기</span>
+              <span className="text-[13px] text-white/80">고른 곳을 중심으로 점심·카페·구경·저녁을 근처에서 채워 드려요</span>
+            </span>
+          </button>
           {onAutoBuild && (
             <button
               type="button"
               onClick={onAutoBuild}
               disabled={autoBuilding}
-              className="flex items-center gap-3 rounded-2xl bg-brand px-4 py-3.5 text-left text-white transition-colors hover:bg-brand-strong disabled:opacity-70 sm:px-5 sm:py-5"
+              className="self-center py-1 text-[13px] font-semibold text-ink-muted underline-offset-2 transition-colors hover:text-brand hover:underline disabled:opacity-60"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-lg" aria-hidden="true">
-                {autoBuilding ? "…" : "✨"}
-              </span>
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-base font-bold">{autoBuilding ? "코스 짜는 중…" : `${regionName ?? "이 지역"} 코스 자동으로 짜기`}</span>
-                <span className="text-[13px] text-white/80">점심 → 카페 → 산책 → 저녁을 인기 장소로 채워 드려요</span>
-              </span>
+              {autoBuilding ? "코스 짜는 중…" : `고르기 어렵다면 ${regionName ?? "이 지역"} 인기 장소로 자동으로 짜기 →`}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => insertAt(0)}
-            className="group flex items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3 text-left text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand sm:px-5 sm:py-4"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface transition-colors group-hover:bg-white">
-              <PlusIcon className="h-5 w-5" />
-            </span>
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-base font-bold">직접 첫 장소 담기</span>
-              <span className="text-[13px]">가고 싶은 곳부터 골라요. 아래 인기 장소에서 담아도 돼요.</span>
-            </span>
-          </button>
         </div>
         {autoError && (
           <p role="status" className="mt-2 text-[13px] text-danger">
@@ -165,6 +187,11 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
         />
         <span className="hidden shrink-0 text-xs text-ink-muted lg:block">줄을 끌어서 순서를 바꿀 수 있어요</span>
       </div>
+      {hourWarnings.size > 0 && (
+        <p role="status" className="mb-3 rounded-xl bg-[#fff6e5] px-3 py-2 text-[13px] font-semibold text-[#8a5a00]">
+          ⚠ {hourWarnings.size}곳은 도착 시각에 문을 닫았을 수 있어요. 아래 노란 칸에서 바로 고칠 수 있어요.
+        </p>
+      )}
       {notice}
 
       <ol className="flex flex-col">
@@ -177,6 +204,18 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
           const alternates = stop.alternates ?? [];
           const focused = stop.key === focusedKey;
           const showDay = Boolean(schedule?.overnight && item && (!prevItem || prevItem.day !== item.day));
+          // 영업시간 경고와 고치는 방법: 여는 시각까지 앞 장소에서 더 머물기(2시간 안), 그 시각에 열 것 같은 Plan B
+          const warning = hourWarnings.get(stop.key);
+          const scheduledIndex = schedule?.items.findIndex((it) => it.stop.key === stop.key) ?? -1;
+          const before = scheduledIndex > 0 ? schedule!.items[scheduledIndex - 1] : undefined;
+          const gap = warning?.opensAt !== undefined && item ? warning.opensAt - (item.arrive % 1440) : 0;
+          const extra = Math.ceil(gap / STAY_STEP) * STAY_STEP;
+          const waitFix =
+            before && !before.overnight && extra > 0 && extra <= 120 && before.stay + extra <= MAX_STAY
+              ? { key: before.stop.key, minutes: before.stay + extra, extra }
+              : null;
+          const openAlt =
+            warning && item ? alternates.find((alt) => !hoursWarning({ place: alt, categoryId: stop.categoryId }, item.arrive, item.stay)) : undefined;
 
           return (
             <Fragment key={stop.key}>
@@ -411,6 +450,54 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                     </span>
                   </div>
                 </div>
+
+                {/* 도착 시각에 문 닫았을 수 있는 곳: 이유 + 바로 고치는 방법 (더 머물기 / Plan B / 대신 고르기) */}
+                {warning && item && stop.place && (
+                  <div role="note" className={`mt-1.5 flex flex-col gap-1.5 rounded-xl bg-[#fff6e5] px-3 py-2 ${indent}`}>
+                    <span className="text-[13px] font-bold text-[#8a5a00]">⚠ 도착 시각엔 문을 닫았을 수 있어요 · {warning.reason}</span>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {waitFix && (
+                        <button
+                          type="button"
+                          onClick={() => dispatch({ type: "setStay", key: waitFix.key, minutes: waitFix.minutes })}
+                          className="h-7 rounded-lg bg-white px-2.5 text-xs font-bold text-[#8a5a00] shadow-sm hover:text-brand"
+                        >
+                          앞 장소에서 {formatMinutes(waitFix.extra)} 더 머물기
+                        </button>
+                      )}
+                      {openAlt && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            logEvent("use_plan_b");
+                            dispatch({ type: "useAlternate", key: stop.key, placeId: openAlt.id });
+                          }}
+                          className="h-7 rounded-lg bg-brand px-2.5 text-xs font-bold text-white hover:bg-brand-strong"
+                        >
+                          Plan B로 바꾸기: {openAlt.name}
+                        </button>
+                      )}
+                      {warning.suggest && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            dispatch({ type: "openPicker", target: { type: "replace", key: stop.key } });
+                            dispatch({ type: "setPickerCategory", categoryId: warning.suggest! });
+                          }}
+                          className="h-7 rounded-lg bg-white px-2.5 text-xs font-bold text-[#8a5a00] shadow-sm hover:text-brand"
+                        >
+                          대신 {getCategory(warning.suggest)?.label ?? "다른 곳"} 고르기
+                        </button>
+                      )}
+                    </span>
+                    <span className="text-[11px] text-[#8a5a00]/80">
+                      업종별 보통 영업시간으로 짐작한 거예요. 정확한 시간은{" "}
+                      <a href={naverPlaceSearchUrl(stop.place)} target="_blank" rel="noopener noreferrer" className="font-bold underline">
+                        네이버 지도에서 확인 ↗
+                      </a>
+                    </span>
+                  </div>
+                )}
 
                 {memoKey === stop.key && (
                   <div className={`mt-2 flex gap-2 ${indent}`}>
