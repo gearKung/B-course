@@ -77,7 +77,8 @@ export default function TestShare({ typeId, siteUrl }: { typeId: DateTypeId; sit
     setSaving(true);
     logEvent("test_share", { type: type.id, via: "image" });
     try {
-      const res = await fetch(`/og?test=${type.id}&format=story`);
+      // v: 그림 모양을 바꿀 때마다 올린다 (같은 주소면 CDN이 예전 그림을 최대 7일 보여 준다)
+      const res = await fetch(`/og?test=${type.id}&format=story&v=2`);
       if (!res.ok) throw new Error("image");
       const blob = await res.blob();
       const file = new File([blob], `데이트유형-${type.name}.png`, { type: "image/png" });

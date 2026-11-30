@@ -120,7 +120,8 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
     logEvent("save_image", { places: places.length });
     try {
       const { long, title } = shareContent();
-      const res = await fetch(`/og${new URL(long).search}&format=story`);
+      // v: 그림 모양을 바꿀 때마다 올린다 (같은 주소면 CDN이 예전 그림을 최대 7일 보여 준다)
+      const res = await fetch(`/og${new URL(long).search}&format=story&v=2`);
       if (!res.ok) throw new Error("image");
       const blob = await res.blob();
       const fileName = `${title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "코스"}.png`;

@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { guardRequest } from "@/lib/api-guard";
-import { formatCourseDate } from "@/lib/course/date";
+import { addDays, formatCourseDate } from "@/lib/course/date";
 import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
@@ -110,9 +110,77 @@ function midpointContent(encoded: string): Content | null {
 /* ---------- 인스타그램 스토리용 세로 이미지 (/og?c=...&format=story, 1080×1920) ---------- */
 
 const STORY_MAX_STOPS = 6;
+const STORY_WIDTH = 1080;
+const STORY_HEIGHT = 1920;
+const STORY_PAD_X = 84;
+/** 시각 칸 · 점 칸 너비 (장소 이름이 시작하는 위치 = 150 + 28 + 28*2) */
+const TIME_COL = 150;
+const DOT = 28;
 
 /** "서울 성동구 연무장길 8" → "성동구 연무장길" */
 const shortAddr = (address: string) => address.split(" ").slice(1, 3).join(" ");
+/** 잘린 끝에 띄어쓰기가 남으면 "…"만 다음 줄로 넘어가서 지운다 */
+const clipText = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+/**
+ * 글자 크기·칸 높이. 장소가 적으면 크게(roomy), 많아서 넘칠 것 같으면 촘촘하게(compact).
+ * 그래도 넘치면 Plan B 줄을 빼고, 그래도 넘치면 장소 수를 줄여 "외 N곳"으로.
+ * 그림은 이 높이 그대로 그리므로(아래 storyHeight) 칸 높이를 바꾸면 둘 다 같이 바뀐다
+ */
+const STORY_SIZES = {
+  roomy: { padTop: 140, padBottom: 110, title: 84, name: 54, sub: 32, time: 44, leave: 28, pill: 30, nameH: 72, lineH: 48, moveH: 100, dayH: 80, statsH: 190 },
+  normal: { padTop: 120, padBottom: 96, title: 76, name: 48, sub: 30, time: 40, leave: 26, pill: 28, nameH: 62, lineH: 42, moveH: 82, dayH: 70, statsH: 168 },
+  compact: { padTop: 96, padBottom: 76, title: 64, name: 42, sub: 27, time: 36, leave: 24, pill: 26, nameH: 54, lineH: 38, moveH: 68, dayH: 58, statsH: 148 },
+};
+type StorySize = (typeof STORY_SIZES)["normal"];
+
+type StoryItem = {
+  time: string;
+  /** 떠나는 시각 ("~13:30"). 시작 시각을 정했을 때만 */
+  leave: string | null;
+  name: string;
+  sub: string;
+  planB: string | null;
+  /** 숙소: "입실 15:00 · 다음 날 11:00 퇴실" */
+  stay: string | null;
+  /** 다음 장소까지 ("자차 37분"). 그림의 마지막 장소면 null */
+  move: string | null;
+  /** 1박 2일이면 그날의 첫 장소 위에 "1일차 · 12월 24일(목)" */
+  day: string | null;
+};
+
+/** 글자 폭 어림: 한글·그림 글자는 글자 크기만큼, 영문·숫자는 절반 남짓, 띄어쓰기는 1/4쯤 */
+function textWidth(text: string, size: number) {
+  let width = 0;
+  for (const ch of text) width += /[ㄱ-ㅎ가-힣]/.test(ch) || ch.codePointAt(0)! > 0x2000 ? size : ch === " " ? size * 0.28 : size * 0.58;
+  return width;
+}
+
+const TITLE_LINE = STORY_WIDTH - STORY_PAD_X * 2;
+
+/**
+ * 제목을 두 줄 안에: 낱말 단위로 줄을 넘기므로(줄 끝이 조금 빈다) 1.6줄 분량까지는 그대로, 넘으면 1.5줄 분량에서 자른다.
+ * (글자 수로 자르면 첫 줄이 꽉 찬 제목에서 "…"만 둘째 줄로 넘어갔다)
+ */
+function fitTitle(title: string, S: StorySize) {
+  if (textWidth(title, S.title) <= TITLE_LINE * 1.6) return title;
+  const chars = Array.from(title);
+  while (chars.length > 1 && textWidth(`${chars.join("")}…`, S.title) > TITLE_LINE * 1.5) chars.pop();
+  return `${chars.join("").trimEnd()}…`;
+}
+
+const titleLines = (title: string, S: StorySize) => (textWidth(title, S.title) > TITLE_LINE ? 2 : 1);
+
+/** 이 크기로 그렸을 때의 높이 (아래 그림의 여백·칸 높이와 같은 값) */
+function storyHeight(S: StorySize, title: string, items: StoryItem[], hasMore: boolean) {
+  const head = S.padTop + 64 + 56 + titleLines(title, S) * S.title * 1.2 + 28 + (S.pill + 22) + 52;
+  const body = items.reduce(
+    (h, it) => h + (it.day ? S.dayH : 0) + S.nameH + S.lineH + (it.planB ? S.lineH : 0) + (it.stay ? S.lineH : 0) + (it.move ? S.moveH : 0),
+    0,
+  );
+  const foot = (hasMore ? 50 : 0) + 40 + S.statsH + 28 + 36 + S.padBottom;
+  return head + body + foot;
+}
 
 async function storyImage(encoded: string) {
   const course = decodeCourse(encoded);
@@ -121,63 +189,154 @@ async function storyImage(encoded: string) {
 
   const startTime = course.startTime ?? "12:00";
   const schedule = buildSchedule(course.stops, startTime, course.travelPref ?? "transit");
-  const items = schedule.items.slice(0, STORY_MAX_STOPS).map((it, i) => ({
-    time: course.startTime ? formatClock(it.arrive).text : `${i + 1}`,
-    name: it.stop.place.name,
-    sub: `${it.stop.place.category.split(" > ").slice(-1)[0]} · ${shortAddr(it.stop.place.address)}`,
-    planB: it.stop.alternates?.[0]?.name,
-    move: it.next && i < STORY_MAX_STOPS - 1 ? `${TRAVEL_LABELS[it.next.mode].label} ${formatMinutes(it.next.minutes)}` : null,
-  }));
-  const title = course.title || `${stops[0].place!.name} 코스`;
-  const more = schedule.items.length - items.length;
+  const { date } = course;
+  const dayText = (day: 1 | 2) => (date ? `${day}일차 · ${formatCourseDate(addDays(date, day - 1))}` : `${day}일차`);
 
-  const allText = `B - Course bcourse.co.kr 에서 이 코스 열기 데이트 코스 Plan B 외 곳 ${title}${items.map((i) => `${i.time}${i.name}${i.sub}${i.planB ?? ""}${i.move ?? ""}`).join("")}0123456789`;
+  // 그림에 넣을 장소 count곳 (마지막 장소엔 이동 칸이 없다)
+  const buildItems = (count: number, withPlanB: boolean): StoryItem[] =>
+    schedule.items.slice(0, count).map((it, i, shown) => ({
+      time: course.startTime ? formatClock(it.arrive).text : `${i + 1}`,
+      leave: course.startTime && !it.overnight ? formatClock(it.leave).text : null,
+      name: clipText(it.stop.place.name, 16),
+      sub: clipText(`${it.stop.place.category.split(" > ").slice(-1)[0]} · ${shortAddr(it.stop.place.address)}`, 26),
+      planB: withPlanB && it.stop.alternates?.[0] ? clipText(it.stop.alternates[0].name, 18) : null,
+      stay: it.overnight ? `입실 ${it.overnight.checkIn} · 다음 날 ${it.overnight.checkOut} 퇴실` : null,
+      move: it.next && i < count - 1 ? `${TRAVEL_LABELS[it.next.mode].label} ${formatMinutes(it.next.minutes)}` : null,
+      day: schedule.overnight && (i === 0 || shown[i - 1].day !== it.day) ? dayText(it.day) : null,
+    }));
+
+  const fullTitle = course.title || `${stops[0].place!.name} 코스`;
+  // 크게 → 보통 → 촘촘하게 → Plan B 줄 빼기 → 장소 줄이기 순으로, 처음 들어맞는 것
+  let count = Math.min(schedule.items.length, STORY_MAX_STOPS);
+  let withPlanB = true;
+  const fits = (size: StorySize) =>
+    storyHeight(size, fitTitle(fullTitle, size), buildItems(count, withPlanB), count < schedule.items.length) <= STORY_HEIGHT;
+  const S: StorySize = [STORY_SIZES.roomy, STORY_SIZES.normal].find(fits) ?? STORY_SIZES.compact;
+  if (!fits(S)) withPlanB = false;
+  while (!fits(S) && count > 3) count -= 1;
+  const title = fitTitle(fullTitle, S);
+  const items = buildItems(count, withPlanB);
+  const more = schedule.items.length - count;
+
+  // 제목 아래 작은 칸: 동네 · 이동 수단 (모든 구간을 걸어가면 "도보 코스")
+  const area = stops[0].place!.address.split(" ")[1];
+  const legs = schedule.items.flatMap((it) => (it.next ? [it.next] : []));
+  const travel = legs.length > 0 && legs.every((l) => l.mode === "walk") ? "🚶 도보 코스" : course.travelPref === "car" ? "🚗 자차" : "🚇 대중교통";
+  const chips = [area ? `📍 ${area}` : null, travel].filter((c): c is string => Boolean(c));
+  const badge = date ? formatCourseDate(date) : schedule.overnight ? "1박 2일 코스" : "데이트 코스";
+
+  // 맨 아래 한눈에 보기 (예전 "이 코스 열기" 버튼 자리. 사진이라 누를 수 없어서 정보로 바꿨다)
+  const moveMinutes = legs.reduce((sum, l) => sum + l.minutes, 0);
+  const stats = [
+    { label: "장소", value: `${stops.length}곳` },
+    { label: "이동", value: moveMinutes > 0 ? formatMinutes(moveMinutes) : "-" },
+    {
+      label: "일정",
+      value: schedule.overnight
+        ? "1박 2일"
+        : course.startTime
+          ? `${formatClock(schedule.start).text}~${formatClock(schedule.end).text}`
+          : `약 ${formatMinutes(schedule.end - schedule.start)}`,
+    },
+  ];
+  const footer = "bcourse.co.kr";
+
+  const allText = [
+    "B - Course 외 곳 ~ Plan B · 0123456789",
+    badge,
+    title,
+    footer,
+    ...chips,
+    ...stats.flatMap((s) => [s.label, s.value]),
+    ...items.flatMap((it) => [it.time, it.leave, it.name, it.sub, it.planB, it.stay, it.move, it.day]),
+  ]
+    .filter(Boolean)
+    .join("");
   const [regular, bold] = await Promise.all([loadFont(allText, 500), loadFont(allText, 800)]);
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", padding: "120px 84px 110px", background: "linear-gradient(180deg, #ffffff 0%, #eef5ff 100%)", fontFamily: "Noto Sans KR" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          flexDirection: "column",
+          padding: `${S.padTop}px ${STORY_PAD_X}px ${S.padBottom}px`,
+          background: "linear-gradient(180deg, #ffffff 0%, #eef5ff 100%)",
+          fontFamily: "Noto Sans KR",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 18, height: 64 }}>
           <div style={{ width: 64, height: 64, borderRadius: 18, background: BRAND, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 36, fontWeight: 800 }}>B</div>
           <div style={{ fontSize: 40, fontWeight: 800, color: INK }}>B - Course</div>
-          <div style={{ marginLeft: 8, padding: "8px 22px", borderRadius: 999, background: "#e8f3ff", color: BRAND, fontSize: 28, fontWeight: 800 }}>데이트 코스</div>
+          <div style={{ marginLeft: 8, padding: "8px 22px", borderRadius: 999, background: "#e8f3ff", color: BRAND, fontSize: 28, fontWeight: 800 }}>{badge}</div>
         </div>
 
-        <div style={{ display: "flex", marginTop: 64, fontSize: 76, fontWeight: 800, color: INK, lineHeight: 1.2, letterSpacing: -2 }}>
-          {title.length > 24 ? `${title.slice(0, 23)}…` : title}
+        <div style={{ display: "flex", marginTop: 56, fontSize: S.title, fontWeight: 800, color: INK, lineHeight: 1.2, letterSpacing: -2, wordBreak: "keep-all" }}>{title}</div>
+
+        <div style={{ display: "flex", gap: 12, marginTop: 28 }}>
+          {chips.map((c) => (
+            <div key={c} style={{ display: "flex", alignItems: "center", height: S.pill + 22, padding: "0 20px", borderRadius: 999, background: "white", color: SUB, fontSize: S.pill, fontWeight: 500 }}>
+              {c}
+            </div>
+          ))}
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 72, flex: 1 }}>
+        {/* 장소가 적어 자리가 남으면 시간표를 가운데로 (위아래 빈칸을 나눠 갖는다) */}
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, marginTop: 52 }}>
           {items.map((it, i) => (
-            <div key={i} style={{ display: "flex", gap: 28 }}>
-              <div style={{ display: "flex", width: 150, justifyContent: "flex-end", paddingTop: 6, fontSize: 40, fontWeight: 800, color: INK }}>{it.time}</div>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 28 }}>
-                <div style={{ width: 28, height: 28, marginTop: 14, borderRadius: 999, background: BRAND }} />
-                {it.move && <div style={{ width: 4, flex: 1, background: "#c9d6ea" }} />}
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", flex: 1, paddingBottom: it.move ? 18 : 0 }}>
-                <div style={{ display: "flex", fontSize: 48, fontWeight: 800, color: INK }}>{it.name.length > 16 ? `${it.name.slice(0, 15)}…` : it.name}</div>
-                <div style={{ display: "flex", fontSize: 30, fontWeight: 500, color: MUTED, marginTop: 6 }}>{it.sub.length > 26 ? `${it.sub.slice(0, 25)}…` : it.sub}</div>
-                {it.planB && <div style={{ display: "flex", fontSize: 30, fontWeight: 500, color: SUB, marginTop: 6 }}>Plan B · {it.planB.length > 18 ? `${it.planB.slice(0, 17)}…` : it.planB}</div>}
-                {it.move && (
-                  <div style={{ display: "flex", marginTop: 18, marginBottom: 6, padding: "6px 20px", borderRadius: 999, background: "#ffffff", color: SUB, fontSize: 28, fontWeight: 500, alignSelf: "flex-start" }}>
-                    {it.move}
-                  </div>
-                )}
+            <div key={i} style={{ display: "flex", flexDirection: "column" }}>
+              {it.day && (
+                <div style={{ display: "flex", alignItems: "center", height: S.dayH }}>
+                  <div style={{ display: "flex", padding: "6px 22px", borderRadius: 999, background: INK, color: "white", fontSize: S.pill, fontWeight: 800 }}>{it.day}</div>
+                </div>
+              )}
+              <div style={{ display: "flex" }}>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", width: TIME_COL }}>
+                  <div style={{ display: "flex", alignItems: "center", height: S.nameH, fontSize: S.time, fontWeight: 800, color: INK }}>{it.time}</div>
+                  {it.leave && <div style={{ display: "flex", fontSize: S.leave, fontWeight: 500, color: MUTED }}>~{it.leave}</div>}
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: DOT, margin: `0 ${DOT}px` }}>
+                  <div style={{ width: DOT, height: DOT, marginTop: (S.nameH - DOT) / 2, borderRadius: 999, background: BRAND }} />
+                  {it.move && <div style={{ width: 4, flex: 1, background: "#c9d6ea" }} />}
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", height: S.nameH, fontSize: S.name, fontWeight: 800, color: INK }}>{it.name}</div>
+                  <div style={{ display: "flex", alignItems: "center", height: S.lineH, fontSize: S.sub, fontWeight: 500, color: MUTED }}>{it.sub}</div>
+                  {it.stay && <div style={{ display: "flex", alignItems: "center", height: S.lineH, fontSize: S.sub, fontWeight: 800, color: BRAND }}>{it.stay}</div>}
+                  {it.planB && <div style={{ display: "flex", alignItems: "center", height: S.lineH, fontSize: S.sub, fontWeight: 500, color: SUB }}>Plan B · {it.planB}</div>}
+                  {it.move && (
+                    <div style={{ display: "flex", alignItems: "center", height: S.moveH }}>
+                      <div style={{ display: "flex", padding: "6px 20px", borderRadius: 999, background: "#ffffff", color: SUB, fontSize: S.pill, fontWeight: 500 }}>{it.move}</div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           ))}
-          {more > 0 && <div style={{ display: "flex", marginLeft: 206, fontSize: 32, color: MUTED }}>외 {more}곳</div>}
+          {more > 0 && (
+            <div style={{ display: "flex", alignItems: "center", height: 50, marginLeft: TIME_COL + DOT * 3, fontSize: S.sub, color: MUTED }}>외 {more}곳</div>
+          )}
         </div>
 
-        <div style={{ display: "flex", justifyContent: "center", padding: "26px 0", borderRadius: 32, background: BRAND, color: "white", fontSize: 38, fontWeight: 800 }}>
-          bcourse.co.kr 에서 이 코스 열기
+        <div style={{ display: "flex", alignItems: "center", marginTop: 40, height: S.statsH, borderRadius: 32, background: "white" }}>
+          {stats.map((s, i) => (
+            <div
+              key={s.label}
+              style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1, ...(i > 0 ? { borderLeft: "2px solid #e5ebf3" } : {}) }}
+            >
+              <div style={{ display: "flex", fontSize: S.sub, fontWeight: 500, color: MUTED }}>{s.label}</div>
+              <div style={{ display: "flex", marginTop: 8, fontSize: S.time, fontWeight: 800, color: INK }}>{s.value}</div>
+            </div>
+          ))}
         </div>
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: 36, marginTop: 28, fontSize: 28, fontWeight: 500, color: MUTED }}>{footer}</div>
       </div>
     ),
     {
-      width: 1080,
-      height: 1920,
+      width: STORY_WIDTH,
+      height: STORY_HEIGHT,
       fonts: [
         { name: "Noto Sans KR", data: regular, weight: 500, style: "normal" },
         { name: "Noto Sans KR", data: bold, weight: 800, style: "normal" },
@@ -227,9 +386,8 @@ async function storyTestImage(id: string) {
             찰떡궁합 · {match.emoji} {match.name}
           </div>
         )}
-        <div style={{ display: "flex", marginTop: "auto", padding: "26px 60px", borderRadius: 32, background: BRAND, color: "white", fontSize: 40, fontWeight: 800 }}>
-          bcourse.co.kr/test 에서 나도 테스트하기
-        </div>
+        {/* 사진이라 누를 수 없으므로 버튼 모양 대신 안내 글로 (어디서 하는지만 알려 준다) */}
+        <div style={{ display: "flex", marginTop: "auto", fontSize: 36, fontWeight: 800, color: BRAND }}>bcourse.co.kr/test 에서 나도 테스트하기</div>
       </div>
     ),
     {
