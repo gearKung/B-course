@@ -5,11 +5,11 @@ import { Fragment, useState, type ReactNode } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon } from "@/components/ui/icons";
 import { logEvent } from "@/lib/analytics";
 import { getCategory } from "@/lib/course/categories";
-import { dayNotice, formatCourseDate } from "@/lib/course/date";
+import { addDays, dayNotice, formatCourseDate, nightsLabel, shortCourseDate, todayKst } from "@/lib/course/date";
 import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS, walkMinutes, type TravelEstimate } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import { hoursWarning } from "@/lib/course/open-hours";
-import { buildSchedule, formatClock, legTravel, MAX_STAY, MIN_STAY, STAY_STEP, stayOf, type ScheduleItem } from "@/lib/course/schedule";
+import { buildSchedule, formatClock, isStayStop, legTravel, MAX_STAY, MIN_STAY, STAY_STEP, stayOf, type ScheduleItem } from "@/lib/course/schedule";
 import { MAX_ALTERNATES, type CourseAction, type CourseState, type Place } from "@/lib/course/types";
 
 type Props = {
@@ -23,9 +23,14 @@ type Props = {
   onAutoBuild?: () => void;
   autoBuilding?: boolean;
   autoError?: string | null;
-  /** 자동으로 짤 지역 이름 ("성수·서울숲") */
+  /** 자동으로 짤 지역 이름 ("성수·서울숲"). 없으면 아직 동네를 안 고름 → 누르면 지역부터 고른다 */
   regionName?: string;
 };
+
+/** 날짜 띠: "1일차 · 12/24(목)" */
+export function dayLabel(day: number, date: string | null) {
+  return `${day}일차 · ${shortCourseDate(addDays(date ?? todayKst(), day - 1))}`;
+}
 
 type Leg = TravelEstimate & { meters: number };
 
@@ -74,7 +79,7 @@ function Stepper({ value, onChange }: { value: number; onChange: (minutes: numbe
  * 장소 사이 "＋ 여기에 추가", 줄 끌어서 순서 바꾸기(컴퓨터), ⋯ 메뉴(순서·바꾸기·메모·삭제), Plan B 펼치기.
  */
 export default function CourseTimeline({ state, dispatch, notice, footer, onAutoBuild, autoBuilding = false, autoError = null, regionName }: Props) {
-  const { stops, startTime, date, travelPref, anchorKey, focusedKey } = state;
+  const { stops, startTime, date, nights, travelPref, anchorKey, focusedKey } = state;
   /** 그날 미리 알면 좋은 것 (크리스마스이브 예약 등) */
   const dayTip = date ? dayNotice(date) : null;
   const [menuKey, setMenuKey] = useState<string | null>(null);
@@ -98,6 +103,11 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
   );
 
   const insertAt = (index: number) => dispatch({ type: "openPicker", target: { type: "insert", index } });
+  // 여러 날 코스에서 아직 담지 않은 숙소 수 (빈 숙소 칸도 센다)
+  const stayStops = stops.filter((s) => (s.place ? isStayStop(s) : s.categoryId === "stay"));
+  const stayCount = stayStops.length;
+  const nightsShort = Math.max(0, nights - stayCount);
+  const lastHotel = [...stayStops].reverse().find((s) => s.place)?.place ?? null;
   const togglePlanB = (key: string) =>
     setOpenPlanB((cur) => {
       const next = new Set(cur);
@@ -162,7 +172,11 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
               disabled={autoBuilding}
               className="self-center py-1 text-[13px] font-semibold text-ink-muted underline-offset-2 transition-colors hover:text-brand hover:underline disabled:opacity-60"
             >
-              {autoBuilding ? "코스 짜는 중…" : `고르기 어렵다면 ${regionName ?? "이 지역"} 인기 장소로 자동으로 짜기 →`}
+              {autoBuilding
+                ? "코스 짜는 중…"
+                : regionName
+                  ? `고르기 어렵다면 ${regionName} 인기 장소로 ${nights > 0 ? `${nightsLabel(nights)} 코스 ` : ""}자동으로 짜기 →`
+                  : `고르기 어렵다면 동네 고르고 ${nights > 0 ? `${nightsLabel(nights)} 코스` : "코스"} 자동으로 짜기 →`}
             </button>
           )}
         </div>
@@ -244,9 +258,9 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
               >
                 {showDay && item && (
                   <span
-                    className={`mb-2 w-fit rounded-full px-2.5 py-0.5 text-xs font-extrabold ${indent} ${item.day === 1 ? "bg-brand-soft text-brand-strong" : "bg-ink text-white"} ${i > 0 ? "mt-2" : ""}`}
+                    className={`mb-2 w-fit rounded-full px-2.5 py-0.5 text-xs font-extrabold ${indent} ${item.day % 2 === 1 ? "bg-brand-soft text-brand-strong" : "bg-ink text-white"} ${i > 0 ? "mt-2" : ""}`}
                   >
-                    {item.day === 1 ? "첫째 날" : "둘째 날"}
+                    {dayLabel(item.day, date)}
                   </span>
                 )}
                 {item && item.waitBefore >= 30 && (
@@ -268,7 +282,7 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                   )}
                   <div className="flex w-6 shrink-0 justify-center pt-3 sm:w-7">
                     <span
-                      className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-extrabold sm:h-7 sm:min-w-7 sm:text-[13px] ${
+                      className={`flex h-6 min-w-6 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-xs font-extrabold sm:h-7 sm:min-w-7 sm:text-[13px] ${
                         stop.place ? "bg-brand text-white" : "bg-surface text-ink-muted"
                       }`}
                     >
@@ -641,6 +655,36 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
           );
         })}
       </ol>
+
+      {/* 여러 날 코스: 정한 밤 수보다 숙소 칸이 적으면 숙소 담기를 먼저 권한다 (숙소 칸마다 하룻밤) */}
+      {nightsShort > 0 && (
+        <div className={`mt-3 flex flex-col gap-2 rounded-2xl bg-[#eef6ff] p-3 sm:flex-row sm:items-center ${indent}`}>
+          <p className="flex-1 text-[13px] font-semibold text-ink-sub">
+            🏨 {nightsLabel(nights)} 코스예요. {stayCount + 1}일차 밤 숙소를 담으면 그 뒤는 다음 날 일정으로 나눠 드려요.
+          </p>
+          <span className="flex shrink-0 flex-wrap gap-1.5">
+            {lastHotel && (
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "appendPlace", place: lastHotel, categoryId: "stay" })}
+                className="h-9 rounded-[10px] bg-white px-3 text-[13px] font-bold text-brand-strong shadow-sm hover:bg-brand-soft"
+              >
+                {lastHotel.name}에서 한 밤 더
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                dispatch({ type: "openPicker", target: { type: "insert", index: stops.length } });
+                dispatch({ type: "setPickerCategory", categoryId: "stay" });
+              }}
+              className="h-9 rounded-[10px] bg-brand px-3 text-[13px] font-bold text-white hover:bg-brand-strong"
+            >
+              숙소 담기
+            </button>
+          </span>
+        </div>
+      )}
 
       <div className={`mt-3 ${indent}`}>
         <button

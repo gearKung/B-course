@@ -105,8 +105,13 @@ export default function NaverMap({
 
     return () => {
       cancelled = true;
-      infoWindowRef.current?.close();
-      instance?.destroy();
+      // 지도 SDK가 제대로 안 떴을 때(열쇠가 허용되지 않은 주소 등) 정리하다 오류가 나도 화면 전체가 깨지지 않게
+      try {
+        infoWindowRef.current?.close();
+        instance?.destroy();
+      } catch {
+        // 무시
+      }
     };
   }, [clientId, compact]);
 
@@ -149,21 +154,29 @@ export default function NaverMap({
           })
         : null;
 
-    if (path.length === 1) {
-      map.panTo(path[0]);
-    } else if (path.length > 1) {
-      const bounds = new maps.LatLngBounds(path[0], path[0]);
-      path.forEach((p) => bounds.extend(p));
-      map.fitBounds(bounds, { top: 60, right: 40, bottom: 40, left: 40 });
-    } else if (center) {
-      map.panTo(new maps.LatLng(center.lat, center.lng));
+    try {
+      if (path.length === 1) {
+        map.panTo(path[0]);
+      } else if (path.length > 1) {
+        const bounds = new maps.LatLngBounds(path[0], path[0]);
+        path.forEach((p) => bounds.extend(p));
+        map.fitBounds(bounds, { top: 60, right: 40, bottom: 40, left: 40 });
+      } else if (center) {
+        map.panTo(new maps.LatLng(center.lat, center.lng));
+      }
+    } catch {
+      // 지도 SDK가 제대로 안 떴을 때 화면 전체가 깨지지 않게
     }
 
     return () => {
-      maps.Event.removeListener(listeners);
-      markers.forEach((m) => m.setMap(null));
+      try {
+        maps.Event.removeListener(listeners);
+        markers.forEach((m) => m.setMap(null));
+        polyline?.setMap(null);
+      } catch {
+        // 무시
+      }
       markers.clear();
-      polyline?.setMap(null);
     };
     // stopsSignature가 stops의 지도 관련 내용을 대표한다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,12 +202,20 @@ export default function NaverMap({
     const stop = stops.find((s) => s.key === focusedKey);
     const marker = focusedKey ? markersRef.current.get(focusedKey) : undefined;
     if (!stop || !marker) {
-      infoWindow.close();
+      try {
+        infoWindow.close();
+      } catch {
+        // 무시
+      }
       return;
     }
-    map.panTo(marker.getPosition(), { duration: 400, easing: "easeOutCubic" });
-    infoWindow.setContent(infoWindowHtml(stop));
-    infoWindow.open(map, marker);
+    try {
+      map.panTo(marker.getPosition(), { duration: 400, easing: "easeOutCubic" });
+      infoWindow.setContent(infoWindowHtml(stop));
+      infoWindow.open(map, marker);
+    } catch {
+      // 지도 SDK 오류는 화면을 깨지 않게 무시
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, focusedKey, stopsSignature]);
 

@@ -3,6 +3,7 @@ import RegionTabs from "@/components/RegionTabs";
 import { isChristmasSeason } from "@/lib/christmas";
 import { PROVINCES } from "@/lib/course/regions";
 import { isYearEndSeason } from "@/lib/yearend";
+import { card, sectionDesc, sectionTitle } from "@/components/ui/toss";
 
 /** 홈 탭으로 보여줄 지역 (검색량이 많은 곳부터). 나머지 시·도는 맨 아래 메뉴에서 */
 const FEATURED_PROVINCES = ["seoul", "busan", "gyeonggi", "incheon", "daegu", "jeju", "gangwon"];
@@ -19,6 +20,7 @@ export default function HomeGuideLinks() {
     .map((p) => ({ id: p.id, name: p.name, spots: p.hotspots.map((h) => ({ id: h.id, name: h.name })) }));
 
   const features: Feature[] = [
+    { href: "/courses", title: "🏆 모두의 인기 코스", desc: "다른 사람들이 짜서 올린 코스를 많이 본 순서로 구경하기" },
     { href: "/test", title: "💘 데이트 유형 테스트", desc: "1분 만에 내 데이트 유형과 딱 맞는 코스 받기" },
     ...(isChristmasSeason()
       ? [{ href: "/christmas", title: "크리스마스 데이트 코스", desc: "트리·일루미네이션 명소와 기념일 레스토랑" }]
@@ -38,17 +40,17 @@ export default function HomeGuideLinks() {
             className="group flex flex-col gap-1 rounded-card bg-white p-5 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-card-hover"
           >
             <span className="text-[15px] font-extrabold text-ink group-hover:text-brand">{f.title} →</span>
-            <span className="text-[13px] leading-5 text-ink-muted">{f.desc}</span>
+            <span className={sectionDesc}>{f.desc}</span>
           </Link>
         ))}
       </section>
 
-      <section aria-labelledby="guide-links" className="flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
+      <section aria-labelledby="guide-links" className={card}>
         <div className="flex flex-col gap-1">
-          <h2 id="guide-links" className="text-lg font-extrabold text-ink">
+          <h2 id="guide-links" className={sectionTitle}>
             지역별 데이트 코스 · 가볼만한곳
           </h2>
-          <p className="text-[13px] leading-5 text-ink-muted">동네마다 리뷰 많은 맛집·카페·가볼만한곳과 반나절 코스 예시를 모았어요.</p>
+          <p className={sectionDesc}>동네마다 리뷰 많은 맛집·카페·가볼만한곳과 반나절 코스 예시를 모았어요.</p>
         </div>
         <RegionTabs regions={regions} />
       </section>

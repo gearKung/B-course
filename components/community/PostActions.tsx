@@ -1,0 +1,84 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { btn } from "@/components/ui/toss";
+import { logEvent } from "@/lib/analytics";
+import { readMyPosts, writeMyPosts } from "@/lib/community";
+
+/** 상세 화면 버튼: 이 코스로 시작하기 · 링크 복사 */
+export function PostButtons({ startHref }: { startHref: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("아래 링크를 복사해 보내세요", window.location.href);
+    }
+  }
+  return (
+    <>
+      <Link href={startHref} className={btn("primary", "lg", "sm:flex-1")}>
+        이 코스로 시작하기 →
+      </Link>
+      <button type="button" onClick={copy} className={btn("gray", "lg")}>
+        {copied ? "복사했어요 ✓" : "링크 복사"}
+      </button>
+    </>
+  );
+}
+
+/** 상세 화면 아래: 조회수 세기(화면이 뜰 때 한 번) · 신고 · 내가 올린 코스면 지우기 */
+export function PostManage({ id }: { id: string }) {
+  const router = useRouter();
+  const [mine, setMine] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    void fetch(`/api/courses/${id}/view`, { method: "POST" }).catch(() => {});
+    // 이 브라우저에서 올린 코스인지 (지우기 열쇠가 있으면)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMine(readMyPosts().find((p) => p.id === id)?.token ?? null);
+  }, [id]);
+
+  async function report() {
+    if (!window.confirm("이 코스를 신고할까요? 광고·욕설·개인정보가 있으면 신고해 주세요. 3명이 신고하면 숨겨져요.")) return;
+    const res = await fetch(`/api/courses/${id}/report`, { method: "POST" }).catch(() => null);
+    logEvent("community_report");
+    setStatus(res?.ok ? "신고했어요. 확인해 볼게요." : "신고하지 못했어요. 잠시 후 다시 시도해 주세요.");
+  }
+
+  async function remove() {
+    if (!mine || !window.confirm("올린 코스를 지울까요? 지우면 되돌릴 수 없어요.")) return;
+    const res = await fetch(`/api/courses/${id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: mine }) }).catch(() => null);
+    if (!res?.ok) {
+      setStatus("지우지 못했어요. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
+    logEvent("community_delete");
+    writeMyPosts(readMyPosts().filter((p) => p.id !== id));
+    router.push("/courses");
+    router.refresh();
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 px-1 text-[13px]">
+      {status && (
+        <span role="status" className="mr-auto text-ink-sub">
+          {status}
+        </span>
+      )}
+      {mine && (
+        <button type="button" onClick={remove} className="font-semibold text-danger hover:underline">
+          내가 올린 코스 지우기
+        </button>
+      )}
+      <button type="button" onClick={report} className="font-medium text-ink-muted hover:text-ink-sub">
+        신고하기
+      </button>
+    </div>
+  );
+}

@@ -105,6 +105,8 @@ export type CourseState = {
   startTime: string | null;
   /** 코스 날짜 "YYYY-MM-DD" (lib/course/date.ts). null이면 안 정함 → 영업시간은 오늘 기준 */
   date: string | null;
+  /** 묵는 밤 수 (0 = 당일, 2 = 2박 3일). 날짜 칸에서 기간으로 고른다 */
+  nights: number;
   travelPref: TravelPref;
 };
 
@@ -113,6 +115,8 @@ export type CourseSnapshot = Pick<CourseState, "title" | "stops" | "anchorKey"> 
   startTime?: string | null;
   /** 없으면(자동으로 짠 코스 등) 불러올 때 지금 고른 날짜를 그대로 둔다. null이면 날짜를 지운다 */
   date?: string | null;
+  /** 없으면(자동으로 짠 코스 등) 지금 고른 기간을 그대로 둔다 */
+  nights?: number;
   travelPref?: TravelPref;
 };
 
@@ -140,6 +144,8 @@ export type CourseAction =
   | { type: "setRadius"; radius: RadiusMeters }
   | { type: "setStartTime"; time: string | null }
   | { type: "setDate"; date: string | null }
+  /** 날짜 + 묵는 밤 수를 한 번에 (달력에서 기간을 고를 때) */
+  | { type: "setDays"; date: string | null; nights: number }
   | { type: "setTravelPref"; pref: TravelPref }
   | { type: "setStay"; key: string; minutes: number }
   | { type: "setStayTimes"; key: string; checkIn?: string; checkOut?: string }

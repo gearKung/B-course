@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { sectionTitle } from "@/components/ui/toss";
 
 /** 소개·개인정보처리방침·이용약관 같은 안내 페이지의 공통 틀 */
 export default function InfoPage({ title, intro, updated, children }: { title: string; intro?: ReactNode; updated?: string; children: ReactNode }) {
@@ -26,7 +27,7 @@ export default function InfoPage({ title, intro, updated, children }: { title: s
 export function InfoSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card sm:p-6">
-      <h2 className="text-lg font-bold text-ink">{title}</h2>
+      <h2 className={sectionTitle}>{title}</h2>
       <div className="flex flex-col gap-2 text-[15px] leading-7 text-ink-sub [&_a]:font-semibold [&_a]:text-brand [&_a:hover]:underline [&_li]:ml-5 [&_li]:list-disc">
         {children}
       </div>

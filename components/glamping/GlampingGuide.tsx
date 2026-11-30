@@ -18,6 +18,7 @@ import {
 } from "@/lib/glamping";
 import { findRegion } from "@/lib/region-guide";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
+import { badge, btn, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
 
 export function resolveAreaOrNotFound(id: string) {
   const area = findGlampingArea(id);
@@ -161,13 +162,13 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
       </nav>
 
       <header className="flex flex-col gap-4">
-        <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">🏕️ 1박 2일 글램핑 가이드</span>
-        <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
+        <span className={badge("blue")}>🏕️ 1박 2일 글램핑 가이드</span>
+        <h1 className={pageTitle}>
           {area.name} {winter ? "겨울 글램핑 추천" : "글램핑 추천"}
           <br />
           1박 2일 코스까지 한 번에
         </h1>
-        <p className="max-w-2xl text-base leading-7 text-ink-sub">
+        <p className={pageDesc}>
           {area.intro} 서울에서 {area.fromSeoul} 걸려요. 대표 볼거리는 {area.sights.join(", ")}이에요.
           {winter && " 겨울엔 아래 조건 버튼으로 온수풀·불멍·난방 되는 글램핑장을 골라 보세요."}
         </p>
@@ -175,7 +176,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
         {guide.courses.length > 0 && (
           <a
             href="#course"
-            className="flex h-14 w-full items-center justify-center rounded-2xl bg-brand text-base font-bold text-white transition-colors hover:bg-brand-strong sm:w-fit sm:px-8"
+            className={btn("primary", "xl", "w-full sm:w-fit sm:px-8")}
           >
             추천 1박 2일 코스 보기 ↓
           </a>
@@ -209,7 +210,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
         return (
           <section key={label} className={card}>
             <div className="flex flex-col gap-1">
-              <h2 className="text-lg font-bold text-ink">
+              <h2 className={sectionTitle}>
                 {area.name} {title}
               </h2>
               <p className="text-[13px] text-ink-muted">블로그 후기에서 {label.replace(/^\S+\s/, "")} 이야기가 나온 글램핑장이에요. 조건은 예약 전에 꼭 확인하세요.</p>
@@ -227,7 +228,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
 
       {guide.marts.length > 0 && (
         <section className={card}>
-          <h2 className="text-lg font-bold text-ink">🛒 장보기 (마트)</h2>
+          <h2 className={sectionTitle}>🛒 장보기 (마트)</h2>
           <ul className="grid gap-2 sm:grid-cols-2">
             {guide.marts.map((m) => (
               <li key={m.id}>
@@ -242,7 +243,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
         <section className="grid gap-5 lg:grid-cols-3">
           {guide.nearby.map((n) => (
             <div key={n.category} className={card}>
-              <h2 className="text-lg font-bold text-ink">
+              <h2 className={sectionTitle}>
                 {area.name} {n.title}
               </h2>
               {n.places.length === 0 ? (
@@ -262,7 +263,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
       )}
 
       <section className={card}>
-        <h2 className="text-lg font-bold text-ink">글램핑 1박 2일, 이렇게 준비하세요</h2>
+        <h2 className={sectionTitle}>글램핑 1박 2일, 이렇게 준비하세요</h2>
         <ol className="flex list-decimal flex-col gap-2 pl-5 text-[15px] leading-7 text-ink-sub">
           <li>입실은 보통 오후 3시 전후, 퇴실은 다음 날 오전 11시 전후예요. 글램핑장마다 다르니 예약할 때 확인하세요.</li>
           <li>입실 전 시간은 근처 볼거리나 카페로 채우고, 마지막에 마트에 들러 고기·간식을 사 가면 동선이 깔끔해요.</li>

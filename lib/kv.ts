@@ -20,10 +20,23 @@ export function isKvEnabled() {
 /* ---------- 로컬 시험용 메모리 저장소 ---------- */
 // Next는 페이지·API마다 모듈을 따로 묶어서, 모듈 변수에 두면 투표 만들기(API)와 투표 화면(페이지)이 서로 다른 저장소를 본다.
 // 같은 서버 프로세스 안에서 공유하도록 globalThis에 둔다
-const globalStore = globalThis as typeof globalThis & { __pollMemory?: { kv: Map<string, string>; hash: Map<string, Map<string, string>> } };
-globalStore.__pollMemory ??= { kv: new Map(), hash: new Map() };
+type MemoryStore = { kv: Map<string, string>; hash: Map<string, Map<string, string>>; zset: Map<string, Map<string, number>>; set: Map<string, Set<string>> };
+const globalStore = globalThis as typeof globalThis & { __pollMemory?: MemoryStore };
+globalStore.__pollMemory ??= { kv: new Map(), hash: new Map(), zset: new Map(), set: new Map() };
+globalStore.__pollMemory.zset ??= new Map();
+globalStore.__pollMemory.set ??= new Map();
 const memory = globalStore.__pollMemory.kv;
 const memoryHash = globalStore.__pollMemory.hash;
+const memoryZset = globalStore.__pollMemory.zset;
+const memorySet = globalStore.__pollMemory.set;
+
+/** ZREVRANGE / ZRANGE (메모리): 점수 순으로 start~stop, WITHSCORES면 [이름, 점수, …] */
+function memoryRange(key: string, start: number, stop: number, reverse: boolean, withScores: boolean) {
+  const entries = [...(memoryZset.get(key) ?? new Map<string, number>())].sort((a, b) => (reverse ? b[1] - a[1] : a[1] - b[1]) || a[0].localeCompare(b[0]));
+  const end = stop < 0 ? entries.length + stop : stop;
+  const picked = entries.slice(start, end + 1);
+  return withScores ? picked.flatMap(([m, s]) => [m, String(s)]) : picked.map(([m]) => m);
+}
 
 type Command = (string | number)[];
 
@@ -37,9 +50,64 @@ export async function redis(commands: Command[], options: { keepStatic?: boolean
     return commands.map(([cmd, key, ...args]) => {
       const k = String(key);
       switch (String(cmd).toUpperCase()) {
-        case "SET":
+        case "SET": {
+          // NX: 없을 때만 (조회수 하루 한 번 세기)
+          if (args.some((a) => String(a).toUpperCase() === "NX") && memory.has(k)) return null;
           memory.set(k, String(args[0]));
           return "OK";
+        }
+        case "MGET":
+          return [k, ...args.map(String)].map((key) => memory.get(key) ?? null);
+        case "DEL":
+          return [k, ...args.map(String)].reduce((n, key) => n + (memory.delete(key) || memoryZset.delete(key) || memorySet.delete(key) ? 1 : 0), 0);
+        case "ZADD": {
+          const z = memoryZset.get(k) ?? new Map<string, number>();
+          const nx = String(args[0]).toUpperCase() === "NX";
+          const rest = nx ? args.slice(1) : args;
+          let added = 0;
+          for (let i = 0; i + 1 < rest.length; i += 2) {
+            const member = String(rest[i + 1]);
+            if (nx && z.has(member)) continue;
+            if (!z.has(member)) added += 1;
+            z.set(member, Number(rest[i]));
+          }
+          memoryZset.set(k, z);
+          return added;
+        }
+        case "ZINCRBY": {
+          const z = memoryZset.get(k) ?? new Map<string, number>();
+          const next = (z.get(String(args[1])) ?? 0) + Number(args[0]);
+          z.set(String(args[1]), next);
+          memoryZset.set(k, z);
+          return String(next);
+        }
+        case "ZSCORE": {
+          const v = memoryZset.get(k)?.get(String(args[0]));
+          return v === undefined ? null : String(v);
+        }
+        case "ZMSCORE":
+          return args.map((m) => {
+            const v = memoryZset.get(k)?.get(String(m));
+            return v === undefined ? null : String(v);
+          });
+        case "ZREM":
+          return args.reduce<number>((n, m) => n + (memoryZset.get(k)?.delete(String(m)) ? 1 : 0), 0);
+        case "ZCARD":
+          return memoryZset.get(k)?.size ?? 0;
+        case "ZREVRANGE":
+        case "ZRANGE": {
+          const withScores = args.some((a) => String(a).toUpperCase() === "WITHSCORES");
+          return memoryRange(k, Number(args[0]), Number(args[1]), String(cmd).toUpperCase() === "ZREVRANGE", withScores);
+        }
+        case "SADD": {
+          const set = memorySet.get(k) ?? new Set<string>();
+          const before = set.size;
+          args.forEach((m) => set.add(String(m)));
+          memorySet.set(k, set);
+          return set.size - before;
+        }
+        case "SCARD":
+          return memorySet.get(k)?.size ?? 0;
         case "GET":
           return memory.get(k) ?? null;
         case "HSET": {

@@ -79,3 +79,27 @@ export function dayNotice(date: string): string | null {
   const { month, day } = dayInfo(date);
   return DAY_NOTICES[`${month + 1}-${day}`] ?? null;
 }
+
+/** 두 날짜 사이 날 수 (end - start) */
+export function daysBetween(start: string, end: string) {
+  return Math.round((toUtc(end) - toUtc(start)) / DAY_MS);
+}
+
+/** "당일" / "1박 2일" / "2박 3일" */
+export function nightsLabel(nights: number) {
+  return nights > 0 ? `${nights}박 ${nights + 1}일` : "당일";
+}
+
+/**
+ * 설정 줄·공유 글에 쓰는 기간: "12/24(목)" / "12/24(목)~12/26(토)".
+ * date가 없으면(안 고름) 오늘부터로 본다
+ */
+export function shortCourseRange(date: string | null, nights: number, now = new Date()) {
+  const start = date ?? todayKst(now);
+  return nights > 0 ? `${shortCourseDate(start)}~${shortCourseDate(addDays(start, nights))}` : shortCourseDate(start);
+}
+
+/** "12월 24일(목) ~ 12월 26일(토)" (1박 이상) / "12월 24일(목)" */
+export function formatCourseRange(date: string, nights: number) {
+  return nights > 0 ? `${formatCourseDate(date)} ~ ${formatCourseDate(addDays(date, nights))}` : formatCourseDate(date);
+}

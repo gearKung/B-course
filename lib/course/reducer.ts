@@ -1,7 +1,7 @@
 import { inferCategoryId, SUGGESTION_ORDER, type CategoryId } from "./categories";
 import { isValidCourseDate } from "./date";
 import { distanceMeters } from "./geo";
-import { clampStay, isValidTime } from "./schedule";
+import { clampStay, isValidTime, MAX_NIGHTS } from "./schedule";
 import { MAX_ALTERNATES, type CourseAction, type CourseState, type CourseStop, type Place, type PickerTarget } from "./types";
 
 let keySeq = 0;
@@ -20,8 +20,15 @@ export const initialCourseState: CourseState = {
   radius: 3000,
   startTime: null,
   date: null,
+  nights: 0,
   travelPref: "transit",
 };
+
+/** 묵는 밤 수를 0~MAX_NIGHTS 정수로 */
+export function clampNights(value: unknown) {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) ? Math.min(MAX_NIGHTS, Math.max(0, n)) : 0;
+}
 
 function updateStop(state: CourseState, key: string, patch: Partial<CourseStop>): CourseState {
   return {
@@ -149,6 +156,13 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
     case "setDate":
       return { ...state, date: action.date === null || isValidCourseDate(action.date) ? action.date : state.date };
 
+    case "setDays":
+      return {
+        ...state,
+        date: action.date === null || isValidCourseDate(action.date) ? action.date : state.date,
+        nights: clampNights(action.nights),
+      };
+
     case "setTravelPref":
       return { ...state, travelPref: action.pref };
 
@@ -163,7 +177,7 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
     }
 
     case "load": {
-      const { title, stops, anchorKey, startTime, date, travelPref } = action.course;
+      const { title, stops, anchorKey, startTime, date, nights, travelPref } = action.course;
       return {
         ...state,
         title,
@@ -173,6 +187,7 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
         startTime: isValidTime(startTime) ? startTime : null,
         // 날짜가 안 담긴 코스(자동 짜기·빈 칸 채우기)는 지금 고른 날짜를 그대로 쓴다. 링크·저장 코스는 그 코스의 날짜로
         date: date === undefined ? state.date : isValidCourseDate(date) ? date : null,
+        nights: nights === undefined ? state.nights : clampNights(nights),
         travelPref: travelPref ?? "transit",
         picker: null,
         focusedKey: anchorKey,

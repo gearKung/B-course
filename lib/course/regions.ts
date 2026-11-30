@@ -295,3 +295,14 @@ export function resolveRegionCenter(provinceId: string, hotspotId: string | null
   const hotspot = province.hotspots.find((h) => h.id === hotspotId);
   return hotspot ?? province;
 }
+
+/**
+ * 고를 곳이 고민될 때 "아무 데나": 그 시·도의 동네 중 하나를 무작위로 (지금 동네는 빼고).
+ * 시·도 전체로 코스를 짜면 장소끼리 너무 멀어서, 지역은 꼭 동네까지 고르게 했다
+ */
+export function randomHotspot(provinceId: string, exceptId: string | null = null, random = Math.random) {
+  const province = PROVINCES.find((p) => p.id === provinceId) ?? PROVINCES[0];
+  const pool = province.hotspots.filter((h) => h.id !== exceptId);
+  const hotspot = pool[Math.floor(random() * pool.length)] ?? province.hotspots[0];
+  return { provinceId: province.id, hotspotId: hotspot.id };
+}

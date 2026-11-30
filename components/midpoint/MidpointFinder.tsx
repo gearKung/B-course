@@ -10,6 +10,7 @@ import Sheet from "@/components/ui/Sheet";
 import { logEvent } from "@/lib/analytics";
 import { formatMinutes } from "@/lib/course/geo";
 import type { Place } from "@/lib/course/types";
+import { card, sectionTitle } from "@/components/ui/toss";
 import {
   buildMidpointUrl,
   centroid,
@@ -81,8 +82,8 @@ export default function MidpointFinder({ naverSearchEnabled, initialPoints, site
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
       <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
-          <h2 className="text-lg font-extrabold text-ink">어디서 출발해요?</h2>
+        <section className={card}>
+          <h2 className={sectionTitle}>어디서 출발해요?</h2>
           <ol className="flex flex-col gap-2">
             {people.map((p, i) => (
               <li key={p.id} className="flex items-center gap-2">
@@ -124,8 +125,8 @@ export default function MidpointFinder({ naverSearchEnabled, initialPoints, site
           )}
         </section>
 
-        <section aria-live="polite" className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
-          <h2 className="text-lg font-extrabold text-ink">모두에게 공평한 약속 장소</h2>
+        <section aria-live="polite" className={card}>
+          <h2 className={sectionTitle}>모두에게 공평한 약속 장소</h2>
           {!ready ? (
             <p className="py-4 text-sm text-ink-muted">두 사람 이상 출발지를 고르면, 가장 멀리서 오는 사람도 덜 걸리는 동네를 찾아 드려요.</p>
           ) : (

@@ -4,6 +4,7 @@ import MidpointFinder from "@/components/midpoint/MidpointFinder";
 import { decodeMidpoint, findMeetingSpots, MIDPOINT_PARAM, toMidpointPeople } from "@/lib/midpoint";
 import { isNaverSearchEnabled } from "@/lib/naver-local";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
+import { badge, card, sectionTitle } from "@/components/ui/toss";
 
 // "약속 장소 중간 찾기", "중간지점 찾기"는 "데이트 코스"만큼 검색된다 (네이버 데이터랩)
 const TITLE = "약속 장소 중간 지점 찾기 · 다 같이 비슷하게 걸리는 동네 추천";
@@ -79,7 +80,7 @@ export default async function MidpointPage({ searchParams }: PageProps<"/midpoin
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-6 sm:px-6 sm:pt-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_JSON_LD).replace(/</g, "\\u003c") }} />
       <header className="flex flex-col gap-2">
-        <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">
+        <span className={badge("blue")}>
           {initialPoints ? "친구가 보낸 약속 장소 · 출발지를 바꿔 다시 찾을 수 있어요" : "약속 장소 정하기"}
         </span>
         <h1 className="text-[24px] font-extrabold leading-snug tracking-tight text-ink sm:text-[30px]">약속 장소 중간 지점 찾기</h1>
@@ -96,8 +97,8 @@ export default async function MidpointPage({ searchParams }: PageProps<"/midpoin
         siteUrl={SITE_URL}
       />
 
-      <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
-        <h2 className="text-lg font-bold text-ink">자주 묻는 질문</h2>
+      <section className={card}>
+        <h2 className={sectionTitle}>자주 묻는 질문</h2>
         <dl className="flex flex-col gap-4">
           {FAQ.map((f) => (
             <div key={f.q} className="flex flex-col gap-1">

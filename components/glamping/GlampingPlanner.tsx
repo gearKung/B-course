@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import ScheduleList from "@/components/course/ScheduleList";
+import CourseView from "@/components/course/CourseView";
+import { badge, btn, card as cardClass, chip, sectionDesc, sectionTitle } from "@/components/ui/toss";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { logEvent } from "@/lib/analytics";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
-import { buildSchedule } from "@/lib/course/schedule";
 import { encodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { CourseSnapshot, Place, PlacePhoto } from "@/lib/course/types";
 import type { Glamping } from "@/lib/glamping";
@@ -22,7 +22,7 @@ type Props = {
   priorityFeatures?: string[];
 };
 
-const card = "flex flex-col gap-4 rounded-card bg-white p-5 shadow-card";
+const card = cardClass;
 const lastCategory = (p: Place) => p.category.split(" > ").slice(-1)[0];
 /** "경기 가평군 가평읍 북한강변로 123" → "가평읍 북한강변로" */
 const shortAddress = (address: string) => address.split(" ").slice(2, 4).join(" ");
@@ -36,7 +36,7 @@ export default function GlampingPlanner({ areaName, glampings, courses, photos, 
   const [selected, setSelected] = useState(0);
   /** 조건 버튼으로 고른 시설 태그 (null = 전체) */
   const [feature, setFeature] = useState<string | null>(null);
-  const courseRef = useRef<HTMLElement>(null);
+  const courseRef = useRef<HTMLDivElement>(null);
   const camp = glampings[selected];
   const course = courses[selected];
 
@@ -58,7 +58,6 @@ export default function GlampingPlanner({ areaName, glampings, courses, photos, 
     if (next) logEvent("glamping_filter", { feature: next });
   }
 
-  const schedule = useMemo(() => (course?.startTime ? buildSchedule(course.stops, course.startTime, course.travelPref ?? "car") : null), [course]);
   const coursePath = useMemo(() => (course ? `/?${SHARE_PARAM}=${encodeCourse(course)}` : null), [course]);
 
   function pick(index: number) {
@@ -70,43 +69,45 @@ export default function GlampingPlanner({ areaName, glampings, courses, photos, 
 
   return (
     <>
-      {camp && course && schedule && (
-        <section id="course" ref={courseRef} className={`${card} scroll-mt-20 ring-2 ring-brand/20`}>
-          <div className="flex flex-col gap-1.5">
-            <span className="w-fit rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-bold text-brand">
-              {areaName} 인기 {selected + 1}위 글램핑장 기준
-            </span>
-            <h2 className="text-lg font-bold leading-snug text-ink">🏕️ {camp.name} 1박 2일 코스</h2>
-            <p className="text-[13px] leading-5 text-ink-muted">
-              이 글램핑장을 숙소로, 가까운 볼거리·장보기·카페·맛집을 묶었어요. 아래 목록에서 다른 글램핑장을 고르면 그곳에 맞춰 코스를 다시 짜 드려요.
-            </p>
-          </div>
-          <ScheduleList schedule={schedule} photos={photos} />
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {coursePath && (
-              <Link
-                href={coursePath}
-                onClick={() => logEvent("glamping_start", { rank: selected + 1 })}
-                className="flex h-14 items-center justify-center rounded-2xl bg-brand px-8 text-base font-bold text-white transition-colors hover:bg-brand-strong"
-              >
-                이 코스로 시작하기 →
-              </Link>
-            )}
-            <a
-              href="#glampings"
-              className="flex h-14 items-center justify-center rounded-2xl bg-surface px-6 text-[15px] font-bold text-ink-sub transition-colors hover:bg-brand-soft hover:text-brand"
-            >
-              다른 글램핑장 고르기 ↓
-            </a>
-          </div>
-          <p className="text-xs text-ink-muted">이동 시간은 거리로 계산한 예상치예요. 코스로 시작하면 장소를 바꾸거나 더할 수 있어요.</p>
-        </section>
+      {camp && course && (
+        <div id="course" ref={courseRef} className="scroll-mt-20">
+          <CourseView
+            key={camp.id}
+            course={course}
+            photos={photos}
+            defaultPref="car"
+            header={
+              <>
+                <span className={badge("blue")}>
+                  {areaName} 인기 {selected + 1}위 글램핑장 기준
+                </span>
+                <h2 className={sectionTitle}>🏕️ {camp.name} 1박 2일 코스</h2>
+                <p className={sectionDesc}>
+                  이 글램핑장을 숙소로, 가까운 볼거리·장보기·카페·맛집을 묶었어요. 아래 목록에서 다른 글램핑장을 고르면 그곳에 맞춰 코스를 다시 짜 드려요.
+                </p>
+              </>
+            }
+            actions={
+              <>
+                {coursePath && (
+                  <Link href={coursePath} onClick={() => logEvent("glamping_start", { rank: selected + 1 })} className={btn("primary", "lg", "sm:flex-1")}>
+                    이 코스로 시작하기 →
+                  </Link>
+                )}
+                <a href="#glampings" className={btn("gray", "lg")}>
+                  다른 글램핑장 고르기 ↓
+                </a>
+              </>
+            }
+            footnote="이동 시간은 거리로 계산한 예상치예요. 코스로 시작하면 장소를 바꾸거나 더할 수 있어요."
+          />
+        </div>
       )}
 
       <section id="glampings" className={`${card} scroll-mt-20`}>
         <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-bold text-ink">🏕️ {areaName} 인기 글램핑장</h2>
-          <p className="text-[13px] leading-5 text-ink-muted">
+          <h2 className={sectionTitle}>🏕️ {areaName} 인기 글램핑장</h2>
+          <p className={sectionDesc}>
             네이버 리뷰가 많은 순이에요. 글램핑장을 누르면 그곳을 숙소로 1박 2일 코스를 다시 짜 드려요. 시설 태그는 블로그 글을 바탕으로 추정한 거라, 예약 전에 꼭
             확인하세요.
           </p>
@@ -121,9 +122,7 @@ export default function GlampingPlanner({ areaName, glampings, courses, photos, 
                   type="button"
                   aria-pressed={active}
                   onClick={() => chooseFeature(label)}
-                  className={`flex h-9 shrink-0 items-center gap-1 rounded-full px-3.5 text-sm font-bold transition-colors ${
-                    active ? "bg-ink text-white" : "bg-surface text-ink-sub hover:bg-brand-soft hover:text-brand"
-                  }`}
+                  className={chip(active)}
                 >
                   {label ?? "전체"}
                   <span className={active ? "text-white/70" : "text-ink-muted"}>{count}</span>
@@ -170,7 +169,7 @@ function GlampingCard({ glamping, index, selected, onPick }: { glamping: Glampin
             className="h-28 w-28 rounded-xl sm:aspect-[16/10] sm:h-auto sm:w-full sm:rounded-none"
           />
           <span
-            className={`absolute left-1.5 top-1.5 flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-extrabold shadow-sm ${
+            className={`absolute left-1.5 top-1.5 flex h-6 items-center justify-center rounded-md px-1.5 text-xs font-bold shadow-sm ${
               index < 3 ? "bg-brand text-white" : "bg-white/95 text-ink"
             }`}
           >

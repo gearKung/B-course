@@ -7,6 +7,7 @@ import type { CourseState } from "@/lib/course/types";
 import { KAKAO_JS_KEY, loadKakaoSdk, shareCourseToKakao } from "@/lib/kakao-share";
 import { rememberPoll } from "@/lib/my-polls";
 import { pollStops } from "@/lib/poll";
+import { sectionDesc } from "@/components/ui/toss";
 
 type Props = { state: CourseState; siteUrl: string };
 
@@ -99,7 +100,7 @@ export default function VoteCreator({ state, siteUrl }: Props) {
     <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-line-soft bg-surface-soft p-4">
       <div className="flex flex-col gap-0.5">
         <span className="text-[15px] font-bold text-ink">🗳️ 친구들과 투표로 정하기</span>
-        <span className="text-[13px] leading-5 text-ink-muted">
+        <span className={sectionDesc}>
           {withPlanB > 0
             ? `장소마다 메인과 Plan B 중 어디가 좋은지 투표해요. 결과대로 코스가 정리돼요.`
             : "장소마다 좋아요 / 다른 데 가요로 의견을 모아요. Plan B 후보를 담아 두면 후보 중에서 고르게 할 수 있어요."}

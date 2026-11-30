@@ -65,6 +65,8 @@ export type SampleOptions = {
   planBMemo?: string;
   /** 코스 날짜 "YYYY-MM-DD" (영업시간 맞추기를 그날 기준으로. 없으면 오늘) */
   date?: string | null;
+  /** 아예 고르지 않을 곳 (여러 날 코스에서 앞날에 간 곳) */
+  exclude?: Set<string>;
 };
 
 function nearest(from: Place, candidates: Place[] | undefined, used: Set<string>, random?: () => number) {
@@ -96,11 +98,13 @@ export function buildSampleCourse(regionName: string, lists: Lists, options: Sam
   const startTime = options.startTime ?? START_TIME;
   const [firstStep, ...restSteps] = template;
   const firstList = lists[firstStep.categoryId] ?? [];
-  const firstPool = firstList.slice(0, SHUFFLE_FIRST_POOL).filter((p) => !avoidFirst?.has(p.id));
-  const first = random ? (firstPool.length ? pickWeighted(firstPool, random) : firstList[0]) : firstList[0];
+  const excluded = options.exclude ?? new Set<string>();
+  const firstPool = firstList.filter((p) => !excluded.has(p.id)).slice(0, SHUFFLE_FIRST_POOL).filter((p) => !avoidFirst?.has(p.id));
+  const fallbackFirst = firstList.find((p) => !excluded.has(p.id));
+  const first = random ? (firstPool.length ? pickWeighted(firstPool, random) : fallbackFirst) : fallbackFirst;
   if (!first) return null;
 
-  const used = new Set([first.id]);
+  const used = new Set([...excluded, first.id]);
   const steps: { place: Place; label: string; categoryId: CategoryId; alternates?: Place[] }[] = [
     { place: first, label: firstStep.label, categoryId: firstStep.categoryId },
   ];

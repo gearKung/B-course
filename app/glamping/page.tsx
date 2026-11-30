@@ -3,6 +3,7 @@ import Link from "next/link";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { getGlampingAreaCover, GLAMPING_AREAS, GLAMPING_GROUPS, glampingGroup, isGlampingWinter } from "@/lib/glamping";
 import { ogImage, SITE_NAME } from "@/lib/site";
+import { badge, card, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
 
 const IMAGE = ogImage({ glamping: "all" });
 
@@ -34,13 +35,13 @@ export default async function GlampingHub() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pt-8 sm:px-6 sm:pt-12">
       <header className="flex flex-col gap-3">
-        <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">🏕️ 1박 2일 글램핑 가이드</span>
-        <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
+        <span className={badge("blue")}>🏕️ 1박 2일 글램핑 가이드</span>
+        <h1 className={pageTitle}>
           경기·강원·충청 {isGlampingWinter() ? "겨울 글램핑" : "글램핑"}
           <br />
           1박 2일 코스까지 한 번에
         </h1>
-        <p className="max-w-2xl text-base leading-7 text-ink-sub">
+        <p className={pageDesc}>
           글램핑장만 고르면 끝이 아니죠. 가는 길에 들를 볼거리와 장보기, 다음 날 브런치까지 입실·퇴실 시간에 맞춰 묶어 드려요.
         </p>
       </header>
@@ -80,8 +81,8 @@ export default async function GlampingHub() {
         </section>
       ))}
 
-      <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
-        <h2 className="text-lg font-bold text-ink">B - Course 글램핑 가이드는 이렇게 달라요</h2>
+      <section className={card}>
+        <h2 className={sectionTitle}>B - Course 글램핑 가이드는 이렇게 달라요</h2>
         <ul className="flex list-disc flex-col gap-2 pl-5 text-[15px] leading-7 text-ink-sub">
           <li>글램핑장 목록만이 아니라, 근처 볼거리 → 장보기 → 입실 → 다음 날 브런치까지 이어지는 1박 2일 코스를 자동으로 짜 드려요.</li>
           <li>예약이 마감될 때를 대비해 다른 글램핑장 2곳을 Plan B로 함께 넣어 드려요.</li>

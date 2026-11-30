@@ -7,6 +7,7 @@ import { SITE_NAME } from "@/lib/site";
 const LINKS = [
   { href: "/", label: "코스 만들기" },
   { href: "/test", label: "데이트 유형 테스트" },
+  { href: "/courses", label: "모두의 인기 코스" },
   { href: "/midpoint", label: "약속 장소 중간 찾기" },
   // 글램핑 지역별 페이지는 /glamping 목록에서 이어진다 (하단에 16개를 다 깔면 어수선해서)
   { href: "/glamping", label: "글램핑 1박 2일" },

@@ -6,6 +6,7 @@ import AdUnit from "@/components/ui/AdUnit";
 import CoverPhotos from "@/components/ui/CoverPhotos";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 import { getYearEndAreas, type YearEndArea } from "@/lib/yearend";
+import { badge, btn, card, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
 
 // 하루 한 번 네이버에서 다시 찾는다 (lib/yearend.ts의 YEAREND_REVALIDATE와 같게)
 export const revalidate = 86400;
@@ -90,13 +91,13 @@ export default async function YearEndPage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(shown)).replace(/</g, "\\u003c") }} />
 
       <header className="flex flex-col gap-3">
-        <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">🎆 연말 · 새해 데이트</span>
-        <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
+        <span className={badge("blue")}>🎆 연말 · 새해 데이트</span>
+        <h1 className={pageTitle}>
           연말 데이트 코스
           <br />
           해넘이·카운트다운·해돋이 명소
         </h1>
-        <p className="max-w-2xl text-base leading-7 text-ink-sub">
+        <p className={pageDesc}>
           올해 마지막 날과 새해 첫날은 어디서 보낼까요? 동네별로 해넘이·카운트다운·해돋이 명소와 근처 연말 디너 레스토랑을 모았어요. 명소를 고르면 12월
           31일 저녁 코스와 1월 1일 해돋이 코스를 시간표로 바로 짜 드려요.
         </p>
@@ -111,9 +112,9 @@ export default async function YearEndPage() {
           {shown.map((a) => {
             const kw = a.hotspot.name.replace(/·/g, " ");
             return (
-              <section key={a.hotspot.id} className="flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
-                <div className="flex flex-col gap-1">
-                  <h2 className="text-lg font-bold text-ink">
+              <section key={a.hotspot.id} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1 px-1">
+                  <h2 className={sectionTitle}>
                     🎆 {a.province.name} {kw} 연말·새해 데이트
                   </h2>
                   <p className="text-[13px] text-ink-muted">
@@ -135,7 +136,7 @@ export default async function YearEndPage() {
                   {a.courses.length === 0 && (
                     <Link
                       href={`/?region=${a.province.id}.${a.hotspot.id}&auto=1`}
-                      className="flex h-11 items-center rounded-xl bg-brand px-4 text-sm font-bold text-white transition-colors hover:bg-brand-strong"
+                      className={btn("primary", "md")}
                     >
                       이 동네 데이트 코스 자동으로 짜기 →
                     </Link>
@@ -143,7 +144,7 @@ export default async function YearEndPage() {
                   <Link
                     href={`/area/${a.province.id}/${a.hotspot.id}`}
                     prefetch={false}
-                    className="flex h-11 items-center rounded-xl bg-surface px-4 text-sm font-bold text-ink-sub transition-colors hover:bg-line-soft"
+                    className={btn("gray", "md", "bg-white shadow-sm")}
                   >
                     {kw} 카페·가볼만한곳 더 보기
                   </Link>
@@ -156,8 +157,8 @@ export default async function YearEndPage() {
 
       {shown.length > 0 && <AdUnit />}
 
-      <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
-        <h2 className="text-lg font-bold text-ink">연말·새해 데이트 코스 짜는 팁</h2>
+      <section className={card}>
+        <h2 className={sectionTitle}>연말·새해 데이트 코스 짜는 팁</h2>
         <ul className="flex list-disc flex-col gap-2 pl-5 text-[15px] leading-7 text-ink-sub">
           {TIPS.map((t) => (
             <li key={t}>{t}</li>
@@ -165,8 +166,8 @@ export default async function YearEndPage() {
         </ul>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
-        <h2 className="text-lg font-bold text-ink">자주 묻는 질문</h2>
+      <section className={card}>
+        <h2 className={sectionTitle}>자주 묻는 질문</h2>
         <dl className="flex flex-col gap-4">
           {FAQ.map((f) => (
             <div key={f.q} className="flex flex-col gap-1">

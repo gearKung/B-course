@@ -18,6 +18,7 @@ import type { LatLng, Place } from "@/lib/course/types";
 import { usePopularPlaces } from "@/lib/course/use-nearby-places";
 import { useRainForecast } from "@/lib/course/use-place-info";
 import { logEvent } from "@/lib/analytics";
+import { sectionDesc, sectionTitle } from "@/components/ui/toss";
 
 type Props = {
   region: LatLng & { name: string; provinceId: string; isHotspot: boolean };
@@ -130,10 +131,10 @@ export default function PopularPlaces({
       className="flex scroll-mt-24 flex-col gap-5 rounded-card bg-white p-5 shadow-card"
     >
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-bold text-ink">
+        <h2 className={sectionTitle}>
           <span className="text-brand">{region.name}</span> 인기 장소
         </h2>
-        <p className="text-[13px] leading-5 text-ink-muted">
+        <p className={sectionDesc}>
           {CRITERIA[tab === "trend" ? "trend" : "category"]}
         </p>
       </div>
@@ -435,7 +436,7 @@ function PopularError({ error, region }: { error: string; region: Props["region"
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
       <p className="text-[15px] font-bold text-ink">{busy ? "지금은 인기 장소를 새로 불러오기 어려워요" : "인기 장소를 불러오지 못했어요"}</p>
-      <p className="text-[13px] leading-5 text-ink-muted">
+      <p className={sectionDesc}>
         {busy ? "찾는 분이 많아 검색이 잠시 쉬고 있어요. 대신 동네 가이드에서 인기 맛집·카페·가볼만한곳을 볼 수 있어요." : "잠시 후 다시 시도하거나, 동네 가이드에서 인기 장소를 볼 수 있어요."}
       </p>
       <Link

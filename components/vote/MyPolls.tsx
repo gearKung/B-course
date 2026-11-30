@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CloseIcon } from "@/components/ui/icons";
 import { forgetPoll, listMyPolls, MY_POLLS_EVENT, type MyPoll } from "@/lib/my-polls";
 import type { PollData } from "@/lib/poll";
+import { card, sectionTitle } from "@/components/ui/toss";
 
 /** 한 번에 결과를 불러올 최근 투표 수 */
 const SHOW = 5;
@@ -50,8 +51,8 @@ export default function MyPolls() {
   if (rows.length === 0) return null;
 
   return (
-    <section aria-labelledby="my-polls" className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
-      <h2 id="my-polls" className="text-lg font-bold text-ink">
+    <section aria-labelledby="my-polls" className={card}>
+      <h2 id="my-polls" className={sectionTitle}>
         🗳️ 내가 만든 투표
       </h2>
       <ul className="flex flex-col gap-2">

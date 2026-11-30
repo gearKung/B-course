@@ -1,6 +1,7 @@
 "use client";
 
 import { PRESETS, type CoursePreset } from "@/lib/course/presets";
+import { sectionDesc } from "@/components/ui/toss";
 
 export default function PresetPicker({ onSelect }: { onSelect: (preset: CoursePreset) => void }) {
   return (
@@ -15,7 +16,7 @@ export default function PresetPicker({ onSelect }: { onSelect: (preset: CoursePr
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-2xl shadow-card">{preset.emoji}</span>
           <span className="flex flex-col gap-1">
             <span className="text-[15px] font-bold text-ink">{preset.title}</span>
-            <span className="text-[13px] leading-5 text-ink-muted">{preset.description}</span>
+            <span className={sectionDesc}>{preset.description}</span>
           </span>
         </button>
       ))}

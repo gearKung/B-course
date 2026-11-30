@@ -7,6 +7,7 @@ import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import type { Place } from "@/lib/course/types";
 import { decodeCourse } from "@/lib/course/share";
 import { NAME_MAX, OTHER, pollStops, resultCourseUrl, tally, type Picks, type PollData } from "@/lib/poll";
+import { card } from "@/components/ui/toss";
 
 type Props = { initial: PollData; siteUrl: string };
 
@@ -158,7 +159,7 @@ export default function VoteBoard({ initial, siteUrl }: Props) {
             { choice: OTHER, label: "다른 데 가요", sub: "여긴 패스", planB: false },
           ];
           return (
-            <li key={s.stop.key} className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
+            <li key={s.stop.key} className={card}>
               <div className="flex items-center gap-2">
                 <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-brand px-2 text-[13px] font-extrabold text-white">{i + 1}</span>
                 <span className="text-[15px] font-bold text-ink">{s.options.length > 1 ? "어디가 좋아요?" : `${s.stop.place.name} 어때요?`}</span>

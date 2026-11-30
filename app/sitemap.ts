@@ -30,6 +30,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.3,
   }));
   const tools: MetadataRoute.Sitemap = [
+    { url: `${SITE_URL}/courses`, lastModified: now, changeFrequency: "hourly" as const, priority: 0.9 },
     { url: `${SITE_URL}/midpoint`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.8 },
     // 데이트 유형 테스트 + 결과 8개 (결과 페이지마다 유형 설명·코스가 있어 검색에도 걸린다)
     { url: `${SITE_URL}/test`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.9 },

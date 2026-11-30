@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { guardRequest } from "@/lib/api-guard";
-import { addDays, formatCourseDate } from "@/lib/course/date";
+import { addDays, formatCourseDate, formatCourseRange, nightsLabel } from "@/lib/course/date";
 import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
@@ -190,7 +190,7 @@ async function storyImage(encoded: string) {
   const startTime = course.startTime ?? "12:00";
   const schedule = buildSchedule(course.stops, startTime, course.travelPref ?? "transit");
   const { date } = course;
-  const dayText = (day: 1 | 2) => (date ? `${day}일차 · ${formatCourseDate(addDays(date, day - 1))}` : `${day}일차`);
+  const dayText = (day: number) => (date ? `${day}일차 · ${formatCourseDate(addDays(date, day - 1))}` : `${day}일차`);
 
   // 그림에 넣을 장소 count곳 (마지막 장소엔 이동 칸이 없다)
   const buildItems = (count: number, withPlanB: boolean): StoryItem[] =>
@@ -223,7 +223,8 @@ async function storyImage(encoded: string) {
   const legs = schedule.items.flatMap((it) => (it.next ? [it.next] : []));
   const travel = legs.length > 0 && legs.every((l) => l.mode === "walk") ? "🚶 도보 코스" : course.travelPref === "car" ? "🚗 자차" : "🚇 대중교통";
   const chips = [area ? `📍 ${area}` : null, travel].filter((c): c is string => Boolean(c));
-  const badge = date ? formatCourseDate(date) : schedule.overnight ? "1박 2일 코스" : "데이트 코스";
+  const nights = Math.max(schedule.nights, course.nights ?? 0);
+  const badge = date ? formatCourseRange(date, nights) : nights > 0 ? `${nightsLabel(nights)} 코스` : "데이트 코스";
 
   // 맨 아래 한눈에 보기 (예전 "이 코스 열기" 버튼 자리. 사진이라 누를 수 없어서 정보로 바꿨다)
   const moveMinutes = legs.reduce((sum, l) => sum + l.minutes, 0);
@@ -232,8 +233,8 @@ async function storyImage(encoded: string) {
     { label: "이동", value: moveMinutes > 0 ? formatMinutes(moveMinutes) : "-" },
     {
       label: "일정",
-      value: schedule.overnight
-        ? "1박 2일"
+      value: nights > 0
+        ? nightsLabel(nights)
         : course.startTime
           ? `${formatClock(schedule.start).text}~${formatClock(schedule.end).text}`
           : `약 ${formatMinutes(schedule.end - schedule.start)}`,

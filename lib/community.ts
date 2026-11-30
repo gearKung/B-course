@@ -1,0 +1,126 @@
+import { nightsLabel } from "@/lib/course/date";
+import type { PlacePhoto } from "@/lib/course/types";
+
+/**
+ * 모두의 코스: 사람들이 올린 코스 + B - Course가 고른 테마 코스(글램핑·크리스마스·연말)를 조회수 순위로 보여 준다.
+ * 화면·서버가 같이 쓰는 모양과 규칙 (저장은 lib/community-store.ts)
+ */
+
+export type CommunityTheme = "date" | "trip" | "christmas" | "glamping" | "anniversary" | "yearend";
+
+export const THEMES: { id: CommunityTheme; label: string; emoji: string }[] = [
+  { id: "date", label: "데이트", emoji: "💑" },
+  { id: "trip", label: "여행·1박", emoji: "🧳" },
+  { id: "christmas", label: "크리스마스", emoji: "🎄" },
+  { id: "glamping", label: "글램핑", emoji: "🏕️" },
+  { id: "anniversary", label: "기념일", emoji: "💐" },
+  { id: "yearend", label: "연말·새해", emoji: "🎆" },
+];
+
+/** 올리는 사람이 고를 수 있는 테마 (연말·새해는 B - Course 추천 코스만) */
+export const USER_THEMES: CommunityTheme[] = ["date", "trip", "christmas", "glamping", "anniversary"];
+
+export const isTheme = (value: unknown): value is CommunityTheme => THEMES.some((t) => t.id === value);
+export const themeOf = (id: CommunityTheme) => THEMES.find((t) => t.id === id) ?? THEMES[0];
+
+/** 게시판 한 칸 */
+export type CommunityItem = {
+  id: string;
+  /** user: 사람들이 올린 코스 / pick: B - Course가 고른 테마 코스 (글램핑·크리스마스 페이지로 간다) */
+  kind: "user" | "pick";
+  title: string;
+  /** 올린 사람 (없으면 익명) */
+  nickname: string | null;
+  theme: CommunityTheme;
+  /** "성수·서울숲", "가평" */
+  area: string;
+  /** 앞쪽 장소 이름 몇 개 */
+  places: string[];
+  placeCount: number;
+  nights: number;
+  views: number;
+  /** 올린 시각 (ms). 테마 코스는 없음 */
+  createdAt: number | null;
+  href: string;
+  cover: PlacePhoto | null;
+};
+
+export const TITLE_MAX = 30;
+export const NICKNAME_MAX = 10;
+/** 순위에 보일 개수 */
+export const BOARD_SIZE = 60;
+
+/** 앞뒤 공백·줄바꿈을 정리하고 길이를 자른다 */
+export function cleanText(value: unknown, max: number) {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+/**
+ * 올리면 안 되는 글: 주소(광고)·전화번호·욕설.
+ * 누구나 올리는 곳이라 최소한만 자동으로 막고, 나머지는 신고(3명이면 숨김)로 거른다
+ */
+const BLOCKED = [
+  /https?:|www\.|\.(com|net|kr|io|me|ly|gg)\b/i,
+  /0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/,
+  /카톡\s*(아이디|id)|오픈\s*채팅|텔레그램/i,
+  /시발|씨발|ㅅㅂ|병신|ㅂㅅ|좆|존나|개새|미친년|미친놈|썅|섹스|야동|성인|도박|토토|카지노|대출/,
+];
+
+export function isBlockedText(text: string) {
+  const compact = text.replace(/\s+/g, "");
+  return BLOCKED.some((re) => re.test(text) || re.test(compact));
+}
+
+/** "성수·서울숲 · 4곳 · 당일" */
+export function itemMeta(item: Pick<CommunityItem, "area" | "placeCount" | "nights">) {
+  return [item.area, item.placeCount ? `${item.placeCount}곳` : null, nightsLabel(item.nights)].filter(Boolean).join(" · ");
+}
+
+/** 조회수 "1.2만" */
+export function formatViews(views: number) {
+  if (views >= 10000) return `${(views / 10000).toFixed(views >= 100000 ? 0 : 1).replace(/\.0$/, "")}만`;
+  return views.toLocaleString("ko-KR");
+}
+
+/** 올린 지 얼마나 됐는지 "방금", "3시간 전", "2일 전", "11월 3일" */
+export function timeAgo(at: number, now = Date.now()) {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return "방금";
+  if (minutes < 60) return `${minutes}분 전`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}시간 전`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}일 전`;
+  const d = new Date(at + 9 * 3_600_000);
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
+}
+
+/** 내가 올린 코스 (이 브라우저). 지우기 열쇠를 같이 보관한다 */
+export const MY_POSTS_KEY = "bcourse:my-posts:v1";
+export type MyPost = { id: string; token: string; title: string; at: number };
+
+export function readMyPosts(): MyPost[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(MY_POSTS_KEY) ?? "[]") as MyPost[];
+    return Array.isArray(list) ? list.filter((p) => typeof p?.id === "string" && typeof p?.token === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeMyPosts(list: MyPost[]) {
+  try {
+    localStorage.setItem(MY_POSTS_KEY, JSON.stringify(list.slice(0, 50)));
+  } catch {
+    // 저장 못 해도 올리기는 된다 (지우기만 못 함)
+  }
+}
+
+/** 방금 올린 코스를 "내가 올린 코스"에 (지우기 열쇠와 함께) */
+export function rememberMyPost(id: string, token: string, title: string) {
+  writeMyPosts([{ id, token, title, at: Date.now() }, ...readMyPosts().filter((p) => p.id !== id)]);
+}

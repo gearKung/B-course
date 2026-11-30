@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import ScheduleList from "@/components/course/ScheduleList";
+import CourseView from "@/components/course/CourseView";
+import { badge, btn, card, sectionDesc, sectionTitle } from "@/components/ui/toss";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { logEvent, type AnalyticsEvent } from "@/lib/analytics";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
-import { buildSchedule } from "@/lib/course/schedule";
 import { encodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { CourseSnapshot, Place, PlacePhoto } from "@/lib/course/types";
 
@@ -28,9 +28,8 @@ const COPY: Record<
     spotEmoji: string;
     spotLink: string;
     dinnerTitle: (keyword: string) => string;
-    /** 코스 상자 테두리 / 배지 / 고른 카드 테두리 / 고른 카드 글자 (Tailwind가 찾을 수 있게 통째로 적는다) */
-    ring: string;
-    badgeClass: string;
+    /** 배지 색 / 고른 카드 테두리 / 고른 카드 글자 (Tailwind가 찾을 수 있게 통째로 적는다) */
+    badgeTone: "red" | "blue";
     selectedRing: string;
     selectedText: string;
   }
@@ -46,8 +45,7 @@ const COPY: Record<
     spotEmoji: "🎄",
     spotLink: "점등 기간·운영 시간 ↗",
     dinnerTitle: (kw) => `🍷 ${kw} 크리스마스 디너 레스토랑`,
-    ring: "ring-danger/20",
-    badgeClass: "bg-danger/10 text-danger",
+    badgeTone: "red",
     selectedRing: "ring-danger",
     selectedText: "text-danger",
   },
@@ -65,8 +63,7 @@ const COPY: Record<
     spotEmoji: "🎆",
     spotLink: "행사·운영 시간 확인 ↗",
     dinnerTitle: (kw) => `🍷 ${kw} 연말 디너 레스토랑`,
-    ring: "ring-brand/20",
-    badgeClass: "bg-brand-soft text-brand",
+    badgeTone: "blue",
     selectedRing: "ring-brand",
     selectedText: "text-brand",
   },
@@ -107,7 +104,6 @@ export default function SeasonPlanner({ variant, areaId, keyword, spots, dinner,
   // 해돋이 코스가 없는 명소를 고르면 저녁 코스로
   const shownMode: Mode = mode === "morning" && morning ? "morning" : "evening";
   const course = shownMode === "morning" ? morning : courses[selected];
-  const schedule = useMemo(() => (course?.startTime ? buildSchedule(course.stops, course.startTime, course.travelPref ?? "transit") : null), [course]);
   const coursePath = useMemo(() => (course ? `/?${SHARE_PARAM}=${encodeCourse(course)}` : null), [course]);
 
   function pick(index: number) {
@@ -118,13 +114,17 @@ export default function SeasonPlanner({ variant, areaId, keyword, spots, dinner,
 
   return (
     <>
-      {spot && course && schedule && (
-        <div ref={courseRef} className={`flex scroll-mt-20 flex-col gap-4 rounded-2xl p-4 ring-2 ${copy.ring} sm:p-5`}>
-          <div className="flex flex-col gap-1.5">
-            <span className={`w-fit rounded-full px-2.5 py-0.5 text-xs font-bold ${copy.badgeClass}`}>{copy.badge(spot.name)}</span>
-            <h3 className="text-[17px] font-bold leading-snug text-ink">{copy.title(keyword, shownMode)}</h3>
-            <p className="text-[13px] leading-5 text-ink-muted">{copy.desc(shownMode)}</p>
-          </div>
+      {spot && course && (
+        <div ref={courseRef} className="scroll-mt-20">
+          <CourseView
+            key={`${spot.id}-${shownMode}`}
+            course={course}
+            photos={photos}
+            header={
+              <>
+                <span className={badge(copy.badgeTone)}>{copy.badge(spot.name)}</span>
+                <h3 className={sectionTitle}>{copy.title(keyword, shownMode)}</h3>
+                <p className={sectionDesc}>{copy.desc(shownMode)}</p>
           {morning && (
             <div role="group" aria-label="코스 시간 고르기" className="flex w-fit gap-1 rounded-full bg-surface p-1">
               {(
@@ -147,31 +147,32 @@ export default function SeasonPlanner({ variant, areaId, keyword, spots, dinner,
               ))}
             </div>
           )}
-          <ScheduleList schedule={schedule} photos={photos} />
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {coursePath && (
-              <Link
-                href={coursePath}
-                onClick={() => logEvent(copy.startEvent, { area: areaId, rank: selected + 1, mode: shownMode })}
-                className="flex items-center justify-center rounded-2xl bg-brand px-6 py-3.5 text-[15px] font-bold text-white transition-colors hover:bg-brand-strong"
-              >
-                이 코스로 시작하기 →
-              </Link>
-            )}
-            <a
-              href={`#spots-${areaId}`}
-              className="flex items-center justify-center rounded-2xl bg-surface px-5 py-3.5 text-[15px] font-bold text-ink-sub transition-colors hover:bg-brand-soft hover:text-brand"
-            >
-              다른 명소 고르기 ↓
-            </a>
-          </div>
-          <p className="text-xs text-ink-muted">이동 시간은 대중교통 기준 예상치예요. 코스로 시작하면 장소를 바꾸거나 더할 수 있어요.</p>
+              </>
+            }
+            actions={
+              <>
+                {coursePath && (
+                  <Link
+                    href={coursePath}
+                    onClick={() => logEvent(copy.startEvent, { area: areaId, rank: selected + 1, mode: shownMode })}
+                    className={btn("primary", "lg", "sm:flex-1")}
+                  >
+                    이 코스로 시작하기 →
+                  </Link>
+                )}
+                <a href={`#spots-${areaId}`} className={btn("gray", "lg")}>
+                  다른 명소 고르기 ↓
+                </a>
+              </>
+            }
+            footnote="이동 시간은 대중교통 기준 예상치예요. 코스로 시작하면 장소를 바꾸거나 더할 수 있어요."
+          />
         </div>
       )}
 
       {spots.length > 0 && (
-        <div id={`spots-${areaId}`} className="flex scroll-mt-20 flex-col gap-2">
-          <h3 className="text-[15px] font-bold text-ink">{copy.spotsTitle(keyword)}</h3>
+        <div id={`spots-${areaId}`} className={`${card} scroll-mt-20`}>
+          <h3 className={sectionTitle}>{copy.spotsTitle(keyword)}</h3>
           <ol className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
             {spots.map((p, i) => (
               <li key={p.id}>
@@ -183,8 +184,8 @@ export default function SeasonPlanner({ variant, areaId, keyword, spots, dinner,
       )}
 
       {dinner.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-[15px] font-bold text-ink">{copy.dinnerTitle(keyword)}</h3>
+        <div className={card}>
+          <h3 className={sectionTitle}>{copy.dinnerTitle(keyword)}</h3>
           <ol className="grid gap-2 sm:grid-cols-2">
             {dinner.map((p, i) => (
               <li key={p.id}>

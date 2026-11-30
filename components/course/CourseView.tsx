@@ -1,0 +1,242 @@
+"use client";
+
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import NaverMap, { type MapStop } from "@/components/map/NaverMap";
+import NaverPhoto from "@/components/ui/NaverPhoto";
+import { btn } from "@/components/ui/toss";
+import { getCategory } from "@/lib/course/categories";
+import { addDays, shortCourseDate } from "@/lib/course/date";
+import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
+import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
+import { resolveRegionCenter } from "@/lib/course/regions";
+import { buildSchedule, formatClock, legTravel, type ScheduleItem } from "@/lib/course/schedule";
+import type { CourseSnapshot, Place, PlacePhoto, TravelPref } from "@/lib/course/types";
+import { useIsDesktop } from "@/lib/course/use-media";
+
+type Props = {
+  course: CourseSnapshot;
+  /** 장소 옆에 붙일 사진 (장소 id → 사진) */
+  photos?: Record<string, PlacePhoto>;
+  /** 카드 맨 위 (배지·제목·설명) */
+  header?: ReactNode;
+  /** 카드 맨 아래 (이 코스로 시작하기 등) */
+  actions?: ReactNode;
+  /** 맨 아래 작은 안내 */
+  footnote?: ReactNode;
+  /** 코스에 이동 수단이 없을 때 (글램핑은 자차) */
+  defaultPref?: TravelPref;
+  /** 장소 이름 위 작은 글씨 (stop key → "점심", "카페") */
+  stepLabels?: Record<string, string>;
+  /** side: 넓은 화면에선 오른쪽에 지도 고정 / below: 폭이 좁은 페이지(테스트 결과)라 늘 아래에 눌러서 펼치기 */
+  mapLayout?: "side" | "below";
+};
+
+const lastCategory = (p: Place) => p.category.split(" > ").slice(-1)[0];
+
+/** 화면에 보일 때 한 번 true (숨은 탭 안의 지도는 그리지 않는다: 크기가 0이라 깨지고 지도 사용량만 는다) */
+function useSeen<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (seen || !ref.current) return;
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setSeen(true);
+        io.disconnect();
+      }
+    }, { rootMargin: "200px" });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [seen]);
+  return [ref, seen] as const;
+}
+
+/**
+ * 미리 짜 둔 코스를 코스 만들기 화면(내 코스)과 같은 모양으로 보여 준다: 시각 · 번호 · 장소 줄 · 이동 줄 + 오른쪽 지도.
+ * 글램핑·크리스마스·연말·데이트 유형 테스트·모두의 코스가 같이 쓴다. 고치려면 "이 코스로 시작하기"로 코스 만들기 화면에 연다
+ */
+export default function CourseView({ course, photos = {}, header, actions, footnote, defaultPref = "transit", stepLabels = {}, mapLayout = "side" }: Props) {
+  const pref = course.travelPref ?? defaultPref;
+  const schedule = useMemo(() => (course.startTime ? buildSchedule(course.stops, course.startTime, pref) : null), [course, pref]);
+  const itemByKey = useMemo(() => new Map<string, ScheduleItem>(schedule?.items.map((it) => [it.stop.key, it]) ?? []), [schedule]);
+  const filled = course.stops.filter((s): s is typeof s & { place: Place } => s.place !== null);
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [openPlanB, setOpenPlanB] = useState<string | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const isDesktop = useIsDesktop() && mapLayout === "side";
+  const [mapRef, mapSeen] = useSeen<HTMLDivElement>();
+
+  const mapStops: MapStop[] = useMemo(
+    () => filled.map((s, i) => ({ key: s.key, order: i + 1, place: s.place, isAnchor: s.key === course.anchorKey })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [course],
+  );
+  const center = filled[0]?.place ?? resolveRegionCenter("seoul", null);
+  const hasTimes = Boolean(schedule);
+  const indent = hasTimes ? "ml-[74px] sm:ml-[88px]" : "ml-8 sm:ml-10";
+  const dayText = (day: number) => (course.date ? `${day}일차 · ${shortCourseDate(addDays(course.date, day - 1))}` : `${day}일차`);
+
+  function legAfter(i: number) {
+    const here = filled[i];
+    const next = filled[i + 1];
+    if (!here || !next) return null;
+    const scheduled = itemByKey.get(here.key)?.next;
+    if (scheduled) return scheduled;
+    const meters = distanceMeters(here.place, next.place);
+    return { ...legTravel(meters, pref), meters };
+  }
+
+  const map = (className: string) => (
+    <NaverMap className={className} stops={mapStops} focusedKey={focusedKey} onFocus={setFocusedKey} center={center} />
+  );
+
+  return (
+    <div ref={mapRef} className={`flex flex-col gap-3 ${mapLayout === "side" ? "lg:flex-row lg:items-start lg:gap-4" : ""}`}>
+      <section className="min-w-0 flex-1 rounded-card bg-white p-4 shadow-card sm:p-5">
+        {header && <div className="mb-4 flex flex-col gap-1.5">{header}</div>}
+
+        <ol className="flex flex-col">
+          {filled.map((stop, i) => {
+            const item = itemByKey.get(stop.key);
+            const prev = i > 0 ? itemByKey.get(filled[i - 1].key) : undefined;
+            const showDay = Boolean(schedule?.overnight && item && (!prev || prev.day !== item.day));
+            const leg = legAfter(i);
+            const category = getCategory(stop.categoryId);
+            const alternates = stop.alternates ?? [];
+            const photo = photos[stop.place.id];
+            const planBOpen = openPlanB === stop.key;
+            return (
+              <Fragment key={stop.key}>
+                <li className="flex flex-col">
+                  {showDay && item && (
+                    <span
+                      className={`mb-2 w-fit rounded-md px-2 py-[3px] text-xs font-bold ${indent} ${item.day % 2 === 1 ? "bg-brand-soft text-brand-strong" : "bg-ink text-white"} ${
+                        i > 0 ? "mt-2" : ""
+                      }`}
+                    >
+                      {dayText(item.day)}
+                    </span>
+                  )}
+                  <div className="flex items-stretch gap-2 sm:gap-3">
+                    {hasTimes && (
+                      <div className="flex w-[42px] shrink-0 flex-col items-end pt-3 leading-tight sm:w-[50px]">
+                        {item && (
+                          <>
+                            <span className="text-sm font-extrabold text-ink sm:text-base">{formatClock(item.arrive).text}</span>
+                            {!item.overnight && <span className="text-xs text-ink-muted">~{formatClock(item.leave).text}</span>}
+                          </>
+                        )}
+                      </div>
+                    )}
+                    <div className="flex w-6 shrink-0 justify-center pt-3 sm:w-7">
+                      <span className="flex h-6 min-w-6 items-center justify-center whitespace-nowrap rounded-full bg-brand px-1.5 text-xs font-extrabold text-white sm:h-7 sm:min-w-7 sm:text-[13px]">
+                        {i + 1}
+                      </span>
+                    </div>
+                    <div
+                      className={`flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors sm:px-4 sm:py-3 ${
+                        item?.overnight ? "bg-[#eef6ff] ring-1 ring-[#cfe3fb]" : "bg-surface-soft"
+                      } ${focusedKey === stop.key ? "ring-2 ring-brand/60" : ""}`}
+                    >
+                      {photo && <NaverPhoto photo={photo} alt={stop.place.name} className="h-12 w-12 shrink-0 rounded-xl sm:h-14 sm:w-14" />}
+                      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                        {stepLabels[stop.key] && <span className="-mb-1 text-xs font-bold text-brand">{stepLabels[stop.key]}</span>}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFocusedKey(stop.key);
+                            if (!isDesktop) setMapOpen(true);
+                          }}
+                          className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-left"
+                        >
+                          <span className="text-[15px] font-extrabold text-ink sm:text-base">
+                            {item?.overnight && "🏕️ "}
+                            {stop.place.name}
+                          </span>
+                          <span className="text-xs text-ink-muted">{category ? category.label : lastCategory(stop.place)}</span>
+                        </button>
+                        {item?.overnight && (
+                          <span className="text-[13px] font-semibold text-brand-strong">
+                            입실 {item.overnight.checkIn} · 다음 날 {item.overnight.checkOut} 퇴실
+                          </span>
+                        )}
+                        {stop.memo && <span className="text-[13px] text-ink-sub">📝 {stop.memo}</span>}
+                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                          {alternates.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setOpenPlanB(planBOpen ? null : stop.key)}
+                              aria-expanded={planBOpen}
+                              className="h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
+                            >
+                              Plan B {alternates.length}곳 {planBOpen ? "▾" : "▸"}
+                            </button>
+                          )}
+                          <a href={naverPlaceSearchUrl(stop.place)} target="_blank" rel="noopener noreferrer" className="font-bold text-[#00843d] hover:underline">
+                            {item?.overnight ? "사진·가격·예약 확인 ↗" : "영업·웨이팅 확인 ↗"}
+                          </a>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  {planBOpen && (
+                    <ul className={`mt-2 flex flex-col gap-1.5 rounded-2xl border border-line-soft bg-white p-2.5 ${indent}`}>
+                      <li className="px-1 text-xs font-extrabold text-ink-sub">Plan B · 웨이팅·만석이면 여기로</li>
+                      {alternates.map((alt) => (
+                        <li key={alt.id}>
+                          <a
+                            href={naverPlaceSearchUrl(alt)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex flex-wrap items-baseline gap-x-2 rounded-xl bg-surface-soft px-2.5 py-2 hover:bg-brand-soft/60"
+                          >
+                            <span className="text-[13px] font-bold text-ink">{alt.name} ↗</span>
+                            <span className="text-[11px] text-ink-muted">
+                              {lastCategory(alt)} · {formatDistance(distanceMeters(stop.place, alt))}
+                            </span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+                {leg && (
+                  <li className="flex items-center gap-2 py-1.5 sm:gap-3" aria-label={`${i + 1}번에서 ${i + 2}번까지 이동`}>
+                    {hasTimes && <span className="w-[42px] shrink-0 sm:w-[50px]" />}
+                    <span className="flex w-6 shrink-0 justify-center sm:w-7">
+                      <span className="h-7 border-l-2 border-dotted border-line" />
+                    </span>
+                    <span className="min-w-0 truncate text-[13px] text-ink-sub">
+                      {TRAVEL_LABELS[leg.mode].icon} {TRAVEL_LABELS[leg.mode].label} {formatMinutes(leg.minutes)} · {formatDistance(leg.meters)}
+                    </span>
+                  </li>
+                )}
+              </Fragment>
+            );
+          })}
+        </ol>
+
+        {actions && <div className="mt-5 flex flex-col gap-2 border-t border-line-soft pt-4 sm:flex-row">{actions}</div>}
+        {footnote && <p className="mt-3 text-xs text-ink-muted">{footnote}</p>}
+      </section>
+
+      {/* 컴퓨터: 오른쪽에 지도 고정 / 휴대폰: 눌러서 펼치기 (화면이 보일 때만 지도를 그린다) */}
+      {isDesktop ? (
+        <aside aria-label="코스 지도" className="sticky top-20 w-[380px] shrink-0 overflow-hidden rounded-card bg-white shadow-card">
+          {mapSeen ? map("h-[520px]") : <div className="h-[520px] bg-surface" />}
+        </aside>
+      ) : mapOpen ? (
+        <section className="relative overflow-hidden rounded-card bg-white shadow-card">
+          {map("h-80")}
+          <button type="button" onClick={() => setMapOpen(false)} className={btn("gray", "sm", "absolute left-3 top-3 z-10 h-8 bg-white/95 shadow-sm")}>
+            지도 접기
+          </button>
+        </section>
+      ) : (
+        <button type="button" onClick={() => setMapOpen(true)} className={btn("gray", "lg", "w-full bg-white shadow-card hover:text-brand")}>
+          🗺️ 지도에서 코스 보기
+        </button>
+      )}
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatCourseDate } from "@/lib/course/date";
+import { formatCourseRange, nightsLabel } from "@/lib/course/date";
 import { MAX_WAYPOINTS } from "@/lib/course/naver-links";
 import { droppedWaypoints, openNaverRoute } from "@/lib/course/open-route";
 import { filledStops } from "@/lib/course/reducer";
@@ -68,8 +68,10 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
       const time = schedule?.items[i] ? `${formatClock(schedule.items[i].arrive).text} ` : "";
       return `${time}${i + 1}. ${place.name}${planB}`;
     });
-    // 날짜를 골랐으면 제목 아래에 "12월 7일(월)"
-    const when = state.date ? `\n${formatCourseDate(state.date)}` : "";
+    // 날짜를 골랐으면 제목 아래에 "12월 7일(월)" / "12월 24일(목) ~ 12월 26일(토) · 2박 3일"
+    const nights = Math.max(state.nights, schedule?.nights ?? 0);
+    const days = nights > 0 ? nightsLabel(nights) : null;
+    const when = state.date ? `\n${[formatCourseRange(state.date, nights), days].filter(Boolean).join(" · ")}` : days ? `\n${days}` : "";
     return { url, long, title, text: `${title}${when}\n${lines.join("\n")}` };
   }
 

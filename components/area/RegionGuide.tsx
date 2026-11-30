@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import CourseView from "@/components/course/CourseView";
 import AdUnit from "@/components/ui/AdUnit";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { largerThumbnail } from "@/lib/course/photo-url";
 import { formatRecentPosts } from "@/lib/course/format";
-import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
-import { formatClock } from "@/lib/course/schedule";
 import { buildSampleCourse, type SampleCourse } from "@/lib/sample-course";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import { PROVINCES } from "@/lib/course/regions";
@@ -26,6 +25,7 @@ import { glampingAreaFor, hasGlampingIn } from "@/lib/glamping";
 import { seasonLinks } from "@/lib/season-links";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 import { isWinter, kstMonth } from "@/lib/kst-date";
+import { badge, btn, card, pageDesc, pageTitle, sectionTitle as sectionTitleUi } from "@/components/ui/toss";
 
 /** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한곳", "서울 야경 명소") — 사람들이 치는 그대로 */
 const SECTION_LABEL: Record<string, string> = {
@@ -151,54 +151,25 @@ function jsonLd(ref: RegionRef, sections: GuideSection[]) {
   ];
 }
 
-/** 인기 순위로 자동으로 묶은 반나절 코스 예시 (시간표 + Plan B + 그대로 열기) */
-function SampleCourseCard({ name, sample, winter }: { name: string; sample: SampleCourse; winter: boolean }) {
+/** 인기 순위로 자동으로 묶은 반나절 코스 예시 (코스 만들기 화면과 같은 시간표 + 지도 + 그대로 열기) */
+function SampleCourseCard({ name, sample }: { name: string; sample: SampleCourse }) {
+  const labels = Object.fromEntries(sample.schedule.items.map((item, i) => [item.stop.key, sample.labels[i]]));
   return (
-    <section className="flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-bold text-ink">🗓️ {name} 데이트 코스 예시 (반나절)</h2>
-        <p className="text-[13px] text-ink-muted">위 인기 순위에서 서로 가까운 곳끼리 묶었어요. 열어서 장소를 바꾸거나 시간을 고칠 수 있어요.</p>
-      </div>
-      <ol className="flex flex-col">
-        {sample.schedule.items.map((item, i) => {
-          const alt = item.stop.alternates?.[0];
-          return (
-            <li key={item.stop.key} className="flex gap-3">
-              <div className="flex w-14 shrink-0 flex-col items-end pt-0.5">
-                <span className="text-sm font-extrabold tabular-nums text-ink">{formatClock(item.arrive).text}</span>
-              </div>
-              <div className="flex flex-col items-center">
-                <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-brand" />
-                {item.next && <span className="w-px flex-1 bg-line" />}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5 pb-4">
-                <span className="text-xs font-bold text-brand">{sample.labels[i]}</span>
-                <span className="truncate text-[15px] font-bold text-ink">{item.stop.place.name}</span>
-                <span className="truncate text-xs text-ink-muted">
-                  {item.stop.place.category.split(" > ").slice(-1)[0]} · {shortAddress(item.stop.place.address)} · {formatMinutes(item.stay)} 머무르기
-                </span>
-                {alt && (
-                  <span className="text-xs text-ink-sub">
-                    {winter ? "🧣 추우면" : "☔ 비 오면"} Plan B: {alt.name}
-                  </span>
-                )}
-                {item.next && (
-                  <span className="mt-1.5 w-fit rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink-sub">
-                    {TRAVEL_LABELS[item.next.mode].icon} {TRAVEL_LABELS[item.next.mode].label} {formatMinutes(item.next.minutes)}
-                  </span>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-      <Link
-        href={sample.href}
-        className="flex h-12 w-full items-center justify-center rounded-2xl bg-brand-soft text-[15px] font-bold text-brand transition-colors hover:bg-brand hover:text-white sm:w-fit sm:px-6"
-      >
-        이 코스 그대로 열어서 고치기 →
-      </Link>
-    </section>
+    <CourseView
+      course={sample.snapshot}
+      stepLabels={labels}
+      header={
+        <>
+          <h2 className={sectionTitleUi}>🗓️ {name} 데이트 코스 예시 (반나절)</h2>
+          <p className="text-[13px] text-ink-muted">위 인기 순위에서 서로 가까운 곳끼리 묶었어요. 열어서 장소를 바꾸거나 시간을 고칠 수 있어요.</p>
+        </>
+      }
+      actions={
+        <Link href={sample.href} className={btn("primary", "lg", "w-full sm:w-fit sm:px-6")}>
+          이 코스 그대로 열어서 고치기 →
+        </Link>
+      }
+    />
   );
 }
 
@@ -253,15 +224,15 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
       </nav>
 
       <header className="flex flex-col gap-4">
-        <span className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">지역별 코스 가이드</span>
-        <h1 className="text-[28px] font-extrabold leading-[1.3] tracking-tight text-ink sm:text-4xl">
+        <span className={badge("blue")}>지역별 코스 가이드</span>
+        <h1 className={pageTitle}>
           {name} 데이트 코스
           <br />
           가볼만한곳 · 맛집 추천
         </h1>
         {/* 동네마다 다른 소개 (lib/region-intros.ts). 같은 틀의 문장만 있으면 검색엔진이 비슷한 페이지로 본다 */}
         {intro && <p className="max-w-2xl text-base leading-7 text-ink">{intro}</p>}
-        <p className="max-w-2xl text-base leading-7 text-ink-sub">
+        <p className={pageDesc}>
           {intro ? (
             <>
               네이버 리뷰가 많은 {kinds} {indoorReason(winter)} 가기 좋은 전시·박물관 같은 실내 데이트 장소를 모아 뒀어요.
@@ -277,7 +248,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
         </p>
         <Link
           href={regionStartPath(region)}
-          className="flex h-14 w-full items-center justify-center rounded-2xl bg-brand text-base font-bold text-white transition-colors hover:bg-brand-strong sm:w-fit sm:px-8"
+          className={btn("primary", "xl", "w-full sm:w-fit sm:px-8")}
         >
           {name}에서 코스 만들기 →
         </Link>
@@ -324,9 +295,9 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
         <p className="rounded-card bg-white p-5 text-sm text-ink-muted shadow-card">장소 정보를 불러오지 못했어요. 잠시 후 다시 확인해주세요.</p>
       ) : (
         sections.map((section) => (
-          <section key={section.category.id} className="flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
+          <section key={section.category.id} className={card}>
             <div className="flex flex-col gap-1">
-              <h2 className="text-lg font-bold text-ink">
+              <h2 className={sectionTitleUi}>
                 {section.category.emoji} {sectionTitle(name, section, winter)} 인기 순위
               </h2>
               <p className="text-[13px] text-ink-muted">최근 한 달 블로그 후기 수와 네이버 리뷰 수를 함께 반영한 순위예요.</p>
@@ -379,10 +350,10 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
 
       {sections.length > 0 && <AdUnit />}
 
-      {sample && <SampleCourseCard name={name} sample={sample} winter={winter} />}
+      {sample && <SampleCourseCard name={name} sample={sample} />}
 
-      <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
-        <h2 className="text-lg font-bold text-ink">{name} 코스, 이렇게 짜 보세요</h2>
+      <section className={card}>
+        <h2 className={sectionTitleUi}>{name} 코스, 이렇게 짜 보세요</h2>
         <ol className="flex list-decimal flex-col gap-2 pl-5 text-[15px] leading-7 text-ink-sub">
           <li>꼭 가고 싶은 곳 하나를 메인으로 정해요. 위 순위에서 골라도 좋아요.</li>
           <li>메인 장소 앞뒤로 근처 카페·식당을 붙이면 이동이 짧아져요. 1km 안이면 걸어서 갈 수 있어요.</li>

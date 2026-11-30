@@ -6,6 +6,7 @@ import TestResultCourse from "@/components/test/TestResultCourse";
 import TestShare from "@/components/test/TestShare";
 import { DATE_TYPES, findDateType } from "@/lib/date-test";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
+import { card } from "@/components/ui/toss";
 
 // 유형 8개는 빌드 때 미리 만들고, 그 밖의 주소는 404
 export const dynamicParams = false;
@@ -63,7 +64,7 @@ export default async function TestResultPage({ params }: PageProps<"/test/[type]
 
       <TestResultCourse typeId={type.id} />
 
-      <section className="flex flex-col gap-3 rounded-card bg-white p-5 shadow-card">
+      <section className={card}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-bold text-ink">다른 유형도 구경하기</h2>
           <Link href="/test" className="text-sm font-bold text-brand hover:underline">

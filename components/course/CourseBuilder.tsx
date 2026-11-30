@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import NaverMap, { type MapStop } from "@/components/map/NaverMap";
-import ControlBar from "@/components/course/ControlBar";
+import ControlBar, { type ControlSheet } from "@/components/course/ControlBar";
 import CourseTimeline from "@/components/course/CourseTimeline";
 import PlacePickerSheet from "@/components/course/PlacePickerSheet";
 import PopularPlaces from "@/components/course/PopularPlaces";
 import SavedCourses from "@/components/course/SavedCourses";
 import ShareButtons from "@/components/course/ShareButtons";
+import PublishCourse from "@/components/community/PublishCourse";
 import MyPolls from "@/components/vote/MyPolls";
 import VoteCreator from "@/components/vote/VoteCreator";
 import Sheet from "@/components/ui/Sheet";
@@ -24,6 +25,7 @@ import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 import { logEvent } from "@/lib/analytics";
 import { buildAutoCourse } from "@/lib/course/auto-course";
 import { fillCourse, planFill } from "@/lib/course/fill-course";
+import { sectionTitle } from "@/components/ui/toss";
 
 const FILL_LABEL: Record<string, string> = { lunch: "점심", cafe: "카페", sight: "구경", dinner: "저녁" };
 /** "점심·카페" → "점심·카페를", "구경·저녁" → "구경·저녁을" (마지막 글자 받침에 맞춘 조사) */
@@ -41,6 +43,8 @@ type Props = {
   naverSearchEnabled: boolean;
   /** 친구 투표 저장소가 연결돼 있으면 코스 아래 "친구들과 투표로 정하기"를 보여준다 */
   pollsEnabled?: boolean;
+  /** 저장소가 연결돼 있으면 코스 아래 "모두의 코스에 올리기"를 보여준다 */
+  communityEnabled?: boolean;
   /** ?auto=1 (중간 지점 찾기·크리스마스 등에서 "이 동네로 코스 자동으로 짜기"): 들어오자마자 그 지역 코스를 자동으로 짠다 */
   autoStart?: boolean;
   /** 공유 링크에 쓸 대표 주소 (배포: https://www.bcourse.co.kr) */
@@ -54,7 +58,7 @@ function Card({ title, aside, children, id }: { title: string; aside?: React.Rea
   return (
     <section id={id} className="flex scroll-mt-24 flex-col gap-5 rounded-card bg-white p-5 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h2 className="text-lg font-bold text-ink">{title}</h2>
+        <h2 className={sectionTitle}>{title}</h2>
         {aside}
       </div>
       {children}
@@ -92,7 +96,15 @@ function markAutoBuilt(key: string) {
   }
 }
 
-export default function CourseBuilder({ sharedCourse, initialRegion, naverSearchEnabled, siteUrl, pollsEnabled = false, autoStart = false }: Props) {
+export default function CourseBuilder({
+  sharedCourse,
+  initialRegion,
+  naverSearchEnabled,
+  siteUrl,
+  pollsEnabled = false,
+  communityEnabled = false,
+  autoStart = false,
+}: Props) {
   const router = useRouter();
   /** 자동 짜기 전에 저장 안 된 만들던 코스를 "내 코스"에 보관했는지 (안내용) */
   const [keptDraft, setKeptDraft] = useState(false);
@@ -102,9 +114,9 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
     const base = initialRegion ? { ...initialCourseState, region: initialRegion } : initialCourseState;
     return shared ? courseReducer(base, { type: "load", course: shared }) : base;
   });
-  const { stops, anchorKey, picker, radius, region, title, startTime, date, travelPref } = state;
+  const { stops, anchorKey, picker, radius, region, title, startTime, date, nights, travelPref } = state;
   /** 저장·공유 단위로 묶은 코스 내용 */
-  const snapshot = useMemo(() => ({ title, stops, anchorKey, startTime, date, travelPref }), [title, stops, anchorKey, startTime, date, travelPref]);
+  const snapshot = useMemo(() => ({ title, stops, anchorKey, startTime, date, nights, travelPref }), [title, stops, anchorKey, startTime, date, nights, travelPref]);
 
   /* ---------- 저장: 만들던 코스 자동 저장 + 내 코스 ---------- */
 
@@ -232,6 +244,10 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
 
   const regionCenter = resolveRegionCenter(region.provinceId, region.hotspotId);
   const popularRegion = { ...regionCenter, provinceId: region.provinceId, isHotspot: region.hotspotId !== null };
+  /** 설정 줄에서 열린 시트 (지역·날짜). 동네를 안 고르고 자동 짜기를 누르면 지역 시트부터 연다 */
+  const [sheet, setSheet] = useState<ControlSheet>(null);
+  /** 지역 시트에서 동네를 고르면 바로 자동으로 짜기 (자동 짜기를 눌러서 지역 시트가 열렸을 때) */
+  const autoAfterRegion = useRef(false);
 
   // 빈 코스에서 "코스 자동으로 짜기": 인기 장소로 점심 → 카페 → 산책 → 저녁 시간표를 채운다
   const [autoBuilding, setAutoBuilding] = useState(false);
@@ -271,20 +287,32 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
 
   /** 자동으로 짠 코스를 보고 있는지 (위에 "다른 코스로 다시 짜기"를 띄운다) */
   const [autoBuilt, setAutoBuilt] = useState(false);
-  async function autoBuild() {
+  /** 자동으로 짜기. 동네를 아직 안 골랐으면 지역 시트를 먼저 연다 (시·도 전체로 짜면 장소끼리 너무 멀다) */
+  function requestAutoBuild() {
+    if (region.hotspotId) {
+      void autoBuild();
+      return;
+    }
+    autoAfterRegion.current = true;
+    setSheet("region");
+  }
+
+  async function autoBuild(target = region) {
+    if (!target.hotspotId) return;
+    const center = resolveRegionCenter(target.provinceId, target.hotspotId);
     setAutoBuilding(true);
     setAutoError(null);
     try {
       // 다시 짤 땐 방금 코스와 같은 곳에서 시작하지 않게
       const currentFirst = autoBuilt ? (filledStops(state.stops)[0]?.place.id ?? undefined) : undefined;
-      const course = await buildAutoCourse(popularRegion, { avoidFirst: currentFirst, date });
+      const course = await buildAutoCourse({ ...center, provinceId: target.provinceId, isHotspot: true }, { avoidFirst: currentFirst, date, nights });
       if (!course) {
-        setAutoError("이 지역에선 서로 가까운 장소를 충분히 찾지 못했어요. 세부 지역을 골라 다시 해 보세요.");
+        setAutoError("이 동네에선 서로 가까운 장소를 충분히 찾지 못했어요. 위 🎲로 다른 동네를 골라 다시 해 보세요.");
         return;
       }
       act({ type: "load", course });
       setAutoBuilt(true);
-      logEvent("auto_course", { region: region.hotspotId ?? region.provinceId, again: autoBuilt });
+      logEvent("auto_course", { region: target.hotspotId, again: autoBuilt, nights });
     } catch {
       setAutoError("코스를 짜지 못했어요. 잠시 후 다시 시도해 주세요.");
     } finally {
@@ -344,14 +372,14 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
     };
   }, [showShareBar]);
   const schedule = startTime && hasPlaces ? buildSchedule(stops, startTime, travelPref) : null;
-  // 설정 줄 요약: "3곳 · 총 5.4km · 14:00~18:29" (1박 2일이면 "~ 둘째 날 14:35")
+  // 설정 줄 요약: "3곳 · 총 5.4km · 14:00~18:29" (여러 날이면 "~ 3일차 14:35")
   const summary = hasPlaces
     ? [
         `${filled.length}곳`,
         totalDistance > 0 ? `총 ${formatDistance(totalDistance)}` : null,
         schedule
           ? schedule.overnight
-            ? `${formatClock(schedule.start).text} ~ 둘째 날 ${formatClock(schedule.end).text}`
+            ? `${formatClock(schedule.start).text} ~ ${schedule.nights + 1}일차 ${formatClock(schedule.end).text}`
             : `${formatClock(schedule.start).text}~${formatClock(schedule.end).text}`
           : null,
       ]
@@ -369,10 +397,23 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
           if (time) logEvent("set_start_time");
           act({ type: "setStartTime", time });
         }}
+        onRegionConfirm={() => {
+          if (!autoAfterRegion.current) return;
+          autoAfterRegion.current = false;
+          void autoBuild();
+        }}
         date={date}
-        onDateChange={(next) => {
-          if (next) logEvent("set_course_date");
-          act({ type: "setDate", date: next });
+        nights={nights}
+        scheduledNights={schedule?.nights ?? 0}
+        onDaysChange={(nextDate, nextNights) => {
+          if (nextDate !== date || nextNights !== nights) logEvent("set_course_date", { nights: nextNights });
+          act({ type: "setDays", date: nextDate, nights: nextNights });
+        }}
+        sheet={sheet}
+        onSheetChange={(next) => {
+          // 동네를 고르지 않고 닫으면 자동 짜기도 취소 (고르고 "만나기"를 누르면 onRegionConfirm이 먼저 짠다)
+          if (next === null) autoAfterRegion.current = false;
+          setSheet(next);
         }}
         travelPref={travelPref}
         onTravelPrefChange={(pref) => act({ type: "setTravelPref", pref })}
@@ -401,7 +442,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
                 <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-brand-soft/70 px-3 py-2 text-[13px] text-ink-sub" role="status">
                   ✨ 인기 장소로 자동으로 짠 코스예요. 장소를 바꾸거나 빼도 돼요{pollsEnabled ? ". 아래에서 친구들에게 투표를 보낼 수 있어요." : "."}
                   {keptDraft && " 만들던 코스는 '내 코스'에 보관했어요."}
-                  <button type="button" onClick={autoBuild} disabled={autoBuilding} className="font-bold text-brand hover:underline disabled:opacity-50">
+                  <button type="button" onClick={() => void autoBuild()} disabled={autoBuilding} className="font-bold text-brand hover:underline disabled:opacity-50">
                     {autoBuilding ? "다시 짜는 중…" : "🔀 다른 코스로 다시 짜기"}
                   </button>
                 </p>
@@ -430,10 +471,10 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
                 </p>
               ))
             }
-            onAutoBuild={naverSearchEnabled ? autoBuild : undefined}
+            onAutoBuild={naverSearchEnabled ? requestAutoBuild : undefined}
             autoBuilding={autoBuilding}
             autoError={autoError}
-            regionName={regionCenter.name}
+            regionName={region.hotspotId ? regionCenter.name : undefined}
             // 컴퓨터: 시간표 카드 아래 공유 버튼 / 휴대폰: 화면 아래 고정 막대(아래)
             // 투표 만들기는 휴대폰·컴퓨터 모두 코스 카드 안에
             footer={
@@ -441,6 +482,7 @@ export default function CourseBuilder({ sharedCourse, initialRegion, naverSearch
                 <>
                   {isDesktop && <ShareButtons state={state} siteUrl={siteUrl} variant="inline" />}
                   {pollsEnabled && <VoteCreator state={state} siteUrl={siteUrl} />}
+                  {communityEnabled && <PublishCourse state={state} />}
                 </>
               ) : null
             }
