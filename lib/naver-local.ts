@@ -1,6 +1,6 @@
 import "server-only";
 import { distanceMeters } from "@/lib/course/geo";
-import { inferCategoryId, isRelevantPlace, MORE_KEYWORDS, type Category, type CategoryId } from "@/lib/course/categories";
+import { inferCategoryId, isDateDestination, isRelevantPlace, MORE_KEYWORDS, type Category, type CategoryId } from "@/lib/course/categories";
 import { isInProvince } from "@/lib/course/regions";
 import { placeSearchVolumes } from "@/lib/search-volume";
 import type { Trend } from "@/lib/course/trends";
@@ -727,7 +727,8 @@ export async function searchTrending(
         if (trend.match) return normalize(p.name).includes(normalize(trend.match));
         if (trend.categoryId) return isRelevantPlace(p.category, trend.categoryId, p);
         // 블로그에서 자동으로 찾은 키워드: 카페·식당·바 업종만 (이름에 키워드가 있어도 "알고코딩학원" 같은 곳은 제외)
-        return isFoodPlace(p);
+        // 체인·몰 안 매장도 뺀다 (자동 유행어 "스타벅스"·"두쫀쿠"를 파는 체인점이 요즘 뜨는 곳에 오르지 않게)
+        return isFoodPlace(p) && isDateDestination(p);
       });
     const nearest = limitPerBrand(withinArea(candidates, query).sort((a, b) => a.distance - b.distance));
     const badge = trendBadge(trend);

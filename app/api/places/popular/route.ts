@@ -91,7 +91,7 @@ async function computePopular(provinceId: string, area: string, categoryId: stri
  */
 const KEEP_SECONDS = 30 * 24 * 60 * 60;
 const sharedByCategory = sharedResult({ name: "popular-places-v2", fresh: CATEGORY_TTL, keep: KEEP_SECONDS, compute: computePopular });
-const sharedTrending = sharedResult({ name: "popular-trending-v1", fresh: TRENDING_TTL, keep: KEEP_SECONDS, compute: computePopular });
+const sharedTrending = sharedResult({ name: "popular-trending-v2", fresh: TRENDING_TTL, keep: KEEP_SECONDS, compute: computePopular });
 
 export async function GET(req: NextRequest) {
   const blocked = guardRequest(req, "popular");

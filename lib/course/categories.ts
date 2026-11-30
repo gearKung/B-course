@@ -130,8 +130,13 @@ const isMallWord = (w: string) => /백화점|아울렛|쇼핑몰|스타필드|�
  * (이름 둘째 낱말부터나 주소에 몰 이름이 있으면 매장 안 가게. 노티드 IFC몰점, 와인웍스 더현대서울점 등).
  * 데이트 목적지 자체인 곳(별마당 도서관, 롯데월드타워 전망대 식당)은 이 업종이 아니거나 주소에 몰 이름이 없어 그대로 남는다
  */
+/** 대형 체인 이름인지 ("스타벅스 한국프레스센터점", 자동 유행어 "스타벅스") */
+export function isChainBrand(name: string) {
+  return CHAIN_BRAND.test(name.replace(/\s+/g, ""));
+}
+
 export function isDateDestination(place: { name: string; address: string }) {
-  if (CHAIN_BRAND.test(place.name.replace(/\s+/g, ""))) return false;
+  if (isChainBrand(place.name)) return false;
   const words = [...place.name.split(/\s+/).slice(1), ...place.address.split(/\s+/)];
   return !words.some(isMallWord);
 }

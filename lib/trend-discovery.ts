@@ -1,5 +1,5 @@
 import "server-only";
-import { CATEGORIES } from "@/lib/course/categories";
+import { CATEGORIES, isChainBrand } from "@/lib/course/categories";
 import { PROVINCES } from "@/lib/course/regions";
 import { EXCLUDED_TREND_TERMS } from "@/lib/course/trends";
 import { searchRecentBlogPosts } from "@/lib/naver-local";
@@ -83,6 +83,8 @@ const PLACE_WORDS = new Set([
 function isCandidateWord(word: string) {
   if (!/^[가-힣]{2,8}$/.test(word)) return false;
   if (STOPWORDS.has(word) || PLACE_WORDS.has(word) || EXCLUDED_TREND_TERMS.some((t) => word.includes(t))) return false;
+  // 대형 체인 이름은 유행어가 아니다 (11/30 "🔥 스타벅스"가 떠서 스타벅스 한국프레스센터점이 요즘 뜨는 곳에 올랐다)
+  if (isChainBrand(word)) return false;
   // 동네·역·지점 이름 (성수동, 홍대입구역, 강남점 …)
   if (/(동|역|구|시|군|읍|면|점|로|길)$/.test(word) && word.length <= 4) return false;
   // 동사·형용사 활용형 (먹었는데, 맛있어서, 쫀득한, 세련된, 유행하, 있더라고, 확인해 …)

@@ -1,5 +1,5 @@
 import { buildSampleCourse, DEFAULT_STEPS, type CourseStep } from "@/lib/sample-course";
-import { inferCategoryId, type CategoryId } from "./categories";
+import { inferCategoryId, isDateDestination, type CategoryId } from "./categories";
 import type { CourseSnapshot, LatLng, Place } from "./types";
 
 /**
@@ -51,6 +51,8 @@ export async function buildAutoCourse(region: AutoRegion, options: AutoOptions =
   // 요즘 뜨는 카페는 카페 목록 맨 앞에, 식당은 중간(4번째)에 섞는다.
   // 식당까지 맨 앞에 두면 점심이 늘 유행 식당(오마카세 등)으로 시작해 오히려 단조로워진다
   for (const place of trending) {
+    // 요즘 뜨는 탭엔 오픈런 브랜드(한정선·고디바 롯데백화점 본점)도 보이지만, 코스 장소로는 백화점·몰 안 매장을 넣지 않는다 (교수님 피드백 11/30)
+    if (!isDateDestination(place)) continue;
     const id = inferCategoryId(place.category);
     const list = id === "food" || id === "cafe" ? byCategory[id] : undefined;
     if (!list || list.some((p) => p.id === place.id)) continue;
