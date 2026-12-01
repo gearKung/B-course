@@ -113,7 +113,7 @@ export default function PublishCourse({ state }: { state: CourseState }) {
                   올린 코스 보기
                 </Link>
                 <Link href="/courses" className={btn("gray", "xl", "w-full")}>
-                  인기 코스 둘러보기
+                  모두의 코스 둘러보기
                 </Link>
               </div>
             </div>

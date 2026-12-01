@@ -20,7 +20,7 @@ export default function HomeGuideLinks() {
     .map((p) => ({ id: p.id, name: p.name, spots: p.hotspots.map((h) => ({ id: h.id, name: h.name })) }));
 
   const features: Feature[] = [
-    { href: "/courses", title: "🏆 모두의 인기 코스", desc: "다른 사람들이 짜서 올린 코스를 많이 본 순서로 구경하기" },
+    { href: "/courses", title: "🏆 모두의 코스", desc: "다른 사람들이 짜서 올린 코스를 많이 본 순서로 구경하기" },
     { href: "/test", title: "💘 데이트 유형 테스트", desc: "1분 만에 내 데이트 유형과 딱 맞는 코스 받기" },
     ...(isChristmasSeason()
       ? [{ href: "/christmas", title: "크리스마스 데이트 코스", desc: "트리·일루미네이션 명소와 기념일 레스토랑" }]
