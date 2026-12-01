@@ -111,15 +111,14 @@ export default function ControlBar({
           </span>
           <Chevron />
         </button>
-        {/* 고르기 어려우면 바로 아무 동네나 (시트를 열지 않고) */}
+        {/* 고르기 어려우면 바로 아무 동네나 (시트를 열지 않고). 그림만 있으면 무슨 버튼인지 몰라서 글자로 */}
         <button
           type="button"
           onClick={() => onRegionChange(randomHotspot(region.provinceId, region.hotspotId))}
-          aria-label={`${province.name}에서 아무 동네나 고르기`}
-          title="아무 동네나 고르기"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface text-lg transition-colors hover:bg-line-soft"
+          aria-label={`${province.name}에서 랜덤으로 동네 고르기`}
+          className="flex h-11 shrink-0 items-center justify-center rounded-xl bg-surface px-3.5 text-sm font-bold text-ink-sub transition-colors hover:bg-line-soft hover:text-ink"
         >
-          🎲
+          랜덤 지역
         </button>
       </div>
 
@@ -178,7 +177,7 @@ export default function ControlBar({
 
       {sheet === "region" && (
         <Sheet title="어디서 만나요?" onClose={close}>
-          <p className="-mt-2 mb-4 text-[13px] text-ink-muted">동네를 골라야 그 근처로 코스를 짜 드려요. 고민되면 🎲를 눌러 보세요.</p>
+          <p className="-mt-2 mb-4 text-[13px] text-ink-muted">동네를 골라야 그 근처로 코스를 짜 드려요. 고민되면 &lsquo;랜덤 지역 고르기&rsquo;를 눌러 보세요.</p>
           <RegionPicker value={region} onChange={onRegionChange} />
           <button
             type="button"

@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { Fragment, useState, type ReactNode } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "@/components/ui/icons";
+import { btn } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
 import { getCategory } from "@/lib/course/categories";
 import { addDays, dayNotice, formatCourseDate, nightsLabel, shortCourseDate, todayKst } from "@/lib/course/date";
@@ -127,50 +127,55 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
   }
 
   if (stops.length === 0) {
+    // 빈 코스도 장소를 담은 화면과 같은 모양: 1번 칸이 비어 있고, 눌러서 꼭 가고 싶은 곳 하나를 고른다.
+    // (예전엔 유형 테스트·큰 파란 버튼이 따로 있었는데, 테스트는 상단 메뉴에 있어 빼고 화면을 하나로 맞췄다)
     return (
-      <section id="course" className="scroll-mt-24 rounded-card bg-white p-5 shadow-card">
-        <h2 className="mb-1 text-lg font-extrabold text-ink">내 코스</h2>
-        <p className="mb-4 text-[13px] text-ink-muted">꼭 가고 싶은 곳 하나만 고르면, 그곳을 중심으로 동선과 시간표를 짜 드려요. 링크 하나로 친구에게 보낼 수도 있어요.</p>
+      <section id="course" className="scroll-mt-24 rounded-card bg-white p-4 shadow-card sm:p-5">
+        <div className="mb-3 flex items-center gap-3">
+          <input
+            value={state.title}
+            onChange={(e) => dispatch({ type: "setTitle", title: e.target.value })}
+            placeholder="내 코스"
+            aria-label="코스 이름"
+            maxLength={40}
+            className="min-w-0 flex-1 rounded-lg bg-transparent px-1 py-1 text-lg font-extrabold text-ink outline-none ring-brand placeholder:text-ink focus:bg-surface-soft focus:ring-2"
+          />
+        </div>
+        {dayTip && (
+          <p role="note" className="mb-3 rounded-xl bg-brand-soft/70 px-3 py-2 text-[13px] font-semibold text-ink-sub">
+            📅 {formatCourseDate(date!)} · {dayTip}
+          </p>
+        )}
         {notice}
-        {/*
-          교수님 피드백(11/30) 반영: 예전엔 "자동으로 짜기"가 파란 버튼이라 시선이 무작위 자동 생성으로 먼저 갔다.
-          ① 처음 온 사람: 취향 테스트 → 맞춤 코스 (위쪽 배너는 지나치기 쉬워 코스 칸 첫 선택지로 옮겼다)
-          ② 주 버튼: 꼭 가고 싶은 곳(앵커) 고르기 → 담으면 "이 장소 넣어서 코스 채우기"로 나머지를 근처에서 채운다
-          ③ 고르기 어려운 사람만: 인기 장소로 자동으로 짜기 (작은 글자 버튼)
-        */}
-        <div className="flex flex-col gap-2 sm:gap-3">
-          <Link
-            href="/test"
-            className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#ff5f8f] to-[#3182f6] px-4 py-3.5 text-white shadow-card transition-opacity hover:opacity-95 sm:px-5 sm:py-4"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-lg" aria-hidden="true">
-              💘
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-base font-bold">처음이라면, 1분 데이트 유형 테스트</span>
-              <span className="text-[13px] text-white/85">내 취향을 알려 주면 딱 맞는 코스를 바로 짜 드려요</span>
-            </span>
-            <span className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-sm font-extrabold text-[#ff5f8f]">시작 →</span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => insertAt(0)}
-            className="flex items-center gap-3 rounded-2xl bg-brand px-4 py-3.5 text-left text-white transition-colors hover:bg-brand-strong sm:px-5 sm:py-4"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20" aria-hidden="true">
-              <PlusIcon className="h-5 w-5" />
-            </span>
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-base font-bold">꼭 가고 싶은 곳 하나 고르기</span>
-              <span className="text-[13px] text-white/80">고른 곳을 중심으로 점심·카페·구경·저녁을 근처에서 채워 드려요</span>
-            </span>
-          </button>
-          {onAutoBuild && (
+
+        <ol className="flex flex-col">
+          <li className="flex items-stretch gap-2 sm:gap-3">
+            <div className="flex w-6 shrink-0 justify-center pt-3.5 sm:w-7">
+              <span className="flex h-6 min-w-6 items-center justify-center whitespace-nowrap rounded-full bg-surface px-1.5 text-xs font-extrabold text-ink-muted sm:h-7 sm:min-w-7 sm:text-[13px]">
+                1
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => insertAt(0)}
+              className="group flex min-w-0 flex-1 items-center gap-3 rounded-2xl border-2 border-dashed border-brand/40 bg-brand-soft/30 py-3 pl-3 pr-2.5 text-left transition-colors hover:border-brand hover:bg-brand-soft/70 sm:py-3.5 sm:pl-4 sm:pr-3"
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="text-[15px] font-extrabold text-ink sm:text-base">첫 장소 · 아직 비어있어요</span>
+                <span className="text-[13px] leading-5 text-ink-muted">꼭 가고 싶은 곳 하나를 고르면 근처로 나머지 코스를 채워 드려요</span>
+              </span>
+              <span className={btn("primary", "sm", "pointer-events-none")}>장소 고르기</span>
+            </button>
+          </li>
+        </ol>
+
+        {onAutoBuild && (
+          <div className="ml-8 mt-3 sm:ml-10">
             <button
               type="button"
               onClick={onAutoBuild}
               disabled={autoBuilding}
-              className="self-center py-1 text-[13px] font-semibold text-ink-muted underline-offset-2 transition-colors hover:text-brand hover:underline disabled:opacity-60"
+              className="py-1 text-[13px] font-semibold text-ink-muted underline-offset-2 transition-colors hover:text-brand hover:underline disabled:opacity-60"
             >
               {autoBuilding
                 ? "코스 짜는 중…"
@@ -178,12 +183,12 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                   ? `고르기 어렵다면 ${regionName} 인기 장소로 ${nights > 0 ? `${nightsLabel(nights)} 코스 ` : ""}자동으로 짜기 →`
                   : `고르기 어렵다면 동네 고르고 ${nights > 0 ? `${nightsLabel(nights)} 코스` : "코스"} 자동으로 짜기 →`}
             </button>
-          )}
-        </div>
-        {autoError && (
-          <p role="status" className="mt-2 text-[13px] text-danger">
-            {autoError}
-          </p>
+            {autoError && (
+              <p role="status" className="mt-1 text-[13px] text-danger">
+                {autoError}
+              </p>
+            )}
+          </div>
         )}
       </section>
     );

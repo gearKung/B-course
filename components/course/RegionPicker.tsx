@@ -41,7 +41,7 @@ export default function RegionPicker({ value, onChange }: Props) {
           onClick={() => onChange(randomHotspot(province.id, value.hotspotId))}
           className="inline-flex h-8 items-center gap-1 rounded-full bg-brand-soft px-3 text-[13px] font-bold text-brand-strong transition-colors hover:bg-[#d6e9ff]"
         >
-          🎲 아무 데나 골라 줘
+          랜덤 지역 고르기
         </button>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

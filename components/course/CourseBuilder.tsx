@@ -307,7 +307,7 @@ export default function CourseBuilder({
       const currentFirst = autoBuilt ? (filledStops(state.stops)[0]?.place.id ?? undefined) : undefined;
       const course = await buildAutoCourse({ ...center, provinceId: target.provinceId, isHotspot: true }, { avoidFirst: currentFirst, date, nights });
       if (!course) {
-        setAutoError("이 동네에선 서로 가까운 장소를 충분히 찾지 못했어요. 위 🎲로 다른 동네를 골라 다시 해 보세요.");
+        setAutoError("이 동네에선 서로 가까운 장소를 충분히 찾지 못했어요. 위 '랜덤 지역'으로 다른 동네를 골라 다시 해 보세요.");
         return;
       }
       act({ type: "load", course });
@@ -488,7 +488,8 @@ export default function CourseBuilder({
             }
           />
         </div>
-        {hasPlaces && isDesktop && (
+        {/* 컴퓨터는 빈 코스일 때도 오른쪽에 고른 동네 지도를 띄워 둔다 (장소를 담은 화면과 같은 모양) */}
+        {isDesktop && (
           <aside aria-label="코스 지도" className="sticky top-20 w-[380px] shrink-0 overflow-hidden rounded-card bg-white shadow-card">
             <NaverMap
               className="h-[560px]"

@@ -3,12 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type Item = { href: string; label: string; short?: string; match: (path: string) => boolean; hideOnMobile?: boolean; accent?: boolean };
+type Item = {
+  href: string;
+  label: string;
+  short?: string;
+  match: (path: string) => boolean;
+  hideOnMobile?: boolean;
+  accent?: boolean;
+  /** 다른 메뉴보다 눈에 띄게 (연한 파란 바탕 + 파란 글자) */
+  highlight?: boolean;
+};
 
 const ITEMS: Item[] = [
   // "/#course": 다른 페이지에서 눌러도 홈의 코스 칸으로 간다. 휴대폰은 로고가 홈이라 뺀다
   { href: "/#course", label: "코스 만들기", match: (p) => p === "/", hideOnMobile: true },
-  { href: "/courses", label: "인기 코스", match: (p) => p.startsWith("/courses") || p.startsWith("/glamping") || p === "/christmas" || p === "/yearend" },
+  {
+    href: "/courses",
+    label: "인기 코스",
+    match: (p) => p.startsWith("/courses") || p.startsWith("/glamping") || p === "/christmas" || p === "/yearend",
+    highlight: true,
+  },
   { href: "/midpoint", label: "중간 지점 찾기", short: "중간 찾기", match: (p) => p.startsWith("/midpoint") },
   { href: "/test", label: "💘 테스트", match: (p) => p.startsWith("/test"), accent: true },
 ];
@@ -25,10 +39,21 @@ export default function NavLinks() {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`relative whitespace-nowrap rounded-xl px-2 py-2 text-sm transition-colors hover:bg-surface sm:px-3 sm:text-[15px] ${item.hideOnMobile ? "hidden sm:block" : ""} ${
-              active ? "font-bold text-ink" : item.accent ? "font-bold text-[#ff5f8f]" : "font-semibold text-ink-sub hover:text-ink"
+            className={`relative whitespace-nowrap rounded-xl px-2 py-2 text-sm transition-colors sm:px-3 sm:text-[15px] ${item.hideOnMobile ? "hidden sm:block" : ""} ${
+              item.highlight
+                ? "bg-brand-soft font-bold text-brand-strong hover:bg-[#d6e9ff]"
+                : active
+                  ? "font-bold text-ink hover:bg-surface"
+                  : item.accent
+                    ? "font-bold text-[#ff5f8f] hover:bg-surface"
+                    : "font-semibold text-ink-sub hover:bg-surface hover:text-ink"
             }`}
           >
+            {item.highlight && (
+              <span aria-hidden="true" className="mr-1 hidden sm:inline">
+                🏆
+              </span>
+            )}
             {item.short ? (
               <>
                 <span className="md:hidden">{item.short}</span>
@@ -37,7 +62,12 @@ export default function NavLinks() {
             ) : (
               item.label
             )}
-            {active && <span aria-hidden="true" className="absolute inset-x-2 -bottom-[9px] h-[2px] rounded-full bg-ink sm:-bottom-[13px] sm:inset-x-3" />}
+            {active && (
+              <span
+                aria-hidden="true"
+                className={`absolute inset-x-2 -bottom-[9px] h-[2px] rounded-full sm:-bottom-[13px] sm:inset-x-3 ${item.highlight ? "bg-brand" : "bg-ink"}`}
+              />
+            )}
           </Link>
         );
       })}
