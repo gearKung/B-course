@@ -34,6 +34,7 @@ function guessTheme(state: CourseState, nights: number): CommunityTheme {
   if (places.some((p) => /글램핑|캠핑/.test(p.category))) return "glamping";
   if (nights > 0) return "trip";
   if (state.date && /-12-(2[0-5])$/.test(state.date)) return "christmas";
+  if (state.date && /-(12-(2[6-9]|3[01])|01-01)$/.test(state.date)) return "yearend";
   return "date";
 }
 

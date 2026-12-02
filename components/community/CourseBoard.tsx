@@ -79,7 +79,8 @@ export default function CourseBoard({ picks }: { picks: CommunityItem[] }) {
 
   const loading = !live && !failed;
   const items: CommunityItem[] = [...(live?.posts ?? []), ...picks.map((p) => ({ ...p, views: live?.pickViews[p.id] ?? 0 }))];
-  const themes = THEMES.filter((t) => items.some((i) => i.theme === t.id));
+  // 올리기 창과 같은 테마 목록을 늘 같은 순서로 (코스가 아직 없는 테마도 보인다)
+  const themes = THEMES;
 
   const list = items
     .filter((i) => theme === "all" || i.theme === theme)

@@ -8,17 +8,21 @@ import type { PlacePhoto } from "@/lib/course/types";
 
 export type CommunityTheme = "date" | "trip" | "christmas" | "glamping" | "anniversary" | "yearend";
 
+/**
+ * 테마(카테고리) 목록 하나를 모두의 코스 목록의 거르기 칩과 올리기 창의 테마 고르기가 같이 쓴다
+ * (예전엔 목록은 코스가 있는 테마만, 올리기 창은 연말·새해를 뺀 5개라 서로 달랐다)
+ */
 export const THEMES: { id: CommunityTheme; label: string; emoji: string }[] = [
   { id: "date", label: "데이트", emoji: "💑" },
   { id: "trip", label: "여행·1박", emoji: "🧳" },
   { id: "christmas", label: "크리스마스", emoji: "🎄" },
+  { id: "yearend", label: "연말·새해", emoji: "🎆" },
   { id: "glamping", label: "글램핑", emoji: "🏕️" },
   { id: "anniversary", label: "기념일", emoji: "💐" },
-  { id: "yearend", label: "연말·새해", emoji: "🎆" },
 ];
 
-/** 올리는 사람이 고를 수 있는 테마 (연말·새해는 B - Course 추천 코스만) */
-export const USER_THEMES: CommunityTheme[] = ["date", "trip", "christmas", "glamping", "anniversary"];
+/** 올리는 사람이 고를 수 있는 테마 = 목록에 보이는 테마 전부 */
+export const USER_THEMES: CommunityTheme[] = THEMES.map((t) => t.id);
 
 export const isTheme = (value: unknown): value is CommunityTheme => THEMES.some((t) => t.id === value);
 export const themeOf = (id: CommunityTheme) => THEMES.find((t) => t.id === id) ?? THEMES[0];
