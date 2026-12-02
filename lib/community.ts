@@ -31,8 +31,6 @@ export type CommunityItem = {
   title: string;
   /** 올린 사람 (없으면 익명) */
   nickname: string | null;
-  /** 작성자가 로그인한 곳 (로그인 기능 전에 올린 글·테마 코스는 없음) */
-  provider?: "kakao" | "naver" | null;
   theme: CommunityTheme;
   /** "성수·서울숲", "가평" */
   area: string;
@@ -48,7 +46,27 @@ export type CommunityItem = {
 };
 
 export const TITLE_MAX = 30;
-export const NICKNAME_MAX = 10;
+/** 표시 이름 (모두의 코스 작성자 이름) 길이 */
+export const NICKNAME_MAX = 12;
+export const NICKNAME_MIN = 2;
+
+/** 남을 사칭하는 이름 (사이트·운영자처럼 보이는 이름) */
+const RESERVED_NAME = /b\s*-?\s*course|비\s*코스|운영자|관리자|admin|공식/i;
+
+/** 표시 이름 확인: 문제가 있으면 안내 문구, 괜찮으면 null */
+export function nameProblem(name: string) {
+  if (name.length < NICKNAME_MIN) return `표시 이름을 ${NICKNAME_MIN}글자 이상 적어 주세요`;
+  if (/\*/.test(name)) return "표시 이름에 * 은 쓸 수 없어요";
+  if (RESERVED_NAME.test(name)) return "운영자로 보일 수 있는 이름은 쓸 수 없어요";
+  if (isBlockedText(name)) return "표시 이름에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요";
+  return null;
+}
+
+/** 로그인 닉네임을 표시 이름 기본값으로 쓸 수 있는지 (네이버 "85****"·"네이버 사용자"처럼 가려진 이름은 빈칸으로) */
+export function suggestName(loginNickname: string) {
+  const name = cleanText(loginNickname, NICKNAME_MAX);
+  return /\*/.test(name) || /^(카카오|네이버) 사용자$/.test(name) || nameProblem(name) ? "" : name;
+}
 /** 순위에 보일 개수 */
 export const BOARD_SIZE = 60;
 

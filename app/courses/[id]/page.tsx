@@ -6,8 +6,7 @@ import CourseView from "@/components/course/CourseView";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { badge } from "@/components/ui/toss";
 import { formatViews, itemMeta, themeOf, timeAgo } from "@/lib/community";
-import { ProviderMark } from "@/components/auth/LoginButtons";
-import { getCurrentUser, PROVIDERS } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 import { getPost, isAuthor, isCommunityEnabled, type CommunityPost } from "@/lib/community-store";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import { ogImage, SITE_NAME } from "@/lib/site";
@@ -65,14 +64,8 @@ export default async function CoursePostPage({ params }: PageProps<"/courses/[id
             </span>
             <h1 className="text-[22px] font-bold leading-snug text-ink sm:text-[26px]">{post.title}</h1>
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-sub">
-              {post.author ? (
-                <span className="flex items-center gap-1.5" title={`${PROVIDERS[post.author.provider].label} 로그인`}>
-                  <ProviderMark provider={post.author.provider} />
-                  <b className="font-bold text-ink">{post.author.nickname}</b>
-                </span>
-              ) : (
-                <span>{post.nickname ?? "익명"}</span>
-              )}
+              {/* 작성자 이름만 보여 준다 (카카오·네이버 중 어디로 로그인했는지는 보는 사람에게 필요 없어서 뺐다) */}
+              <b className="font-bold text-ink">{post.author?.nickname ?? post.nickname ?? "익명"}</b>
               <span aria-hidden="true">·</span>
               <span>{itemMeta(post)}</span>
               <span aria-hidden="true">·</span>

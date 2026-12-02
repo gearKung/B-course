@@ -7,7 +7,7 @@ import CoverPicker, { type CoverChoice } from "@/components/community/CoverPicke
 import Sheet from "@/components/ui/Sheet";
 import { btn, chip, sectionDesc } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
-import { themeOf, TITLE_MAX, USER_THEMES, type CommunityTheme } from "@/lib/community";
+import { nameProblem, NICKNAME_MAX, themeOf, TITLE_MAX, USER_THEMES, type CommunityTheme } from "@/lib/community";
 import { nightsLabel } from "@/lib/course/date";
 import { filledStops } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
@@ -15,7 +15,10 @@ import { buildSchedule, isStayStop } from "@/lib/course/schedule";
 import { encodeCourse } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
 
-type Auth = { user: { nickname: string; provider: LoginProvider; providerLabel: string } | null; providers: LoginProvider[] };
+type Auth = {
+  user: { nickname: string; provider: LoginProvider; providerLabel: string; displayName: string | null; suggestedName: string } | null;
+  providers: LoginProvider[];
+};
 
 /** 로그인하고 돌아왔을 때 올리기 창을 바로 다시 연다 (돌아올 주소에 붙는 표시) */
 const RESUME_PARAM = "publish";
@@ -52,6 +55,8 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [auth, setAuth] = useState<Auth | null>(null);
+  /** 표시 이름 (작성자로 보이는 이름). 정해 둔 이름이 있으면 그걸, 처음이면 로그인 닉네임(가려진 이름이면 빈칸) */
+  const [displayName, setDisplayName] = useState("");
   const [theme, setTheme] = useState<CommunityTheme>("date");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,10 +64,17 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
   const [cover, setCover] = useState<CoverChoice | null>(null);
   const [includeMemos, setIncludeMemos] = useState(false);
 
+  // 표시 이름을 적는 동안 바로 알려 준다 (빈칸일 땐 조용히, 올리기 버튼만 막는다)
+  const nameInput = displayName.trim();
+  const nameError = nameInput.length === 0 ? "" : nameProblem(nameInput);
+
   function loadAuth() {
     fetch("/api/auth/me", { cache: "no-store" })
       .then((res) => res.json() as Promise<Auth>)
-      .then((data) => setAuth({ user: data.user ?? null, providers: data.providers ?? [] }))
+      .then((data) => {
+        setAuth({ user: data.user ?? null, providers: data.providers ?? [] });
+        setDisplayName(data.user?.suggestedName ?? "");
+      })
       .catch(() => setAuth({ user: null, providers: [] }));
   }
 
@@ -117,6 +129,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
         body: JSON.stringify({
           course: encodeCourse({ ...state, nights }),
           title,
+          displayName,
           theme,
           region: state.region.hotspotId ? `${state.region.provinceId}.${state.region.hotspotId}` : null,
           includeMemos,
@@ -129,6 +142,8 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
       if (res.status === 401) setAuth((cur) => (cur ? { ...cur, user: null } : cur));
       if (!res.ok || !data.id) throw new Error(data.error ?? "코스를 올리지 못했어요. 잠시 후 다시 시도해 주세요");
       setPostedId(data.id);
+      // 다음에 올릴 때 이 이름이 기본으로
+      setAuth((cur) => (cur?.user ? { ...cur, user: { ...cur.user, displayName: displayName.trim() } } : cur));
       logEvent("community_publish", { places: places.length, theme, nights, cover: cover?.kind ?? "none", memos: includeMemos });
     } catch (err) {
       setError(err instanceof Error ? err.message : "코스를 올리지 못했어요");
@@ -203,17 +218,35 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
                 <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={TITLE_MAX} required minLength={2} className={input} placeholder="예: 성수 비 오는 날 실내 데이트" />
               </label>
               {auth?.user && (
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-soft px-4 py-3 ring-1 ring-inset ring-line-soft">
-                  <span className="flex min-w-0 items-center gap-2 text-sm text-ink-sub">
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="display-name" className="text-sm font-bold text-ink">
+                    표시 이름 <span className="font-normal text-ink-muted">(작성자로 보여요)</span>
+                  </label>
+                  <input
+                    id="display-name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    maxLength={NICKNAME_MAX}
+                    required
+                    className={input}
+                    placeholder="예: 성수데이트러"
+                    aria-describedby="display-name-help"
+                  />
+                  <p id="display-name-help" className={`text-xs leading-5 ${nameError ? "font-semibold text-danger" : "text-ink-muted"}`}>
+                    {nameError ??
+                      (auth.user.displayName
+                        ? "바꾸면 예전에 올린 코스에도 새 이름이 보여요. 같은 이름은 한 사람만 쓸 수 있어요."
+                        : "실명 대신 별명을 써도 돼요. 한 번 정하면 다음부터 자동으로 들어가요. 같은 이름은 한 사람만 쓸 수 있어요.")}
+                  </p>
+                  {/* 어느 계정으로 들어왔는지는 올리는 본인만 본다 (지울 때 같은 계정이 필요해서) */}
+                  <p className="flex items-center gap-1.5 text-xs text-ink-muted">
                     <ProviderMark provider={auth.user.provider} />
-                    <span className="min-w-0 truncate">
-                      작성자 <b className="font-bold text-ink">{auth.user.nickname}</b>
-                      <span className="text-ink-muted"> · {auth.user.providerLabel} 로그인</span>
-                    </span>
-                  </span>
-                  <button type="button" onClick={logout} className="shrink-0 text-[13px] font-medium text-ink-muted hover:text-ink-sub">
-                    로그아웃
-                  </button>
+                    {auth.user.providerLabel} 계정으로 로그인됨
+                    <span aria-hidden="true">·</span>
+                    <button type="button" onClick={logout} className="font-medium underline-offset-2 hover:text-ink-sub hover:underline">
+                      로그아웃
+                    </button>
+                  </p>
                 </div>
               )}
               <div className="flex flex-col gap-2">
@@ -256,14 +289,14 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
                 )}
               </div>
               <p className="text-xs leading-5 text-ink-muted">
-                올린 코스와 사진, 작성자 닉네임은 누구나 볼 수 있어요. 이름·메모에 연락처·주소·광고는 쓸 수 없고, 다른 사람 얼굴이나 남의 사진은 올리지 말아 주세요. 신고가 3번 쌓이면 숨겨지고, 올린 코스는 같은 계정으로 로그인하면 언제든 지울 수 있어요.
+                올린 코스와 사진, 표시 이름은 누구나 볼 수 있어요. 이름·메모에 연락처·주소·광고는 쓸 수 없고, 다른 사람 얼굴이나 남의 사진은 올리지 말아 주세요. 신고가 3번 쌓이면 숨겨지고, 올린 코스는 같은 계정으로 로그인하면 언제든 지울 수 있어요.
               </p>
               {error && (
                 <p role="alert" className="text-sm font-semibold text-danger">
                   {error}
                 </p>
               )}
-              <button type="submit" disabled={busy || title.trim().length < 2} className={btn("primary", "xl", "w-full")}>
+              <button type="submit" disabled={busy || title.trim().length < 2 || !nameInput || Boolean(nameError)} className={btn("primary", "xl", "w-full")}>
                 {busy ? "올리는 중… (장소 사진도 같이 담고 있어요)" : "올리기"}
               </button>
             </form>

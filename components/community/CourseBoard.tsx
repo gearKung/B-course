@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ProviderMark } from "@/components/auth/LoginButtons";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { badge, chip, segment, segmentItem } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
@@ -44,7 +43,6 @@ function Byline({ item }: { item: CommunityItem }) {
     <span className={badge("blue", "py-0.5 text-[11px]")}>B - Course 추천</span>
   ) : (
     <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
-      {item.provider && <ProviderMark provider={item.provider} />}
       <span className="truncate">
         <b className="font-semibold text-ink-sub">{item.nickname ?? "익명"}</b>
         {item.createdAt ? ` · ${timeAgo(item.createdAt)}` : ""}

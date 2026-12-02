@@ -1,7 +1,17 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { Provider, Session } from "@/lib/auth";
-import { BOARD_SIZE, cleanText, isBlockedText, TITLE_MAX, USER_THEMES, type CommunityItem, type CommunityTheme } from "@/lib/community";
+import {
+  BOARD_SIZE,
+  cleanText,
+  isBlockedText,
+  nameProblem,
+  NICKNAME_MAX,
+  TITLE_MAX,
+  USER_THEMES,
+  type CommunityItem,
+  type CommunityTheme,
+} from "@/lib/community";
 import { isStayStop } from "@/lib/course/schedule";
 import { decodeCourse, encodeCourse } from "@/lib/course/share";
 import type { Place, PlacePhoto } from "@/lib/course/types";
@@ -20,7 +30,9 @@ import { findRegion } from "@/lib/region-guide";
  *   cc:seen:{id}:{사람}    → 같은 사람이 하루에 한 번만 조회수를 올리게 (하루 뒤 삭제)
  *   cc:reports:{id}       → 신고한 사람 집합. 3명이면 목록에서 숨긴다
  *   cc:dup:{작성자}:{코스}  → 같은 사람이 똑같은 코스를 또 올리면 처음 올린 글로 (30일)
- * 코스는 카카오·네이버로 로그인한 사람만 올린다 (lib/auth.ts). 글에는 작성자 번호(회원 번호를 바꾼 값)와 로그인 닉네임을 남긴다
+ *   cc:name:{작성자}        → 표시 이름 (모두의 코스 작성자 이름. 바꾸면 예전 글에도 새 이름이 보인다)
+ *   cc:name-owner:{이름}    → 그 표시 이름을 쓰는 작성자 (같은 이름은 한 사람만)
+ * 코스는 카카오·네이버로 로그인한 사람만 올린다 (lib/auth.ts). 글에는 작성자 번호(회원 번호를 바꾼 값)와 올릴 때의 표시 이름을 남긴다
  * "사람"은 IP를 그대로 두지 않고 해시로 줄여서 저장한다
  */
 
@@ -52,6 +64,9 @@ export type CommunityPost = Omit<StoredPost, "ownerHash"> & { views: number };
 
 const POST = (id: string) => `cc:post:${id}`;
 const COVER = (id: string) => `cc:cover:${id}`;
+const NAME = (authorId: string) => `cc:name:${authorId}`;
+/** 같은 이름 판단: 띄어쓰기·대소문자는 무시 ("김 완호" = "김완호") */
+const NAME_OWNER = (name: string) => `cc:name-owner:${name.replace(/\s+/g, "").toLowerCase()}`;
 /** 직접 올리는 대표 사진 최대 크기 (브라우저에서 줄여 보낸 JPEG) */
 const COVER_MAX_BYTES = 320 * 1024;
 const VIEWS = "cc:views";
@@ -92,6 +107,42 @@ function parsePost(raw: unknown): StoredPost | null {
   }
 }
 
+/** 작성자가 정해 둔 표시 이름 (없으면 null) */
+export async function getDisplayName(authorId: string): Promise<string | null> {
+  const [name] = await redis([["GET", NAME(authorId)]]);
+  return typeof name === "string" && name ? name : null;
+}
+
+/** 표시 이름 정하기 (같은 이름은 한 사람만). 다른 사람이 쓰는 이름이면 오류 */
+export async function setDisplayName(authorId: string, raw: unknown): Promise<string> {
+  const name = cleanText(raw, NICKNAME_MAX);
+  const problem = nameProblem(name);
+  if (problem) throw new CommunityError(problem);
+  const current = await getDisplayName(authorId);
+  if (current === name) return name;
+  const [reserved] = await redis([["SET", NAME_OWNER(name), authorId, "NX"]]);
+  if (reserved !== "OK") {
+    const [owner] = await redis([["GET", NAME_OWNER(name)]]);
+    if (owner !== authorId) throw new CommunityError("이미 다른 사람이 쓰는 이름이에요. 다른 이름을 적어 주세요", 409);
+  }
+  // 예전 이름은 다른 사람이 쓸 수 있게 풀어 준다
+  const release = current && NAME_OWNER(current) !== NAME_OWNER(name) ? [["DEL", NAME_OWNER(current)]] : [];
+  await redis([["SET", NAME(authorId), name], ...release]);
+  return name;
+}
+
+/** 글의 작성자 이름을 지금 표시 이름으로 바꿔 준다 (이름을 바꾸면 예전 글에도 새 이름) */
+async function withCurrentNames(posts: StoredPost[]): Promise<StoredPost[]> {
+  const ids = [...new Set(posts.flatMap((p) => (p.author ? [p.author.id] : [])))];
+  if (ids.length === 0) return posts;
+  const [names] = await redis([["MGET", ...ids.map(NAME)]]);
+  const byId = new Map(ids.map((id, i) => [id, (names as unknown[])?.[i]]));
+  return posts.map((p) => {
+    const name = p.author ? byId.get(p.author.id) : null;
+    return typeof name === "string" && name && p.author ? { ...p, nickname: name, author: { ...p.author, nickname: name } } : p;
+  });
+}
+
 function toPublic(post: StoredPost, views: number): CommunityPost {
   const { ownerHash: _owner, ...rest } = post;
   void _owner;
@@ -104,7 +155,6 @@ export function postToItem(post: CommunityPost): CommunityItem {
     kind: "user",
     title: post.title,
     nickname: post.author?.nickname ?? post.nickname,
-    provider: post.author?.provider ?? null,
     theme: post.theme,
     area: post.area,
     places: post.places,
@@ -119,6 +169,8 @@ export function postToItem(post: CommunityPost): CommunityItem {
 
 type CreateInput = {
   course: unknown;
+  /** 작성자 표시 이름 (처음 올릴 때 정하고, 바꾸면 계정에 저장) */
+  displayName?: unknown;
   title: unknown;
   theme: unknown;
   region: unknown;
@@ -155,8 +207,6 @@ export async function createPost(input: CreateInput, session: Session | null): P
   if (!decoded || places.length < 2) throw new CommunityError("장소를 2곳 이상 담은 코스만 올릴 수 있어요");
 
   const title = cleanText(input.title, TITLE_MAX);
-  // 작성자 이름은 로그인한 카카오·네이버 닉네임
-  const nickname = session.nickname;
   if (title.length < 2) throw new CommunityError("코스 이름을 2글자 이상 적어 주세요");
   if (isBlockedText(title)) throw new CommunityError("코스 이름에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요");
 
@@ -166,6 +216,8 @@ export async function createPost(input: CreateInput, session: Session | null): P
     throw new CommunityError("메모에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요. 그 메모를 고치거나 메모 없이 올려 주세요");
   }
   const coverImage = checkCoverImage(input.coverImage);
+  // 작성자 이름 = 표시 이름 (적은 이름을 계정에 저장. 다른 사람이 쓰는 이름이면 여기서 막힌다)
+  const nickname = await setDisplayName(session.id, input.displayName);
   const course = { ...decoded, title, stops: decoded.stops.map((s) => ({ ...s, memo: includeMemos ? s.memo : "" })) };
   const encoded = encodeCourse(course);
   const nights = Math.max(decoded.nights ?? 0, places.filter((p) => isStayStop({ place: p, categoryId: null })).length);
@@ -233,7 +285,9 @@ export async function getPost(id: string): Promise<CommunityPost | null> {
     ["ZSCORE", VIEWS, id],
   ]);
   const post = parsePost(raw);
-  return post && !post.hidden ? toPublic(post, Number(views) || 0) : null;
+  if (!post || post.hidden) return null;
+  const [named] = await withCurrentNames([post]);
+  return toPublic(named, Number(views) || 0);
 }
 
 /** 조회수 +1 (같은 사람은 하루에 한 번). 없는 글이면 null */
@@ -325,9 +379,10 @@ export async function loadBoard(pickIds: string[]): Promise<{ posts: CommunityPo
   const scores = missing.length ? (results[ids.length ? 1 : 0] as unknown[]) : [];
   missing.forEach((id, i) => views.set(id, Number(scores?.[i]) || 0));
 
-  const posts = raws.flatMap((raw) => {
+  const stored = raws.flatMap((raw) => {
     const post = parsePost(raw);
-    return post && !post.hidden ? [toPublic(post, views.get(post.id) ?? 0)] : [];
+    return post && !post.hidden ? [post] : [];
   });
+  const posts = (await withCurrentNames(stored)).map((post) => toPublic(post, views.get(post.id) ?? 0));
   return { posts, pickViews: new Map(pickIds.map((id) => [id, views.get(id) ?? 0])) };
 }
