@@ -51,6 +51,9 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
   // 대표 사진 후보: 코스 장소 (같은 숙소를 두 번 담았으면 한 번만)
   const coverPlaces = [...new Map(places.map((s) => [s.place.id, { place: s.place, categoryId: s.categoryId }])).values()];
   const memoCount = places.filter((s) => s.memo.trim()).length;
+  // 아직 장소를 정하지 않은 칸(☕ 카페 비워 둠, 빈 숙소 칸)이 있으면 완성된 코스가 아니라 올릴 수 없다
+  const unfinished = state.stops.filter((s) => !s.place).length;
+  const blocked = places.length < 2 ? "2곳 이상 담으면 올릴 수 있어요" : unfinished > 0 ? `빈 칸 ${unfinished}개를 채우면 올릴 수 있어요` : null;
   // "12:00~18:36" (여러 날이면 "12:00 ~ 3일차 16:15")
   const timeRange = schedule
     ? schedule.overnight
@@ -108,7 +111,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     // 주소를 읽어야 해서 화면이 뜬 뒤에 연다
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (places.length >= 2) start(result ? (LOGIN_RESULT[result] ?? LOGIN_RESULT.fail) : null);
+    if (!blocked) start(result ? (LOGIN_RESULT[result] ?? LOGIN_RESULT.fail) : null);
     // 처음 한 번만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -168,10 +171,14 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
     <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-line-soft bg-surface-soft p-4 sm:flex-row sm:items-center">
       <div className="flex flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-bold text-ink">🏆 모두의 코스에 올리기</span>
-        <span className={sectionDesc}>다른 사람들이 보고 따라 할 수 있게 공개해요. 많이 볼수록 인기 순위에 올라가요.</span>
+        <span className={sectionDesc}>
+          {unfinished > 0 && places.length >= 2
+            ? "아직 장소를 정하지 않은 칸이 있어요. 모든 칸의 장소를 정한 완성된 코스만 올릴 수 있어요."
+            : "다른 사람들이 보고 따라 할 수 있게 공개해요. 많이 볼수록 인기 순위에 올라가요."}
+        </span>
       </div>
-      <button type="button" onClick={() => start()} disabled={places.length < 2} className={btn("dark", "md", "sm:w-auto")}>
-        {places.length < 2 ? "2곳 이상 담으면 올릴 수 있어요" : "코스 올리기"}
+      <button type="button" onClick={() => start()} disabled={Boolean(blocked)} className={btn("dark", "md", "sm:w-auto")}>
+        {blocked ?? "코스 올리기"}
       </button>
 
       {open && (

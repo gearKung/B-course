@@ -207,6 +207,8 @@ export async function createPost(input: CreateInput, session: Session | null): P
   const decoded = typeof input.course === "string" && input.course.length < 12_000 ? decodeCourse(input.course) : null;
   const places = decoded?.stops.flatMap((s) => (s.place ? [s.place] : [])) ?? [];
   if (!decoded || places.length < 2) throw new CommunityError("장소를 2곳 이상 담은 코스만 올릴 수 있어요");
+  // 완성된 코스만: 장소를 정하지 않은 칸(☕ 카페 비워 둠, 빈 숙소 칸)이 있으면 올릴 수 없다
+  if (decoded.stops.some((s) => !s.place)) throw new CommunityError("아직 장소를 정하지 않은 칸이 있어요. 모든 칸을 채운 뒤 올려 주세요");
 
   const title = cleanText(input.title, TITLE_MAX);
   if (title.length < 2) throw new CommunityError("코스 이름을 2글자 이상 적어 주세요");
