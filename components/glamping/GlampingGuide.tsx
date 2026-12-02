@@ -18,7 +18,7 @@ import {
 } from "@/lib/glamping";
 import { findRegion } from "@/lib/region-guide";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
-import { badge, btn, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
+import { btn, pageBadge, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
 
 export function resolveAreaOrNotFound(id: string) {
   const area = findGlampingArea(id);
@@ -162,7 +162,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
       </nav>
 
       <header className="flex flex-col gap-4">
-        <span className={badge("blue")}>🏕️ 1박 2일 글램핑 가이드</span>
+        <span className={pageBadge("blue")}>🏕️ 1박 2일 글램핑 가이드</span>
         <h1 className={pageTitle}>
           {area.name} {winter ? "겨울 글램핑 추천" : "글램핑 추천"}
           <br />

@@ -8,7 +8,7 @@ import { isCommunityEnabled } from "@/lib/community-store";
 import { findRegion } from "@/lib/region-guide";
 import { isNaverSearchEnabled } from "@/lib/naver-local";
 import { ogImage, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
-import { badge } from "@/components/ui/toss";
+import { pageBadge } from "@/components/ui/toss";
 
 /** 검색엔진에 사이트 이름·대표 주소를 알려 준다 (검색 결과에 "B - Course"로 표시되도록) */
 const WEBSITE_JSON_LD = {
@@ -64,7 +64,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <div className="flex flex-col gap-2">
         {sharedCourse && (
           // 친구가 보낸 링크와 글램핑 추천 코스 둘 다 ?c= 로 들어온다
-          <span className={badge("blue")}>코스 미리보기 · 고쳐서 다시 공유할 수 있어요</span>
+          <span className={pageBadge("blue")}>코스 미리보기 · 고쳐서 다시 공유할 수 있어요</span>
         )}
         <h1 className="text-[22px] font-extrabold leading-snug tracking-tight text-ink sm:text-[26px]">
           {sharedCourse ? sharedCourse.title || "친구가 보낸 코스" : "만날 곳부터 갈 곳까지, 코스로 한 번에"}

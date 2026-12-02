@@ -6,7 +6,7 @@ import AdUnit from "@/components/ui/AdUnit";
 import CoverPhotos from "@/components/ui/CoverPhotos";
 import { getChristmasAreas, type ChristmasArea } from "@/lib/christmas";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
-import { badge, btn, card, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
+import { btn, card, pageBadge, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
 
 // 하루 한 번 네이버에서 다시 찾는다 (lib/christmas.ts의 CHRISTMAS_REVALIDATE와 같게)
 export const revalidate = 86400;
@@ -114,7 +114,7 @@ export default async function ChristmasPage() {
       />
 
       <header className="flex flex-col gap-3">
-        <span className={badge("red")}>
+        <span className={pageBadge("red")}>
           🎄 크리스마스 · 연말 데이트
         </span>
         <h1 className={pageTitle}>

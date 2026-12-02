@@ -26,7 +26,7 @@ import { glampingAreaFor, hasGlampingIn } from "@/lib/glamping";
 import { seasonLinks } from "@/lib/season-links";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 import { isWinter, kstMonth } from "@/lib/kst-date";
-import { badge, btn, card, pageDesc, pageTitle, sectionTitle as sectionTitleUi } from "@/components/ui/toss";
+import { btn, card, pageBadge, pageDesc, pageTitle, sectionTitle as sectionTitleUi } from "@/components/ui/toss";
 
 /** 카테고리별 섹션 제목에 쓰는 검색어형 표현 ("성수 맛집", "성수 가볼만한곳", "서울 야경 명소") — 사람들이 치는 그대로 */
 const SECTION_LABEL: Record<string, string> = {
@@ -226,7 +226,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
       </nav>
 
       <header className="flex flex-col gap-4">
-        <span className={badge("blue")}>지역별 코스 가이드</span>
+        <span className={pageBadge("blue")}>지역별 코스 가이드</span>
         <h1 className={pageTitle}>
           {name} 데이트 코스
           <br />

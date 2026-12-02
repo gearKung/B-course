@@ -6,7 +6,9 @@ import CourseView from "@/components/course/CourseView";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { badge } from "@/components/ui/toss";
 import { formatViews, itemMeta, themeOf, timeAgo } from "@/lib/community";
-import { getPost, isCommunityEnabled, type CommunityPost } from "@/lib/community-store";
+import { ProviderMark } from "@/components/auth/LoginButtons";
+import { getCurrentUser, PROVIDERS } from "@/lib/auth";
+import { getPost, isAuthor, isCommunityEnabled, type CommunityPost } from "@/lib/community-store";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import { ogImage, SITE_NAME } from "@/lib/site";
 
@@ -37,6 +39,8 @@ export default async function CoursePostPage({ params }: PageProps<"/courses/[id
   const course = post ? decodeCourse(post.course) : null;
   if (!post || !course) notFound();
   const theme = themeOf(post.theme);
+  // 로그인한 사람이 이 글을 올렸으면 "내가 올린 코스 지우기"를 보여 준다
+  const mine = isAuthor(post, await getCurrentUser());
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pt-6 sm:px-6 sm:pt-8">
@@ -60,15 +64,26 @@ export default async function CoursePostPage({ params }: PageProps<"/courses/[id
               <span className={badge("gray")}>조회 {formatViews(post.views)}</span>
             </span>
             <h1 className="text-[22px] font-bold leading-snug text-ink sm:text-[26px]">{post.title}</h1>
-            <p className="text-[13px] text-ink-sub">
-              {itemMeta(post)} · {post.nickname ?? "익명"} · {timeAgo(post.createdAt)}
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-sub">
+              {post.author ? (
+                <span className="flex items-center gap-1.5" title={`${PROVIDERS[post.author.provider].label} 로그인`}>
+                  <ProviderMark provider={post.author.provider} />
+                  <b className="font-bold text-ink">{post.author.nickname}</b>
+                </span>
+              ) : (
+                <span>{post.nickname ?? "익명"}</span>
+              )}
+              <span aria-hidden="true">·</span>
+              <span>{itemMeta(post)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{timeAgo(post.createdAt)}</span>
             </p>
           </>
         }
         actions={<PostButtons startHref={`/?${SHARE_PARAM}=${post.course}`} />}
         footnote="이동 시간은 거리로 계산한 예상치예요. 시작하면 장소를 바꾸거나 더해서 내 코스로 만들 수 있어요."
       />
-      <PostManage id={post.id} />
+      <PostManage id={post.id} isAuthor={mine} />
     </main>
   );
 }

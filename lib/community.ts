@@ -31,6 +31,8 @@ export type CommunityItem = {
   title: string;
   /** 올린 사람 (없으면 익명) */
   nickname: string | null;
+  /** 작성자가 로그인한 곳 (로그인 기능 전에 올린 글·테마 코스는 없음) */
+  provider?: "kakao" | "naver" | null;
   theme: CommunityTheme;
   /** "성수·서울숲", "가평" */
   area: string;

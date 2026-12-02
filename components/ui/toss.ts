@@ -45,9 +45,16 @@ const BADGE: Record<BadgeTone, string> = {
   orange: "bg-[#fff3e0] text-[#c25e00]",
 };
 
+const BADGE_BASE = "inline-flex w-fit shrink-0 items-center gap-1 font-bold";
+
 /** 작은 꼬리표 (토스처럼 둥근 네모) */
 export function badge(tone: BadgeTone = "blue", extra = "") {
-  return `inline-flex w-fit shrink-0 items-center gap-1 rounded-md px-2 py-[3px] text-xs font-bold ${BADGE[tone]} ${extra}`;
+  return `${BADGE_BASE} rounded-md px-2 py-[3px] text-xs ${BADGE[tone]} ${extra}`;
+}
+
+/** 페이지 맨 위 제목 위의 꼬리표 ("🏆 모두의 코스"). 작은 꼬리표는 큰 제목 옆에서 너무 작아 보여 따로 키웠다 */
+export function pageBadge(tone: BadgeTone = "blue") {
+  return `${BADGE_BASE} rounded-lg px-3 py-1.5 text-sm sm:text-[15px] ${BADGE[tone]}`;
 }
 
 /** 고르는 칩 (지역·날짜·조건). 고르면 진한 바탕 */

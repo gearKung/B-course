@@ -6,7 +6,7 @@ import AdUnit from "@/components/ui/AdUnit";
 import CoverPhotos from "@/components/ui/CoverPhotos";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 import { getYearEndAreas, type YearEndArea } from "@/lib/yearend";
-import { badge, btn, card, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
+import { btn, card, pageBadge, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
 
 // 하루 한 번 네이버에서 다시 찾는다 (lib/yearend.ts의 YEAREND_REVALIDATE와 같게)
 export const revalidate = 86400;
@@ -91,7 +91,7 @@ export default async function YearEndPage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(shown)).replace(/</g, "\\u003c") }} />
 
       <header className="flex flex-col gap-3">
-        <span className={badge("blue")}>🎆 연말 · 새해 데이트</span>
+        <span className={pageBadge("blue")}>🎆 연말 · 새해 데이트</span>
         <h1 className={pageTitle}>
           연말 데이트 코스
           <br />

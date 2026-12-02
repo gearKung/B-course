@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import CourseBoard from "@/components/community/CourseBoard";
-import { badge, btn, pageDesc, pageTitle } from "@/components/ui/toss";
+import { btn, pageBadge, pageDesc, pageTitle } from "@/components/ui/toss";
 import { loadPicks } from "@/lib/community-picks";
 import { isCommunityEnabled } from "@/lib/community-store";
 import { ogImage, SITE_NAME } from "@/lib/site";
@@ -33,7 +33,7 @@ export default async function CoursesPage() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-8 sm:px-6 sm:pt-12">
       <header className="flex flex-col gap-3">
-        <span className={badge("blue")}>🏆 모두의 코스</span>
+        <span className={pageBadge("blue")}>🏆 모두의 코스</span>
         <h1 className={pageTitle}>
           다른 사람들은
           <br className="sm:hidden" /> 어떤 코스로 놀까?
@@ -48,7 +48,7 @@ export default async function CoursesPage() {
         <div className="flex flex-col gap-1">
           <p className="text-[17px] font-bold">내 코스도 올려 보세요</p>
           <p className="text-[13px] leading-5 text-white/70">
-            코스를 짜고 아래쪽 <b className="font-bold text-white">모두의 코스에 올리기</b>를 누르면 돼요. 많이 볼수록 순위가 올라가요.
+            코스를 짜고 아래쪽 <b className="font-bold text-white">모두의 코스에 올리기</b>를 누른 뒤 카카오·네이버로 로그인하면 돼요. 내 닉네임이 작성자로 보이고, 많이 볼수록 순위가 올라가요.
           </p>
         </div>
         <Link href="/#course" className={btn("primary", "lg", "w-full sm:w-auto")}>

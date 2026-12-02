@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { clientIp, guardRequest } from "@/lib/api-guard";
+import { guardRequest } from "@/lib/api-guard";
+import { readSession, SESSION_COOKIE } from "@/lib/auth";
 import { isPickId } from "@/lib/community-picks";
 import { CommunityError, createPost, isCommunityEnabled, loadBoard, postToItem } from "@/lib/community-store";
 
@@ -27,8 +28,8 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * POST /api/courses { course, title, nickname, theme, region, includeMemos?, coverPlaceId?, coverImage? } → { id, token }
- * 모두의 코스에 코스 올리기. token은 올린 사람만 지울 수 있게 브라우저에 보관하는 열쇠 (같은 코스를 또 올리면 null)
+ * POST /api/courses { course, title, theme, region, includeMemos?, coverPlaceId?, coverImage? } → { id }
+ * 모두의 코스에 코스 올리기 (카카오·네이버로 로그인한 사람만). 작성자 이름은 로그인 닉네임
  */
 export async function POST(req: NextRequest) {
   const blocked = guardRequest(req, "community-create");
@@ -42,14 +43,14 @@ export async function POST(req: NextRequest) {
       {
         course: body.course,
         title: body.title,
-        nickname: body.nickname,
         theme: body.theme,
         region: body.region,
         includeMemos: body.includeMemos,
         coverPlaceId: body.coverPlaceId,
         coverImage: body.coverImage,
       },
-      clientIp(req),
+      // 올린 사람 = 로그인 쿠키의 카카오·네이버 사용자 (없으면 401)
+      readSession(req.cookies.get(SESSION_COOKIE)?.value),
     );
     return Response.json(result, { headers: NO_STORE });
   } catch (err) {

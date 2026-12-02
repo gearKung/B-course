@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PROVINCES } from "@/lib/course/regions";
-import { badge, btn, pageTitle } from "@/components/ui/toss";
+import { btn, pageBadge, pageTitle } from "@/components/ui/toss";
 
 // 브라우저 탭에 홈 제목 대신 "없는 페이지"임을 보여준다
 export const metadata: Metadata = {
@@ -14,7 +14,7 @@ export default function NotFound() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pt-12 sm:px-6 sm:pt-20">
       <div className="flex flex-col gap-3">
-        <span className={badge("blue")}>404</span>
+        <span className={pageBadge("blue")}>404</span>
         <h1 className={pageTitle}>
           찾는 페이지가 없어요
         </h1>

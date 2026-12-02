@@ -482,7 +482,10 @@ export default function CourseBuilder({
                 <>
                   {isDesktop && <ShareButtons state={state} siteUrl={siteUrl} variant="inline" />}
                   {pollsEnabled && <VoteCreator state={state} siteUrl={siteUrl} />}
-                  {communityEnabled && <PublishCourse state={state} />}
+                  {communityEnabled && (
+                    // 로그인하러 나가기 전에 만들던 코스를 저장해 둔다 (돌아오면 홈에서 이어서 보여 준다)
+                    <PublishCourse state={state} onBeforeLogin={() => saveDraft(snapshot, region, savedId)} />
+                  )}
                 </>
               ) : null
             }

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import VoteBoard from "@/components/vote/VoteBoard";
 import { getPoll, isPollEnabled } from "@/lib/poll-store";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
-import { badge } from "@/components/ui/toss";
+import { pageBadge } from "@/components/ui/toss";
 
 // 투표는 친구끼리 보는 페이지라 검색에 올리지 않고, 표가 계속 바뀌므로 매번 새로 읽는다
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export default async function VotePage({ params }: PageProps<"/vote/[id]">) {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 pt-6 sm:px-6 sm:pt-8">
       <header className="flex flex-col gap-2">
-        <span className={badge("blue")}>🗳️ 친구 투표</span>
+        <span className={pageBadge("blue")}>🗳️ 친구 투표</span>
         <h1 className="text-[22px] font-extrabold leading-snug tracking-tight text-ink sm:text-[26px]">{poll.title}</h1>
         <p className="text-[15px] leading-6 text-ink-sub">장소마다 가고 싶은 곳을 고르고 이름을 적어 투표해 주세요. 📍지도 버튼으로 어떤 곳인지 바로 볼 수 있고, 다시 들어와서 표를 고칠 수도 있어요.</p>
       </header>

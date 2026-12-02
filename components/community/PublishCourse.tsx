@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import LoginButtons, { ProviderMark, type LoginProvider } from "@/components/auth/LoginButtons";
 import CoverPicker, { type CoverChoice } from "@/components/community/CoverPicker";
 import Sheet from "@/components/ui/Sheet";
 import { btn, chip, sectionDesc } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
-import { NICKNAME_MAX, rememberMyPost, themeOf, TITLE_MAX, USER_THEMES, type CommunityTheme } from "@/lib/community";
+import { themeOf, TITLE_MAX, USER_THEMES, type CommunityTheme } from "@/lib/community";
 import { nightsLabel } from "@/lib/course/date";
 import { filledStops } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
@@ -14,7 +15,15 @@ import { buildSchedule, isStayStop } from "@/lib/course/schedule";
 import { encodeCourse } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
 
-const NICKNAME_KEY = "bcourse:nickname:v1";
+type Auth = { user: { nickname: string; provider: LoginProvider; providerLabel: string } | null; providers: LoginProvider[] };
+
+/** 로그인하고 돌아왔을 때 올리기 창을 바로 다시 연다 (돌아올 주소에 붙는 표시) */
+const RESUME_PARAM = "publish";
+const LOGIN_RESULT: Record<string, string> = {
+  cancel: "로그인을 취소했어요.",
+  fail: "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+  unavailable: "지금은 그 방법으로 로그인할 수 없어요.",
+};
 
 /** 코스 날짜·숙소로 테마 짐작 (올리는 사람이 바꿀 수 있다) */
 function guessTheme(state: CourseState, nights: number): CommunityTheme {
@@ -26,11 +35,12 @@ function guessTheme(state: CourseState, nights: number): CommunityTheme {
 }
 
 /**
- * 코스 아래 "모두의 코스에 올리기": 이름·닉네임·테마·대표 사진을 정해 올리면 /courses 게시판에 보이고 조회수로 순위가 정해진다.
- * 대표 사진은 직접 올리거나 코스 장소 사진 중에서 고른다. 메모는 기본으로 빼고, 고르면 같이 올린다 (예약자 이름 등이 들어가기 쉬워서).
- * 올린 코스를 지울 수 있는 열쇠는 이 브라우저에 보관한다
+ * 코스 아래 "모두의 코스에 올리기": 카카오·네이버로 로그인한 뒤 이름·테마·대표 사진을 정해 올리면 /courses 게시판에 보이고 조회수로 순위가 정해진다.
+ * 작성자 이름은 로그인 닉네임이다 (누가 올렸는지 분명하게). 대표 사진은 직접 올리거나 코스 장소 사진 중에서 고른다.
+ * 메모는 기본으로 빼고, 고르면 같이 올린다 (예약자 이름 등이 들어가기 쉬워서).
+ * 로그인하러 나가기 전에 만들던 코스를 저장해 두고(onBeforeLogin), 돌아오면 홈에서 그 코스를 이어 보여 주며 이 창을 다시 연다
  */
-export default function PublishCourse({ state }: { state: CourseState }) {
+export default function PublishCourse({ state, onBeforeLogin }: { state: CourseState; onBeforeLogin?: () => void }) {
   const places = filledStops(state.stops);
   const schedule = state.startTime ? buildSchedule(state.stops, state.startTime, state.travelPref) : null;
   const nights = Math.max(state.nights, schedule?.nights ?? places.filter(isStayStop).length);
@@ -41,7 +51,7 @@ export default function PublishCourse({ state }: { state: CourseState }) {
 
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [nickname, setNickname] = useState("");
+  const [auth, setAuth] = useState<Auth | null>(null);
   const [theme, setTheme] = useState<CommunityTheme>("date");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,19 +59,52 @@ export default function PublishCourse({ state }: { state: CourseState }) {
   const [cover, setCover] = useState<CoverChoice | null>(null);
   const [includeMemos, setIncludeMemos] = useState(false);
 
-  function start() {
+  function loadAuth() {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((res) => res.json() as Promise<Auth>)
+      .then((data) => setAuth({ user: data.user ?? null, providers: data.providers ?? [] }))
+      .catch(() => setAuth({ user: null, providers: [] }));
+  }
+
+  function start(message: string | null = null) {
+    loadAuth();
     setTitle(state.title.trim() || `${area ?? places[0]?.place.name ?? ""} ${nights > 0 ? nightsLabel(nights) : "데이트"} 코스`.trim());
-    try {
-      setNickname(localStorage.getItem(NICKNAME_KEY) ?? "");
-    } catch {
-      // 저장소를 못 쓰면 빈칸
-    }
     setTheme(guessTheme(state, nights));
     setCover(coverPlaces[0] ? { kind: "place", placeId: coverPlaces[0].place.id } : null);
     setIncludeMemos(false);
-    setError(null);
+    setError(message);
     setPostedId(null);
     setOpen(true);
+  }
+
+  // 로그인하고 돌아왔으면(주소에 ?publish=1) 올리기 창을 바로 다시 연다. 주소의 표시는 지운다
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(RESUME_PARAM)) return;
+    const result = url.searchParams.get("login");
+    url.searchParams.delete(RESUME_PARAM);
+    url.searchParams.delete("login");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    // 주소를 읽어야 해서 화면이 뜬 뒤에 연다
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (places.length >= 2) start(result ? (LOGIN_RESULT[result] ?? LOGIN_RESULT.fail) : null);
+    // 처음 한 번만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function login(provider: LoginProvider) {
+    // 만들던 코스를 저장해 두고 로그인하러 간다 (돌아오면 홈에서 이어서 보여 준다)
+    onBeforeLogin?.();
+    logEvent("community_login", { provider });
+    // 로그인 창(카카오·네이버 사이트)으로 가야 해서 페이지 이동이 아닌 주소 이동을 쓴다
+    const url = new URL(`/api/auth/${provider}`, window.location.origin);
+    url.searchParams.set("returnTo", `/?${RESUME_PARAM}=1`);
+    window.location.assign(url.toString());
+  }
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    setAuth((cur) => (cur ? { ...cur, user: null } : cur));
   }
 
   async function submit() {
@@ -74,7 +117,6 @@ export default function PublishCourse({ state }: { state: CourseState }) {
         body: JSON.stringify({
           course: encodeCourse({ ...state, nights }),
           title,
-          nickname,
           theme,
           region: state.region.hotspotId ? `${state.region.provinceId}.${state.region.hotspotId}` : null,
           includeMemos,
@@ -82,14 +124,10 @@ export default function PublishCourse({ state }: { state: CourseState }) {
           coverImage: cover?.kind === "upload" ? cover.data : undefined,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { id?: string; token?: string | null; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      // 로그인이 풀렸으면(30일 지남 등) 로그인 화면으로
+      if (res.status === 401) setAuth((cur) => (cur ? { ...cur, user: null } : cur));
       if (!res.ok || !data.id) throw new Error(data.error ?? "코스를 올리지 못했어요. 잠시 후 다시 시도해 주세요");
-      if (data.token) rememberMyPost(data.id, data.token, title);
-      try {
-        localStorage.setItem(NICKNAME_KEY, nickname.trim());
-      } catch {
-        // 무시
-      }
       setPostedId(data.id);
       logEvent("community_publish", { places: places.length, theme, nights, cover: cover?.kind ?? "none", memos: includeMemos });
     } catch (err) {
@@ -107,13 +145,36 @@ export default function PublishCourse({ state }: { state: CourseState }) {
         <span className="text-[15px] font-bold text-ink">🏆 모두의 코스에 올리기</span>
         <span className={sectionDesc}>다른 사람들이 보고 따라 할 수 있게 공개해요. 많이 볼수록 인기 순위에 올라가요.</span>
       </div>
-      <button type="button" onClick={start} disabled={places.length < 2} className={btn("dark", "md", "sm:w-auto")}>
+      <button type="button" onClick={() => start()} disabled={places.length < 2} className={btn("dark", "md", "sm:w-auto")}>
         {places.length < 2 ? "2곳 이상 담으면 올릴 수 있어요" : "코스 올리기"}
       </button>
 
       {open && (
         <Sheet title={postedId ? "코스를 올렸어요" : "모두의 코스에 올리기"} onClose={() => setOpen(false)}>
-          {postedId ? (
+          {!postedId && !auth ? (
+            <div className="h-40 animate-pulse rounded-2xl bg-surface" aria-label="로그인 확인 중" />
+          ) : !postedId && auth && !auth.user ? (
+            <div className="flex flex-col gap-4 pb-2">
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[17px] font-bold text-ink">로그인하고 올려 주세요</p>
+                <p className="text-sm leading-6 text-ink-sub">
+                  누가 올린 코스인지 알 수 있게, 카카오나 네이버로 로그인한 뒤 올릴 수 있어요. 받는 정보는 <b className="font-bold text-ink">닉네임</b>뿐이고, 올린
+                  코스에 작성자 이름으로 보여요.
+                </p>
+              </div>
+              {error && (
+                <p role="alert" className="text-sm font-semibold text-danger">
+                  {error}
+                </p>
+              )}
+              {auth.providers.length > 0 ? (
+                <LoginButtons providers={auth.providers} onLogin={login} />
+              ) : (
+                <p className="rounded-xl bg-surface px-4 py-3 text-sm text-ink-sub">로그인 기능을 준비 중이에요. 조금만 기다려 주세요.</p>
+              )}
+              <p className="text-xs leading-5 text-ink-muted">만들던 코스는 그대로 저장해 두고, 로그인이 끝나면 이 화면으로 돌아와요.</p>
+            </div>
+          ) : postedId ? (
             <div className="flex flex-col items-center gap-3 py-4 text-center">
               <span className="text-5xl" aria-hidden="true">
                 🎉
@@ -141,12 +202,20 @@ export default function PublishCourse({ state }: { state: CourseState }) {
                 <span className="text-sm font-bold text-ink">코스 이름</span>
                 <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={TITLE_MAX} required minLength={2} className={input} placeholder="예: 성수 비 오는 날 실내 데이트" />
               </label>
-              <label className="flex flex-col gap-2">
-                <span className="text-sm font-bold text-ink">
-                  닉네임 <span className="font-normal text-ink-muted">(안 쓰면 익명)</span>
-                </span>
-                <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={NICKNAME_MAX} className={input} placeholder="익명" />
-              </label>
+              {auth?.user && (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-soft px-4 py-3 ring-1 ring-inset ring-line-soft">
+                  <span className="flex min-w-0 items-center gap-2 text-sm text-ink-sub">
+                    <ProviderMark provider={auth.user.provider} />
+                    <span className="min-w-0 truncate">
+                      작성자 <b className="font-bold text-ink">{auth.user.nickname}</b>
+                      <span className="text-ink-muted"> · {auth.user.providerLabel} 로그인</span>
+                    </span>
+                  </span>
+                  <button type="button" onClick={logout} className="shrink-0 text-[13px] font-medium text-ink-muted hover:text-ink-sub">
+                    로그아웃
+                  </button>
+                </div>
+              )}
               <div className="flex flex-col gap-2">
                 <span className="text-sm font-bold text-ink">테마</span>
                 <div className="flex flex-wrap gap-1.5">
@@ -187,7 +256,7 @@ export default function PublishCourse({ state }: { state: CourseState }) {
                 )}
               </div>
               <p className="text-xs leading-5 text-ink-muted">
-                올린 코스와 사진은 누구나 볼 수 있어요. 이름·메모에 연락처·주소·광고는 쓸 수 없고, 다른 사람 얼굴이나 남의 사진은 올리지 말아 주세요. 신고가 3번 쌓이면 숨겨지고, 이 브라우저에서 올린 코스는 직접 지울 수 있어요.
+                올린 코스와 사진, 작성자 닉네임은 누구나 볼 수 있어요. 이름·메모에 연락처·주소·광고는 쓸 수 없고, 다른 사람 얼굴이나 남의 사진은 올리지 말아 주세요. 신고가 3번 쌓이면 숨겨지고, 올린 코스는 같은 계정으로 로그인하면 언제든 지울 수 있어요.
               </p>
               {error && (
                 <p role="alert" className="text-sm font-semibold text-danger">

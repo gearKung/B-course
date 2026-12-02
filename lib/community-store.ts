@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { BOARD_SIZE, cleanText, isBlockedText, NICKNAME_MAX, TITLE_MAX, USER_THEMES, type CommunityItem, type CommunityTheme } from "@/lib/community";
+import type { Provider, Session } from "@/lib/auth";
+import { BOARD_SIZE, cleanText, isBlockedText, TITLE_MAX, USER_THEMES, type CommunityItem, type CommunityTheme } from "@/lib/community";
 import { isStayStop } from "@/lib/course/schedule";
 import { decodeCourse, encodeCourse } from "@/lib/course/share";
 import type { Place, PlacePhoto } from "@/lib/course/types";
@@ -18,7 +19,8 @@ import { findRegion } from "@/lib/region-guide";
  *   cc:recent             → 정렬 집합 {id: 올린 시각} (최신순 목록)
  *   cc:seen:{id}:{사람}    → 같은 사람이 하루에 한 번만 조회수를 올리게 (하루 뒤 삭제)
  *   cc:reports:{id}       → 신고한 사람 집합. 3명이면 목록에서 숨긴다
- *   cc:dup:{코스}          → 똑같은 코스를 또 올리면 처음 올린 글로 (30일)
+ *   cc:dup:{작성자}:{코스}  → 같은 사람이 똑같은 코스를 또 올리면 처음 올린 글로 (30일)
+ * 코스는 카카오·네이버로 로그인한 사람만 올린다 (lib/auth.ts). 글에는 작성자 번호(회원 번호를 바꾼 값)와 로그인 닉네임을 남긴다
  * "사람"은 IP를 그대로 두지 않고 해시로 줄여서 저장한다
  */
 
@@ -35,7 +37,10 @@ type StoredPost = {
   placeCount: number;
   nights: number;
   createdAt: number;
-  ownerHash: string;
+  /** 로그인 전(12월 초)에 올린 글만: 올린 브라우저에 준 지우기 열쇠의 해시 */
+  ownerHash?: string;
+  /** 올린 사람 (로그인). id는 회원 번호가 아닌 작성자 번호 */
+  author?: { id: string; provider: Provider; nickname: string };
   hidden?: boolean;
   /** 장소 id → 사진 (올릴 때 한 번 찾아 둔다. 보는 사람마다 검색하지 않게) */
   photos?: Record<string, PlacePhoto>;
@@ -98,7 +103,8 @@ export function postToItem(post: CommunityPost): CommunityItem {
     id: post.id,
     kind: "user",
     title: post.title,
-    nickname: post.nickname,
+    nickname: post.author?.nickname ?? post.nickname,
+    provider: post.author?.provider ?? null,
     theme: post.theme,
     area: post.area,
     places: post.places,
@@ -114,7 +120,6 @@ export function postToItem(post: CommunityPost): CommunityItem {
 type CreateInput = {
   course: unknown;
   title: unknown;
-  nickname: unknown;
   theme: unknown;
   region: unknown;
   /** true면 장소 메모도 같이 올린다 */
@@ -142,18 +147,18 @@ async function placePhotos(places: Place[]): Promise<Record<string, PlacePhoto>>
   return Object.fromEntries(found.flatMap((p) => (p.photo ? [[p.id, p.photo] as const] : [])));
 }
 
-/** 코스 올리기. 같은 코스를 또 올리면 처음 글을 돌려준다 (token은 null) */
-export async function createPost(input: CreateInput, ip: string): Promise<{ id: string; token: string | null }> {
+/** 코스 올리기 (로그인한 사람만). 같은 사람이 같은 코스를 또 올리면 처음 글을 돌려준다 */
+export async function createPost(input: CreateInput, session: Session | null): Promise<{ id: string }> {
+  if (!session) throw new CommunityError("카카오나 네이버로 로그인하고 올려 주세요", 401);
   const decoded = typeof input.course === "string" && input.course.length < 12_000 ? decodeCourse(input.course) : null;
   const places = decoded?.stops.flatMap((s) => (s.place ? [s.place] : [])) ?? [];
   if (!decoded || places.length < 2) throw new CommunityError("장소를 2곳 이상 담은 코스만 올릴 수 있어요");
 
   const title = cleanText(input.title, TITLE_MAX);
-  const nickname = cleanText(input.nickname, NICKNAME_MAX) || null;
+  // 작성자 이름은 로그인한 카카오·네이버 닉네임
+  const nickname = session.nickname;
   if (title.length < 2) throw new CommunityError("코스 이름을 2글자 이상 적어 주세요");
-  if (isBlockedText(title) || (nickname && isBlockedText(nickname))) {
-    throw new CommunityError("이름에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요");
-  }
+  if (isBlockedText(title)) throw new CommunityError("코스 이름에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요");
 
   // 메모는 예약자 이름·연락처가 들어가기 쉬워서 기본은 빼고, 올린 사람이 고르면 같이 올린다 (쓸 수 없는 말은 막는다)
   const includeMemos = input.includeMemos === true;
@@ -169,9 +174,9 @@ export async function createPost(input: CreateInput, ip: string): Promise<{ id: 
   const region = provinceId && hotspotId ? findRegion(provinceId, hotspotId) : null;
   const area = region?.hotspot?.name ?? places[0].address.split(" ").slice(0, 2).join(" ");
 
-  const dupKey = `cc:dup:${hash(encoded, 22)}`;
-  const person = visitor(ip);
-  const ipKey = `ratelimit:cc-create:${person}`;
+  const dupKey = `cc:dup:${session.id}:${hash(encoded, 22)}`;
+  // 올리기 횟수는 사람(작성자 번호)마다 센다
+  const ipKey = `ratelimit:cc-create:${session.id}`;
   const dayKey = `cc:created:${kstDay()}`;
   const [existing, ipCount, , dayCount] = await redis([
     ["GET", dupKey],
@@ -183,13 +188,12 @@ export async function createPost(input: CreateInput, ip: string): Promise<{ id: 
   if (typeof existing === "string" && isPostId(existing)) {
     const [still] = await redis([["GET", POST(existing)]]);
     const post = parsePost(still);
-    if (post && !post.hidden) return { id: existing, token: null };
+    if (post && !post.hidden) return { id: existing };
   }
   if (Number(ipCount) > CREATE_PER_IP_HOUR) throw new CommunityError("코스를 너무 많이 올렸어요. 한 시간 뒤에 다시 올려 주세요", 429);
   if (Number(dayCount) > CREATE_PER_DAY) throw new CommunityError("오늘 올릴 수 있는 코스가 모두 찼어요. 내일 다시 올려 주세요", 429);
 
   const id = newId();
-  const token = newId() + newId();
   const createdAt = Date.now();
   // 장소 사진은 올릴 때 한 번 찾아 둔다 (올리기 창에서 이미 본 사진이라 대부분 보관된 검색 결과를 다시 쓴다)
   const photos = await placePhotos(places);
@@ -208,7 +212,7 @@ export async function createPost(input: CreateInput, ip: string): Promise<{ id: 
     placeCount: places.length,
     nights,
     createdAt,
-    ownerHash: hash(token, 32),
+    author: { id: session.id, provider: session.provider, nickname },
     photos,
     cover,
   };
@@ -219,7 +223,7 @@ export async function createPost(input: CreateInput, ip: string): Promise<{ id: 
     ["ZADD", RECENT, createdAt, id],
     ["SET", dupKey, id, "EX", 30 * DAY],
   ]);
-  return { id, token };
+  return { id };
 }
 
 export async function getPost(id: string): Promise<CommunityPost | null> {
@@ -263,11 +267,11 @@ export async function reportPost(id: string, ip: string): Promise<"reported" | "
   return "hidden";
 }
 
-/** 올린 사람이 지우기 (올릴 때 받은 열쇠가 맞아야) */
-export async function deletePost(id: string, token: string): Promise<boolean> {
+/** 올린 사람이 지우기: 로그인한 작성자 본인, 또는 로그인 전에 올린 글이면 그 브라우저의 열쇠 */
+export async function deletePost(id: string, session: Session | null, token: string): Promise<boolean> {
   const [raw] = await redis([["GET", POST(id)]]);
   const post = parsePost(raw);
-  if (!post || hash(token, 32) !== post.ownerHash) return false;
+  if (!post || !isOwner(post, session, token)) return false;
   await redis([
     ["DEL", POST(id)],
     ["DEL", COVER(id)],
@@ -276,6 +280,15 @@ export async function deletePost(id: string, token: string): Promise<boolean> {
   ]);
   return true;
 }
+
+/** 이 사람이 그 글을 올렸는지 */
+function isOwner(post: Pick<StoredPost, "author" | "ownerHash">, session: Session | null, token = "") {
+  if (session && post.author && post.author.id === session.id) return true;
+  return Boolean(token && post.ownerHash && hash(token, 32) === post.ownerHash);
+}
+
+/** 화면에서 "내가 올린 코스 지우기"를 보여 줄지 (로그인한 작성자 본인) */
+export const isAuthor = (post: Pick<CommunityPost, "author">, session: Session | null) => Boolean(session && post.author?.id === session.id);
 
 /** 직접 올린 대표 사진 (JPEG 바이트). 글이 없거나 숨겨졌으면 null */
 export async function getCover(id: string): Promise<Buffer | null> {

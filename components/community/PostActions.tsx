@@ -32,16 +32,18 @@ export function PostButtons({ startHref }: { startHref: string }) {
 }
 
 /** 상세 화면 아래: 조회수 세기(화면이 뜰 때 한 번) · 신고 · 내가 올린 코스면 지우기 */
-export function PostManage({ id }: { id: string }) {
+/** isAuthor: 로그인한 작성자 본인 (서버가 확인). 로그인 기능 전에 올린 글은 이 브라우저의 지우기 열쇠로 확인한다 */
+export function PostManage({ id, isAuthor = false }: { id: string; isAuthor?: boolean }) {
   const router = useRouter();
-  const [mine, setMine] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const mine = isAuthor || token !== null;
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
     void fetch(`/api/courses/${id}/view`, { method: "POST" }).catch(() => {});
     // 이 브라우저에서 올린 코스인지 (지우기 열쇠가 있으면)
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMine(readMyPosts().find((p) => p.id === id)?.token ?? null);
+    setToken(readMyPosts().find((p) => p.id === id)?.token ?? null);
   }, [id]);
 
   async function report() {
@@ -53,7 +55,7 @@ export function PostManage({ id }: { id: string }) {
 
   async function remove() {
     if (!mine || !window.confirm("올린 코스를 지울까요? 지우면 되돌릴 수 없어요.")) return;
-    const res = await fetch(`/api/courses/${id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: mine }) }).catch(() => null);
+    const res = await fetch(`/api/courses/${id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token ?? "" }) }).catch(() => null);
     if (!res?.ok) {
       setStatus("지우지 못했어요. 잠시 후 다시 시도해 주세요.");
       return;

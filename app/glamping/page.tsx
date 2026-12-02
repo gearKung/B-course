@@ -3,7 +3,7 @@ import Link from "next/link";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { getGlampingAreaCover, GLAMPING_AREAS, GLAMPING_GROUPS, glampingGroup, isGlampingWinter } from "@/lib/glamping";
 import { ogImage, SITE_NAME } from "@/lib/site";
-import { badge, card, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
+import { card, pageBadge, pageDesc, pageTitle, sectionTitle } from "@/components/ui/toss";
 
 const IMAGE = ogImage({ glamping: "all" });
 
@@ -35,7 +35,7 @@ export default async function GlampingHub() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pt-8 sm:px-6 sm:pt-12">
       <header className="flex flex-col gap-3">
-        <span className={badge("blue")}>🏕️ 1박 2일 글램핑 가이드</span>
+        <span className={pageBadge("blue")}>🏕️ 1박 2일 글램핑 가이드</span>
         <h1 className={pageTitle}>
           경기·강원·충청 {isGlampingWinter() ? "겨울 글램핑" : "글램핑"}
           <br />
