@@ -317,6 +317,74 @@ npm run dev
 
 [http://localhost:3000](http://localhost:3000)을 열면 돼요.
 
+> ⚠️ `.env.local`에 실제 Upstash 키가 들어 있으면 내 컴퓨터에서 올린 시험 코스도 **실제 모두의 코스에 올라가요.** 시험한 뒤엔 상세 화면에서 지워 주세요.
+
+### 3. 간편 로그인 설정 (모두의 코스 올리기)
+
+모두의 코스에는 카카오·네이버로 로그인한 사람만 코스를 올릴 수 있어요. 받는 정보는 **닉네임뿐**이에요. 아래를 마친 뒤 키를 `.env.local`과 Vercel 환경 변수 양쪽에 넣어요.
+
+<details>
+<summary><b>카카오 로그인</b> (카카오 디벨로퍼스, 2025년 12월 개편된 메뉴 기준)</summary>
+
+<br />
+
+[developers.kakao.com](https://developers.kakao.com) → 내 애플리케이션 → 카카오톡 공유에 쓰는 앱
+
+| 순서 | 메뉴 | 할 일 |
+|:-:|---|---|
+| 1 | [앱] > [플랫폼 키] > [REST API 키] | 키 복사 → `KAKAO_REST_API_KEY` (공유용 JavaScript 키가 아님) |
+| 2 | 같은 화면 "카카오 로그인 리다이렉트 URI" | `https://www.bcourse.co.kr/api/auth/kakao/callback`, `http://localhost:3000/api/auth/kakao/callback` 등록 (한 글자도 다르면 안 됨) |
+| 3 | [REST API 키] > [클라이언트 시크릿] | 코드 복사 → `KAKAO_CLIENT_SECRET` (새 키는 기본으로 켜져 있음) |
+| 4 | [카카오 로그인] > [사용 설정] | [상태] **ON** |
+| 5 | [카카오 로그인] > [동의항목] | **닉네임**만 "필수 동의", 동의 목적: 모두의 코스 작성자 이름 표시 |
+| 6 | [앱] > [일반] | 앱 이름 "B - Course"·아이콘 (동의 화면에 보임) |
+
+닉네임만 받는 기본 로그인은 따로 심사 없이 켜는 즉시 누구나 쓸 수 있어요.
+
+| 오류 | 원인 |
+|---|---|
+| KOE006 | 리다이렉트 URI가 등록한 주소와 다름 |
+| KOE004 | 카카오 로그인 상태 OFF |
+| KOE101 | 앱 키가 틀림 (JavaScript 키를 넣은 경우 등) |
+| 동의 후 "로그인하지 못했어요" | 클라이언트 시크릿이 없거나 틀림 (Vercel 로그에 `[auth] kakao 로그인 실패`) |
+
+</details>
+
+<details>
+<summary><b>네이버 로그인</b> (네이버 개발자센터)</summary>
+
+<br />
+
+[developers.naver.com](https://developers.naver.com) → Application → 애플리케이션 등록 (지금 쓰는 NAVER API HUB 키와는 **다른 키**예요)
+
+| 칸 | 값 |
+|---|---|
+| 애플리케이션 이름 | B - Course (동의 화면에 보임) |
+| 사용 API | 네이버 로그인 |
+| 제공 정보 선택 | **별명 → 필수** (다른 항목은 고르지 않음. 안 쓰는 항목을 고르면 검수에서 거절될 수 있음) |
+| 서비스 환경 | PC 웹 |
+| 서비스 URL | `https://www.bcourse.co.kr` |
+| Callback URL | `https://www.bcourse.co.kr/api/auth/naver/callback` (+ 시험용 `http://localhost:3000/api/auth/naver/callback`) |
+
+- 등록 뒤 **내 애플리케이션 > 개요**의 Client ID·Client Secret → `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`
+- 처음엔 **"개발 중"** 상태라 본인과 **멤버관리**에 넣은 테스터 아이디만 로그인돼요.
+- 모두에게 열려면: 로고 이미지 등록 → **검수요청 하러 가기** → 로그인 버튼·동의 화면·"작성자 ○○ · 네이버 로그인" 화면 캡처 등록. 결과는 며칠 걸리고 알림이 안 올 수 있어 개발자센터에서 직접 확인해요. 승인되면 "서비스 적용" 상태가 돼요.
+- "○○ 서비스 설정에 오류가 있어 네이버 아이디로 로그인할 수 없습니다" 화면이 나오면 Callback URL이 등록값과 다른 경우가 대부분이에요. 내 컴퓨터(localhost)에서만 이 화면이 나오면 실제 사이트에서 확인해 보세요.
+
+</details>
+
+### 4. Vercel에 배포할 때
+
+Vercel → 프로젝트 → **Settings > Environment Variables**에 `.env.local`과 같은 값을 넣고, **Deployments에서 Redeploy** 해야 적용돼요 (환경 변수는 새로 배포할 때부터 반영).
+
+| 이름 | 없으면 |
+|---|---|
+| `AUTH_SECRET` | 로그인이 통째로 꺼짐 (`.env.local`과 **같은 값**) |
+| `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET` | 카카오 로그인 버튼이 안 보이거나 로그인 마지막 단계에서 실패 |
+| `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET` | 네이버 로그인 버튼이 안 보임 |
+
+배포 뒤 `https://www.bcourse.co.kr/api/auth/me`를 열어 `"providers":["kakao","naver"]`가 보이면 키가 제대로 들어간 거예요 (`[]`면 키가 없거나 다시 배포하지 않은 것).
+
 <br />
 
 ## 🗓️ 개발 기록
