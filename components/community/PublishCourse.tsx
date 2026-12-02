@@ -11,7 +11,7 @@ import { nameProblem, NICKNAME_MAX, themeOf, TITLE_MAX, USER_THEMES, type Commun
 import { nightsLabel } from "@/lib/course/date";
 import { filledStops } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
-import { buildSchedule, isStayStop } from "@/lib/course/schedule";
+import { buildSchedule, formatClock, isStayStop } from "@/lib/course/schedule";
 import { encodeCourse } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
 
@@ -51,6 +51,12 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
   // 대표 사진 후보: 코스 장소 (같은 숙소를 두 번 담았으면 한 번만)
   const coverPlaces = [...new Map(places.map((s) => [s.place.id, { place: s.place, categoryId: s.categoryId }])).values()];
   const memoCount = places.filter((s) => s.memo.trim()).length;
+  // "12:00~18:36" (여러 날이면 "12:00 ~ 3일차 16:15")
+  const timeRange = schedule
+    ? schedule.overnight
+      ? `${formatClock(schedule.start).text} ~ ${schedule.nights + 1}일차 ${formatClock(schedule.end).text}`
+      : `${formatClock(schedule.start).text}~${formatClock(schedule.end).text}`
+    : "";
 
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -63,6 +69,8 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
   const [postedId, setPostedId] = useState<string | null>(null);
   const [cover, setCover] = useState<CoverChoice | null>(null);
   const [includeMemos, setIncludeMemos] = useState(false);
+  /** 시간표(몇 시에 어디)도 올릴지. 시작 시각을 정한 코스만 고를 수 있다 */
+  const [includeTimes, setIncludeTimes] = useState(true);
 
   // 표시 이름을 적는 동안 바로 알려 준다 (빈칸일 땐 조용히, 올리기 버튼만 막는다)
   const nameInput = displayName.trim();
@@ -84,6 +92,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
     setTheme(guessTheme(state, nights));
     setCover(coverPlaces[0] ? { kind: "place", placeId: coverPlaces[0].place.id } : null);
     setIncludeMemos(false);
+    setIncludeTimes(true);
     setError(message);
     setPostedId(null);
     setOpen(true);
@@ -133,6 +142,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
           theme,
           region: state.region.hotspotId ? `${state.region.provinceId}.${state.region.hotspotId}` : null,
           includeMemos,
+          includeTimes: Boolean(state.startTime) && includeTimes,
           coverPlaceId: cover?.kind === "place" ? cover.placeId : undefined,
           coverImage: cover?.kind === "upload" ? cover.data : undefined,
         }),
@@ -144,7 +154,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
       setPostedId(data.id);
       // 다음에 올릴 때 이 이름이 기본으로
       setAuth((cur) => (cur?.user ? { ...cur, user: { ...cur.user, displayName: displayName.trim() } } : cur));
-      logEvent("community_publish", { places: places.length, theme, nights, cover: cover?.kind ?? "none", memos: includeMemos });
+      logEvent("community_publish", { places: places.length, theme, nights, cover: cover?.kind ?? "none", memos: includeMemos, times: Boolean(state.startTime) && includeTimes });
     } catch (err) {
       setError(err instanceof Error ? err.message : "코스를 올리지 못했어요");
     } finally {
@@ -271,6 +281,23 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
               <div className="rounded-xl bg-surface-soft px-4 py-3 text-[13px] leading-5 text-ink-sub ring-1 ring-inset ring-line-soft">
                 <p className="font-semibold text-ink">{places.map((s) => s.place.name).join(" → ")}</p>
                 <p className="mt-1">{[area, `${places.length}곳`, nightsLabel(nights)].filter(Boolean).join(" · ")}</p>
+                {/* 시간표: 시간을 안 정하는 사람도 있어서 고르게 한다 (끄면 장소 순서와 이동 시간만) */}
+                {schedule ? (
+                  <label className="mt-2.5 flex cursor-pointer items-start gap-2.5 border-t border-line-soft pt-2.5">
+                    <input
+                      type="checkbox"
+                      checked={includeTimes}
+                      onChange={(e) => setIncludeTimes(e.target.checked)}
+                      className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[#3182f6]"
+                    />
+                    <span>
+                      <span className="font-bold text-ink">시간표도 같이 올리기</span> ({timeRange})
+                      <span className="block text-xs text-ink-muted">끄면 몇 시에 어디 가는지는 빼고, 장소 순서와 이동 시간만 올라가요.</span>
+                    </span>
+                  </label>
+                ) : (
+                  <p className="mt-1 text-xs text-ink-muted">시작 시각을 정하지 않아 장소 순서와 이동 시간만 올라가요.</p>
+                )}
                 {memoCount > 0 ? (
                   <label className="mt-2.5 flex cursor-pointer items-start gap-2.5 border-t border-line-soft pt-2.5">
                     <input

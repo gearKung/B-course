@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * POST /api/courses { course, title, displayName, theme, region, includeMemos?, coverPlaceId?, coverImage? } → { id }
+ * POST /api/courses { course, title, displayName, theme, region, includeMemos?, includeTimes?, coverPlaceId?, coverImage? } → { id }
  * 모두의 코스에 코스 올리기 (카카오·네이버로 로그인한 사람만). 작성자 이름은 표시 이름 (계정마다 저장, 같은 이름은 한 사람만)
  */
 export async function POST(req: NextRequest) {
@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
         theme: body.theme,
         region: body.region,
         includeMemos: body.includeMemos,
+        includeTimes: body.includeTimes,
         coverPlaceId: body.coverPlaceId,
         coverImage: body.coverImage,
       },

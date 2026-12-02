@@ -176,6 +176,8 @@ type CreateInput = {
   region: unknown;
   /** true면 장소 메모도 같이 올린다 */
   includeMemos?: unknown;
+  /** false면 시간표(시작 시각)를 빼고 올린다. 없으면 코스 그대로 */
+  includeTimes?: unknown;
   /** 대표 사진으로 쓸 장소 id (직접 올린 사진이 없을 때) */
   coverPlaceId?: unknown;
   /** 직접 올린 대표 사진 (JPEG base64) */
@@ -218,7 +220,9 @@ export async function createPost(input: CreateInput, session: Session | null): P
   const coverImage = checkCoverImage(input.coverImage);
   // 작성자 이름 = 표시 이름 (적은 이름을 계정에 저장. 다른 사람이 쓰는 이름이면 여기서 막힌다)
   const nickname = await setDisplayName(session.id, input.displayName);
-  const course = { ...decoded, title, stops: decoded.stops.map((s) => ({ ...s, memo: includeMemos ? s.memo : "" })) };
+  // 시간표를 빼면 시작 시각을 지운다 (보는 사람에겐 장소 순서와 이동 시간만 보인다)
+  const startTime = input.includeTimes === false ? null : decoded.startTime;
+  const course = { ...decoded, title, startTime, stops: decoded.stops.map((s) => ({ ...s, memo: includeMemos ? s.memo : "" })) };
   const encoded = encodeCourse(course);
   const nights = Math.max(decoded.nights ?? 0, places.filter((p) => isStayStop({ place: p, categoryId: null })).length);
   const theme: CommunityTheme = USER_THEMES.includes(input.theme as CommunityTheme) ? (input.theme as CommunityTheme) : nights > 0 ? "trip" : "date";

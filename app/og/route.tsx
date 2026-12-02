@@ -119,8 +119,6 @@ const DOT = 28;
 
 /** "서울 성동구 연무장길 8" → "성동구 연무장길" */
 const shortAddr = (address: string) => address.split(" ").slice(1, 3).join(" ");
-/** 잘린 끝에 띄어쓰기가 남으면 "…"만 다음 줄로 넘어가서 지운다 */
-const clipText = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 /**
  * 글자 크기·칸 높이. 장소가 적으면 크게(roomy), 많아서 넘칠 것 같으면 촘촘하게(compact).
@@ -138,7 +136,8 @@ type StoryItem = {
   time: string;
   /** 떠나는 시각 ("~13:30"). 시작 시각을 정했을 때만 */
   leave: string | null;
-  name: string;
+  /** 장소 이름 줄 (한 줄, 길면 낱말 단위로 두 줄) */
+  name: string[];
   sub: string;
   planB: string | null;
   /** 숙소: "입실 15:00 · 다음 날 11:00 퇴실" */
@@ -157,6 +156,33 @@ function textWidth(text: string, size: number) {
 }
 
 const TITLE_LINE = STORY_WIDTH - STORY_PAD_X * 2;
+/** 장소 이름·설명 줄이 쓸 수 있는 폭 (시각 칸·점 칸을 뺀 나머지) */
+const NAME_LINE = STORY_WIDTH - STORY_PAD_X * 2 - TIME_COL - DOT * 3;
+/** 장소 이름 둘째 줄이 더하는 높이 */
+const nameLine2H = (S: StorySize) => Math.round(S.name * 1.22);
+
+/** 한 줄 폭 안에 들어가게 뒤를 "…"로 자른다 (글자 수가 아니라 폭으로: 한글은 넓고 영문·숫자는 좁다) */
+function fitLine(text: string, size: number, width = NAME_LINE) {
+  if (textWidth(text, size) <= width) return text;
+  const chars = Array.from(text);
+  while (chars.length > 1 && textWidth(`${chars.join("")}…`, size) > width) chars.pop();
+  return `${chars.join("").trimEnd()}…`;
+}
+
+/**
+ * 장소 이름 줄 나누기: 한 줄에 들어가면 그대로, 아니면 낱말 단위로 두 줄까지 (둘째 줄이 넘치면 "…").
+ * 띄어쓰기 없이 한 줄보다 긴 이름("해운대달맞이빵청계천점")은 한 줄에서 자른다.
+ * 줄을 직접 나눠 그려서, 그림 엔진이 알아서 줄을 바꾸다 아래 줄과 겹치던 문제가 없다
+ */
+function fitName(name: string, size: number): string[] {
+  if (textWidth(name, size) <= NAME_LINE) return [name];
+  const words = name.split(/\s+/).filter(Boolean);
+  if (words.length < 2 || textWidth(words[0], size) > NAME_LINE) return [fitLine(name, size)];
+  let first = words[0];
+  let i = 1;
+  while (i < words.length && textWidth(`${first} ${words[i]}`, size) <= NAME_LINE) first = `${first} ${words[i++]}`;
+  return [first, fitLine(words.slice(i).join(" "), size)];
+}
 
 /**
  * 제목을 두 줄 안에: 낱말 단위로 줄을 넘기므로(줄 끝이 조금 빈다) 1.6줄 분량까지는 그대로, 넘으면 1.5줄 분량에서 자른다.
@@ -175,7 +201,15 @@ const titleLines = (title: string, S: StorySize) => (textWidth(title, S.title) >
 function storyHeight(S: StorySize, title: string, items: StoryItem[], hasMore: boolean) {
   const head = S.padTop + 64 + 56 + titleLines(title, S) * S.title * 1.2 + 28 + (S.pill + 22) + 52;
   const body = items.reduce(
-    (h, it) => h + (it.day ? S.dayH : 0) + S.nameH + S.lineH + (it.planB ? S.lineH : 0) + (it.stay ? S.lineH : 0) + (it.move ? S.moveH : 0),
+    (h, it) =>
+      h +
+      (it.day ? S.dayH : 0) +
+      S.nameH +
+      (it.name.length - 1) * nameLine2H(S) +
+      S.lineH +
+      (it.planB ? S.lineH : 0) +
+      (it.stay ? S.lineH : 0) +
+      (it.move ? S.moveH : 0),
     0,
   );
   const foot = (hasMore ? 50 : 0) + 40 + S.statsH + 28 + 36 + S.padBottom;
@@ -193,13 +227,14 @@ async function storyImage(encoded: string) {
   const dayText = (day: number) => (date ? `${day}일차 · ${formatCourseDate(addDays(date, day - 1))}` : `${day}일차`);
 
   // 그림에 넣을 장소 count곳 (마지막 장소엔 이동 칸이 없다)
-  const buildItems = (count: number, withPlanB: boolean): StoryItem[] =>
+  const buildItems = (count: number, withPlanB: boolean, S: StorySize): StoryItem[] =>
     schedule.items.slice(0, count).map((it, i, shown) => ({
       time: course.startTime ? formatClock(it.arrive).text : `${i + 1}`,
       leave: course.startTime && !it.overnight ? formatClock(it.leave).text : null,
-      name: clipText(it.stop.place.name, 16),
-      sub: clipText(`${it.stop.place.category.split(" > ").slice(-1)[0]} · ${shortAddr(it.stop.place.address)}`, 26),
-      planB: withPlanB && it.stop.alternates?.[0] ? clipText(it.stop.alternates[0].name, 18) : null,
+      name: fitName(it.stop.place.name, S.name),
+      sub: fitLine(`${it.stop.place.category.split(" > ").slice(-1)[0]} · ${shortAddr(it.stop.place.address)}`, S.sub),
+      // "Plan B · " 글자만큼 뺀 폭에 맞춘다
+      planB: withPlanB && it.stop.alternates?.[0] ? fitLine(it.stop.alternates[0].name, S.sub, NAME_LINE - textWidth("Plan B · ", S.sub)) : null,
       stay: it.overnight ? `입실 ${it.overnight.checkIn} · 다음 날 ${it.overnight.checkOut} 퇴실` : null,
       move: it.next && i < count - 1 ? `${TRAVEL_LABELS[it.next.mode].label} ${formatMinutes(it.next.minutes)}` : null,
       day: schedule.overnight && (i === 0 || shown[i - 1].day !== it.day) ? dayText(it.day) : null,
@@ -210,12 +245,12 @@ async function storyImage(encoded: string) {
   let count = Math.min(schedule.items.length, STORY_MAX_STOPS);
   let withPlanB = true;
   const fits = (size: StorySize) =>
-    storyHeight(size, fitTitle(fullTitle, size), buildItems(count, withPlanB), count < schedule.items.length) <= STORY_HEIGHT;
+    storyHeight(size, fitTitle(fullTitle, size), buildItems(count, withPlanB, size), count < schedule.items.length) <= STORY_HEIGHT;
   const S: StorySize = [STORY_SIZES.roomy, STORY_SIZES.normal].find(fits) ?? STORY_SIZES.compact;
   if (!fits(S)) withPlanB = false;
   while (!fits(S) && count > 3) count -= 1;
   const title = fitTitle(fullTitle, S);
-  const items = buildItems(count, withPlanB);
+  const items = buildItems(count, withPlanB, S);
   const more = schedule.items.length - count;
 
   // 제목 아래 작은 칸: 동네 · 이동 수단 (모든 구간을 걸어가면 "도보 코스")
@@ -249,7 +284,7 @@ async function storyImage(encoded: string) {
     footer,
     ...chips,
     ...stats.flatMap((s) => [s.label, s.value]),
-    ...items.flatMap((it) => [it.time, it.leave, it.name, it.sub, it.planB, it.stay, it.move, it.day]),
+    ...items.flatMap((it) => [it.time, it.leave, it.name.join(""), it.sub, it.planB, it.stay, it.move, it.day]),
   ]
     .filter(Boolean)
     .join("");
@@ -303,10 +338,17 @@ async function storyImage(encoded: string) {
                   {it.move && <div style={{ width: 4, flex: 1, background: "#c9d6ea" }} />}
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", height: S.nameH, fontSize: S.name, fontWeight: 800, color: INK }}>{it.name}</div>
-                  <div style={{ display: "flex", alignItems: "center", height: S.lineH, fontSize: S.sub, fontWeight: 500, color: MUTED }}>{it.sub}</div>
+                  {/* 이름 줄은 미리 나눈 대로 한 줄씩 (그림 엔진이 줄을 다시 바꾸지 않게 nowrap) */}
+                  <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", height: S.nameH + (it.name.length - 1) * nameLine2H(S) }}>
+                    {it.name.map((line, j) => (
+                      <div key={j} style={{ display: "flex", fontSize: S.name, fontWeight: 800, color: INK, lineHeight: 1.2, whiteSpace: "nowrap" }}>
+                        {line}
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", height: S.lineH, fontSize: S.sub, fontWeight: 500, color: MUTED, whiteSpace: "nowrap" }}>{it.sub}</div>
                   {it.stay && <div style={{ display: "flex", alignItems: "center", height: S.lineH, fontSize: S.sub, fontWeight: 800, color: BRAND }}>{it.stay}</div>}
-                  {it.planB && <div style={{ display: "flex", alignItems: "center", height: S.lineH, fontSize: S.sub, fontWeight: 500, color: SUB }}>Plan B · {it.planB}</div>}
+                  {it.planB && <div style={{ display: "flex", alignItems: "center", height: S.lineH, fontSize: S.sub, fontWeight: 500, color: SUB, whiteSpace: "nowrap" }}>Plan B · {it.planB}</div>}
                   {it.move && (
                     <div style={{ display: "flex", alignItems: "center", height: S.moveH }}>
                       <div style={{ display: "flex", padding: "6px 20px", borderRadius: 999, background: "#ffffff", color: SUB, fontSize: S.pill, fontWeight: 500 }}>{it.move}</div>
