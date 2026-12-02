@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import CoverPicker, { type CoverChoice } from "@/components/community/CoverPicker";
 import Sheet from "@/components/ui/Sheet";
 import { btn, chip, sectionDesc } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
@@ -25,14 +26,18 @@ function guessTheme(state: CourseState, nights: number): CommunityTheme {
 }
 
 /**
- * 코스 아래 "모두의 코스에 올리기": 이름·닉네임·테마를 정해 올리면 /courses 게시판에 보이고 조회수로 순위가 정해진다.
- * 메모(예약자 이름 등)는 빼고 올린다. 올린 코스를 지울 수 있는 열쇠는 이 브라우저에 보관한다
+ * 코스 아래 "모두의 코스에 올리기": 이름·닉네임·테마·대표 사진을 정해 올리면 /courses 게시판에 보이고 조회수로 순위가 정해진다.
+ * 대표 사진은 직접 올리거나 코스 장소 사진 중에서 고른다. 메모는 기본으로 빼고, 고르면 같이 올린다 (예약자 이름 등이 들어가기 쉬워서).
+ * 올린 코스를 지울 수 있는 열쇠는 이 브라우저에 보관한다
  */
 export default function PublishCourse({ state }: { state: CourseState }) {
   const places = filledStops(state.stops);
   const schedule = state.startTime ? buildSchedule(state.stops, state.startTime, state.travelPref) : null;
   const nights = Math.max(state.nights, schedule?.nights ?? places.filter(isStayStop).length);
   const area = state.region.hotspotId ? resolveRegionCenter(state.region.provinceId, state.region.hotspotId).name : null;
+  // 대표 사진 후보: 코스 장소 (같은 숙소를 두 번 담았으면 한 번만)
+  const coverPlaces = [...new Map(places.map((s) => [s.place.id, { place: s.place, categoryId: s.categoryId }])).values()];
+  const memoCount = places.filter((s) => s.memo.trim()).length;
 
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -41,6 +46,8 @@ export default function PublishCourse({ state }: { state: CourseState }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [postedId, setPostedId] = useState<string | null>(null);
+  const [cover, setCover] = useState<CoverChoice | null>(null);
+  const [includeMemos, setIncludeMemos] = useState(false);
 
   function start() {
     setTitle(state.title.trim() || `${area ?? places[0]?.place.name ?? ""} ${nights > 0 ? nightsLabel(nights) : "데이트"} 코스`.trim());
@@ -50,6 +57,8 @@ export default function PublishCourse({ state }: { state: CourseState }) {
       // 저장소를 못 쓰면 빈칸
     }
     setTheme(guessTheme(state, nights));
+    setCover(coverPlaces[0] ? { kind: "place", placeId: coverPlaces[0].place.id } : null);
+    setIncludeMemos(false);
     setError(null);
     setPostedId(null);
     setOpen(true);
@@ -68,6 +77,9 @@ export default function PublishCourse({ state }: { state: CourseState }) {
           nickname,
           theme,
           region: state.region.hotspotId ? `${state.region.provinceId}.${state.region.hotspotId}` : null,
+          includeMemos,
+          coverPlaceId: cover?.kind === "place" ? cover.placeId : undefined,
+          coverImage: cover?.kind === "upload" ? cover.data : undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { id?: string; token?: string | null; error?: string };
@@ -79,7 +91,7 @@ export default function PublishCourse({ state }: { state: CourseState }) {
         // 무시
       }
       setPostedId(data.id);
-      logEvent("community_publish", { places: places.length, theme, nights });
+      logEvent("community_publish", { places: places.length, theme, nights, cover: cover?.kind ?? "none", memos: includeMemos });
     } catch (err) {
       setError(err instanceof Error ? err.message : "코스를 올리지 못했어요");
     } finally {
@@ -148,14 +160,34 @@ export default function PublishCourse({ state }: { state: CourseState }) {
                   })}
                 </div>
               </div>
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-bold text-ink">
+                  대표 사진 <span className="font-normal text-ink-muted">(직접 올리거나 장소 사진 중에서 고르기)</span>
+                </span>
+                <CoverPicker places={coverPlaces} value={cover} onChange={setCover} />
+              </div>
               <div className="rounded-xl bg-surface-soft px-4 py-3 text-[13px] leading-5 text-ink-sub ring-1 ring-inset ring-line-soft">
                 <p className="font-semibold text-ink">{places.map((s) => s.place.name).join(" → ")}</p>
-                <p className="mt-1">
-                  {[area, `${places.length}곳`, nightsLabel(nights)].filter(Boolean).join(" · ")} · 메모는 빼고 올라가요
-                </p>
+                <p className="mt-1">{[area, `${places.length}곳`, nightsLabel(nights)].filter(Boolean).join(" · ")}</p>
+                {memoCount > 0 ? (
+                  <label className="mt-2.5 flex cursor-pointer items-start gap-2.5 border-t border-line-soft pt-2.5">
+                    <input
+                      type="checkbox"
+                      checked={includeMemos}
+                      onChange={(e) => setIncludeMemos(e.target.checked)}
+                      className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[#3182f6]"
+                    />
+                    <span>
+                      <span className="font-bold text-ink">메모도 같이 올리기</span> (메모 {memoCount}개)
+                      <span className="block text-xs text-ink-muted">예약자 이름·연락처처럼 남에게 보이면 안 되는 내용은 지우고 올려 주세요.</span>
+                    </span>
+                  </label>
+                ) : (
+                  <p className="mt-1 text-xs text-ink-muted">장소에 메모를 쓰면 메모도 같이 올릴 수 있어요.</p>
+                )}
               </div>
               <p className="text-xs leading-5 text-ink-muted">
-                올린 코스는 누구나 볼 수 있어요. 이름에 연락처·주소·광고는 쓸 수 없고, 신고가 3번 쌓이면 숨겨져요. 이 브라우저에서 올린 코스는 직접 지울 수 있어요.
+                올린 코스와 사진은 누구나 볼 수 있어요. 이름·메모에 연락처·주소·광고는 쓸 수 없고, 다른 사람 얼굴이나 남의 사진은 올리지 말아 주세요. 신고가 3번 쌓이면 숨겨지고, 이 브라우저에서 올린 코스는 직접 지울 수 있어요.
               </p>
               {error && (
                 <p role="alert" className="text-sm font-semibold text-danger">
@@ -163,7 +195,7 @@ export default function PublishCourse({ state }: { state: CourseState }) {
                 </p>
               )}
               <button type="submit" disabled={busy || title.trim().length < 2} className={btn("primary", "xl", "w-full")}>
-                {busy ? "올리는 중…" : "올리기"}
+                {busy ? "올리는 중… (장소 사진도 같이 담고 있어요)" : "올리기"}
               </button>
             </form>
           )}

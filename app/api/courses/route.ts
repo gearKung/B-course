@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * POST /api/courses { course, title, nickname, theme, region } → { id, token }
+ * POST /api/courses { course, title, nickname, theme, region, includeMemos?, coverPlaceId?, coverImage? } → { id, token }
  * 모두의 코스에 코스 올리기. token은 올린 사람만 지울 수 있게 브라우저에 보관하는 열쇠 (같은 코스를 또 올리면 null)
  */
 export async function POST(req: NextRequest) {
@@ -39,7 +39,16 @@ export async function POST(req: NextRequest) {
   if (!body) return Response.json({ error: "잘못된 요청이에요" }, { status: 400 });
   try {
     const result = await createPost(
-      { course: body.course, title: body.title, nickname: body.nickname, theme: body.theme, region: body.region },
+      {
+        course: body.course,
+        title: body.title,
+        nickname: body.nickname,
+        theme: body.theme,
+        region: body.region,
+        includeMemos: body.includeMemos,
+        coverPlaceId: body.coverPlaceId,
+        coverImage: body.coverImage,
+      },
       clientIp(req),
     );
     return Response.json(result, { headers: NO_STORE });

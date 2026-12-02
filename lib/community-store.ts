@@ -3,14 +3,17 @@ import { createHash } from "node:crypto";
 import { BOARD_SIZE, cleanText, isBlockedText, NICKNAME_MAX, TITLE_MAX, USER_THEMES, type CommunityItem, type CommunityTheme } from "@/lib/community";
 import { isStayStop } from "@/lib/course/schedule";
 import { decodeCourse, encodeCourse } from "@/lib/course/share";
+import type { Place, PlacePhoto } from "@/lib/course/types";
 import { isKvEnabled, redis } from "@/lib/kv";
+import { withPhotos } from "@/lib/place-photos";
 import { findRegion } from "@/lib/region-guide";
 
 /**
  * 모두의 코스 저장소 (Upstash Redis, lib/kv.ts).
  *
  * 키 구조
- *   cc:post:{id}          → 올린 코스 JSON (StoredPost). 메모는 빼고 저장한다
+ *   cc:post:{id}          → 올린 코스 JSON (StoredPost). 메모는 올린 사람이 고른 경우에만 같이 저장한다
+ *   cc:cover:{id}         → 올린 사람이 직접 올린 대표 사진 (줄인 JPEG, base64). 장소 사진을 고르면 없다
  *   cc:views              → 정렬 집합 {id: 조회수} (올린 코스 + 테마 코스 "pick-…")
  *   cc:recent             → 정렬 집합 {id: 올린 시각} (최신순 목록)
  *   cc:seen:{id}:{사람}    → 같은 사람이 하루에 한 번만 조회수를 올리게 (하루 뒤 삭제)
@@ -34,11 +37,18 @@ type StoredPost = {
   createdAt: number;
   ownerHash: string;
   hidden?: boolean;
+  /** 장소 id → 사진 (올릴 때 한 번 찾아 둔다. 보는 사람마다 검색하지 않게) */
+  photos?: Record<string, PlacePhoto>;
+  /** 대표 사진 (직접 올린 사진이면 /api/courses/{id}/cover) */
+  cover?: PlacePhoto | null;
 };
 
 export type CommunityPost = Omit<StoredPost, "ownerHash"> & { views: number };
 
 const POST = (id: string) => `cc:post:${id}`;
+const COVER = (id: string) => `cc:cover:${id}`;
+/** 직접 올리는 대표 사진 최대 크기 (브라우저에서 줄여 보낸 JPEG) */
+const COVER_MAX_BYTES = 320 * 1024;
 const VIEWS = "cc:views";
 const RECENT = "cc:recent";
 const REPORT_LIMIT = 3;
@@ -97,11 +107,40 @@ export function postToItem(post: CommunityPost): CommunityItem {
     views: post.views,
     createdAt: post.createdAt,
     href: `/courses/${post.id}`,
-    cover: null,
+    cover: post.cover ?? null,
   };
 }
 
-type CreateInput = { course: unknown; title: unknown; nickname: unknown; theme: unknown; region: unknown };
+type CreateInput = {
+  course: unknown;
+  title: unknown;
+  nickname: unknown;
+  theme: unknown;
+  region: unknown;
+  /** true면 장소 메모도 같이 올린다 */
+  includeMemos?: unknown;
+  /** 대표 사진으로 쓸 장소 id (직접 올린 사진이 없을 때) */
+  coverPlaceId?: unknown;
+  /** 직접 올린 대표 사진 (JPEG base64) */
+  coverImage?: unknown;
+};
+
+/** 직접 올린 사진 확인: JPEG이고 크기가 맞는지. 아니면 오류 */
+function checkCoverImage(value: unknown): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string" || value.length > Math.ceil((COVER_MAX_BYTES * 4) / 3) + 8) throw new CommunityError("사진이 너무 커요. 다른 사진을 골라 주세요");
+  const bytes = Buffer.from(value, "base64");
+  const isJpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (!isJpeg || bytes.length > COVER_MAX_BYTES) throw new CommunityError("사진을 읽지 못했어요. 다른 사진을 골라 주세요");
+  return bytes.toString("base64");
+}
+
+/** 장소마다 사진 한 장 (같은 숙소를 두 번 담았으면 한 번만 찾는다). 못 찾은 곳은 빠진다 */
+async function placePhotos(places: Place[]): Promise<Record<string, PlacePhoto>> {
+  const unique = [...new Map(places.map((p) => [p.id, p])).values()];
+  const found = await withPhotos(unique).catch(() => []);
+  return Object.fromEntries(found.flatMap((p) => (p.photo ? [[p.id, p.photo] as const] : [])));
+}
 
 /** 코스 올리기. 같은 코스를 또 올리면 처음 글을 돌려준다 (token은 null) */
 export async function createPost(input: CreateInput, ip: string): Promise<{ id: string; token: string | null }> {
@@ -116,8 +155,13 @@ export async function createPost(input: CreateInput, ip: string): Promise<{ id: 
     throw new CommunityError("이름에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요");
   }
 
-  // 메모(예약자 이름·연락처가 들어가기 쉽다)는 빼고, 제목은 올린 이름으로
-  const course = { ...decoded, title, stops: decoded.stops.map((s) => ({ ...s, memo: "" })) };
+  // 메모는 예약자 이름·연락처가 들어가기 쉬워서 기본은 빼고, 올린 사람이 고르면 같이 올린다 (쓸 수 없는 말은 막는다)
+  const includeMemos = input.includeMemos === true;
+  if (includeMemos && decoded.stops.some((s) => s.memo && isBlockedText(s.memo))) {
+    throw new CommunityError("메모에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요. 그 메모를 고치거나 메모 없이 올려 주세요");
+  }
+  const coverImage = checkCoverImage(input.coverImage);
+  const course = { ...decoded, title, stops: decoded.stops.map((s) => ({ ...s, memo: includeMemos ? s.memo : "" })) };
   const encoded = encodeCourse(course);
   const nights = Math.max(decoded.nights ?? 0, places.filter((p) => isStayStop({ place: p, categoryId: null })).length);
   const theme: CommunityTheme = USER_THEMES.includes(input.theme as CommunityTheme) ? (input.theme as CommunityTheme) : nights > 0 ? "trip" : "date";
@@ -147,6 +191,12 @@ export async function createPost(input: CreateInput, ip: string): Promise<{ id: 
   const id = newId();
   const token = newId() + newId();
   const createdAt = Date.now();
+  // 장소 사진은 올릴 때 한 번 찾아 둔다 (올리기 창에서 이미 본 사진이라 대부분 보관된 검색 결과를 다시 쓴다)
+  const photos = await placePhotos(places);
+  const coverPlace = typeof input.coverPlaceId === "string" ? photos[input.coverPlaceId] : undefined;
+  const cover: PlacePhoto | null = coverImage
+    ? { thumbnail: `/api/courses/${id}/cover`, url: `/api/courses/${id}/cover` }
+    : (coverPlace ?? places.map((p) => photos[p.id]).find(Boolean) ?? null);
   const post: StoredPost = {
     id,
     course: encoded,
@@ -159,8 +209,11 @@ export async function createPost(input: CreateInput, ip: string): Promise<{ id: 
     nights,
     createdAt,
     ownerHash: hash(token, 32),
+    photos,
+    cover,
   };
   await redis([
+    ...(coverImage ? [["SET", COVER(id), coverImage]] : []),
     ["SET", POST(id), JSON.stringify(post)],
     ["ZADD", VIEWS, "NX", 0, id],
     ["ZADD", RECENT, createdAt, id],
@@ -217,10 +270,23 @@ export async function deletePost(id: string, token: string): Promise<boolean> {
   if (!post || hash(token, 32) !== post.ownerHash) return false;
   await redis([
     ["DEL", POST(id)],
+    ["DEL", COVER(id)],
     ["ZREM", VIEWS, id],
     ["ZREM", RECENT, id],
   ]);
   return true;
+}
+
+/** 직접 올린 대표 사진 (JPEG 바이트). 글이 없거나 숨겨졌으면 null */
+export async function getCover(id: string): Promise<Buffer | null> {
+  if (!isPostId(id)) return null;
+  const [raw, image] = await redis([
+    ["GET", POST(id)],
+    ["GET", COVER(id)],
+  ]);
+  const post = parsePost(raw);
+  if (!post || post.hidden || typeof image !== "string") return null;
+  return Buffer.from(image, "base64");
 }
 
 /**

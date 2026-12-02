@@ -5,6 +5,7 @@ import CourseView from "@/components/course/CourseView";
 import AdUnit from "@/components/ui/AdUnit";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { largerThumbnail } from "@/lib/course/photo-url";
+import type { PlacePhoto } from "@/lib/course/types";
 import { formatRecentPosts } from "@/lib/course/format";
 import { buildSampleCourse, type SampleCourse } from "@/lib/sample-course";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
@@ -152,11 +153,12 @@ function jsonLd(ref: RegionRef, sections: GuideSection[]) {
 }
 
 /** 인기 순위로 자동으로 묶은 반나절 코스 예시 (코스 만들기 화면과 같은 시간표 + 지도 + 그대로 열기) */
-function SampleCourseCard({ name, sample }: { name: string; sample: SampleCourse }) {
+function SampleCourseCard({ name, sample, photos }: { name: string; sample: SampleCourse; photos: Record<string, PlacePhoto> }) {
   const labels = Object.fromEntries(sample.schedule.items.map((item, i) => [item.stop.key, sample.labels[i]]));
   return (
     <CourseView
       course={sample.snapshot}
+      photos={photos}
       stepLabels={labels}
       header={
         <>
@@ -353,7 +355,12 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
       {/* id: 모두의 코스의 데이트 추천 코스를 누르면 여기로 바로 온다 */}
       {sample && (
         <div id="sample-course" className="scroll-mt-24">
-          <SampleCourseCard name={name} sample={sample} />
+          <SampleCourseCard
+            name={name}
+            sample={sample}
+            // 위 인기 순위 목록에 이미 찾아 둔 장소 사진을 코스 줄에도 붙인다
+            photos={Object.fromEntries(sections.flatMap((s) => s.places.flatMap((p) => (p.photo ? [[p.id, p.photo] as const] : []))))}
+          />
         </div>
       )}
 

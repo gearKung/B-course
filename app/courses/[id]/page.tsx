@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PostButtons, PostManage } from "@/components/community/PostActions";
 import CourseView from "@/components/course/CourseView";
+import NaverPhoto from "@/components/ui/NaverPhoto";
 import { badge } from "@/components/ui/toss";
 import { formatViews, itemMeta, themeOf, timeAgo } from "@/lib/community";
 import { getPost, isCommunityEnabled, type CommunityPost } from "@/lib/community-store";
@@ -44,8 +45,14 @@ export default async function CoursePostPage({ params }: PageProps<"/courses/[id
       </Link>
       <CourseView
         course={course}
+        photos={post.photos ?? {}}
+        // 사진을 담기 전에 올린 코스는 화면에서 찾아 붙인다
+        loadMissingPhotos={!post.photos}
         header={
           <>
+            {post.cover && (
+              <NaverPhoto photo={post.cover} alt={`${post.title} 대표 사진`} priority className="mb-2 aspect-[2/1] w-full rounded-2xl sm:aspect-[2.6/1]" />
+            )}
             <span className="flex flex-wrap items-center gap-1.5">
               <span className={badge("blue")}>
                 {theme.emoji} {theme.label}

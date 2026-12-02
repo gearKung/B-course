@@ -12,6 +12,7 @@ import { resolveRegionCenter } from "@/lib/course/regions";
 import { buildSchedule, formatClock, legTravel, type ScheduleItem } from "@/lib/course/schedule";
 import type { CourseSnapshot, Place, PlacePhoto, TravelPref } from "@/lib/course/types";
 import { useIsDesktop } from "@/lib/course/use-media";
+import { usePlacePhotos } from "@/lib/course/use-place-info";
 
 type Props = {
   course: CourseSnapshot;
@@ -29,7 +30,18 @@ type Props = {
   stepLabels?: Record<string, string>;
   /** side: 넓은 화면에선 오른쪽에 지도 고정 / below: 폭이 좁은 페이지(테스트 결과)라 늘 아래에 눌러서 펼치기 */
   mapLayout?: "side" | "below";
+  /** photos에 없는 장소는 화면에서 사진을 찾아 붙인다 (예전에 올린 코스·테스트 결과처럼 사진을 안 담아 둔 코스) */
+  loadMissingPhotos?: boolean;
 };
+
+const ROW_PHOTO = "h-12 w-12 shrink-0 rounded-xl sm:h-14 sm:w-14";
+
+/** 담아 둔 사진이 없는 장소: 사진을 찾아서 있으면 붙이고, 없으면 칸을 비운다 */
+function FetchedPhoto({ place }: { place: Place }) {
+  const { value, loading } = usePlacePhotos(place);
+  if (loading) return <span aria-hidden="true" className={`${ROW_PHOTO} animate-pulse bg-surface`} />;
+  return value?.[0] ? <NaverPhoto photo={value[0]} alt={place.name} className={ROW_PHOTO} /> : null;
+}
 
 const lastCategory = (p: Place) => p.category.split(" > ").slice(-1)[0];
 
@@ -55,7 +67,17 @@ function useSeen<T extends Element>() {
  * 미리 짜 둔 코스를 코스 만들기 화면(내 코스)과 같은 모양으로 보여 준다: 시각 · 번호 · 장소 줄 · 이동 줄 + 오른쪽 지도.
  * 글램핑·크리스마스·연말·데이트 유형 테스트·모두의 코스가 같이 쓴다. 고치려면 "이 코스로 시작하기"로 코스 만들기 화면에 연다
  */
-export default function CourseView({ course, photos = {}, header, actions, footnote, defaultPref = "transit", stepLabels = {}, mapLayout = "side" }: Props) {
+export default function CourseView({
+  course,
+  photos = {},
+  header,
+  actions,
+  footnote,
+  defaultPref = "transit",
+  stepLabels = {},
+  mapLayout = "side",
+  loadMissingPhotos = false,
+}: Props) {
   const pref = course.travelPref ?? defaultPref;
   const schedule = useMemo(() => (course.startTime ? buildSchedule(course.stops, course.startTime, pref) : null), [course, pref]);
   const itemByKey = useMemo(() => new Map<string, ScheduleItem>(schedule?.items.map((it) => [it.stop.key, it]) ?? []), [schedule]);
@@ -138,7 +160,7 @@ export default function CourseView({ course, photos = {}, header, actions, footn
                         item?.overnight ? "bg-[#eef6ff] ring-1 ring-[#cfe3fb]" : "bg-surface-soft"
                       } ${focusedKey === stop.key ? "ring-2 ring-brand/60" : ""}`}
                     >
-                      {photo && <NaverPhoto photo={photo} alt={stop.place.name} className="h-12 w-12 shrink-0 rounded-xl sm:h-14 sm:w-14" />}
+                      {photo ? <NaverPhoto photo={photo} alt={stop.place.name} className={ROW_PHOTO} /> : loadMissingPhotos ? <FetchedPhoto place={stop.place} /> : null}
                       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                         {stepLabels[stop.key] && <span className="-mb-1 text-xs font-bold text-brand">{stepLabels[stop.key]}</span>}
                         <button

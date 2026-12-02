@@ -56,8 +56,8 @@ const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
   short: { perMinute: 30, cost: 0 },
   // 모두의 코스: 조회수 올리기·신고·지우기 (네이버 호출 없음)
   community: { perMinute: 40, cost: 0 },
-  // 코스 올리기는 빡빡하게. 시간·하루 상한은 저장소에서도 센다 (lib/community-store.ts)
-  "community-create": { perMinute: 5, cost: 0 },
+  // 코스 올리기는 빡빡하게. 시간·하루 상한은 저장소에서도 센다 (lib/community-store.ts). 올릴 때 장소 사진을 찾아서 비용을 매긴다
+  "community-create": { perMinute: 5, cost: 20 },
 };
 
 /** IP 하나가 하루에 쓸 수 있는 네이버 호출 수. 많이 쓰는 사용자도 하루 ~700 정도라 여유 있게 */

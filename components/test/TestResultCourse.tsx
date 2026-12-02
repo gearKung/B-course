@@ -144,6 +144,7 @@ export default function TestResultCourse({ typeId }: { typeId: DateTypeId }) {
         course={course}
         stepLabels={labels}
         mapLayout="below"
+        loadMissingPhotos
         header={header}
         actions={
           href && (
