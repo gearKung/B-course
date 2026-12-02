@@ -225,16 +225,13 @@ export async function deletePost(id: string, token: string): Promise<boolean> {
 
 /**
  * 게시판 목록: 조회수 위쪽 + 최신 글, 그리고 테마 코스(pick-…)의 조회수.
- * keepStatic: 1분마다 다시 그리는 게시판 페이지에서 부른다 (lib/kv.ts)
+ * 게시판 화면이 뜬 뒤 /api/courses로 그때그때 읽는다 (페이지에 넣어 두면 방금 올린 코스가 바로 안 보였다)
  */
 export async function loadBoard(pickIds: string[]): Promise<{ posts: CommunityPost[]; pickViews: Map<string, number> }> {
-  const [topRaw, recentRaw] = await redis(
-    [
-      ["ZREVRANGE", VIEWS, 0, BOARD_SIZE * 2, "WITHSCORES"],
-      ["ZREVRANGE", RECENT, 0, BOARD_SIZE - 1],
-    ],
-    { keepStatic: true },
-  );
+  const [topRaw, recentRaw] = await redis([
+    ["ZREVRANGE", VIEWS, 0, BOARD_SIZE * 2, "WITHSCORES"],
+    ["ZREVRANGE", RECENT, 0, BOARD_SIZE - 1],
+  ]);
   const top = Array.isArray(topRaw) ? (topRaw as string[]) : [];
   const views = new Map<string, number>();
   for (let i = 0; i + 1 < top.length; i += 2) views.set(top[i], Number(top[i + 1]) || 0);
@@ -244,7 +241,7 @@ export async function loadBoard(pickIds: string[]): Promise<{ posts: CommunityPo
   const commands: (string | number)[][] = [];
   if (ids.length) commands.push(["MGET", ...ids.map(POST)]);
   if (missing.length) commands.push(["ZMSCORE", VIEWS, ...missing]);
-  const results = commands.length ? await redis(commands, { keepStatic: true }) : [];
+  const results = commands.length ? await redis(commands) : [];
   const raws = ids.length ? (results[0] as unknown[]) : [];
   const scores = missing.length ? (results[ids.length ? 1 : 0] as unknown[]) : [];
   missing.forEach((id, i) => views.set(id, Number(scores?.[i]) || 0));

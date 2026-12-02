@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { badge, chip, segment, segmentItem } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
@@ -24,7 +24,8 @@ function Thumb({ item, className }: { item: CommunityItem; className: string }) 
   return <NaverPhoto photo={item.cover} alt={item.title} fallback={theme.emoji} className={className} />;
 }
 
-function Views({ views }: { views: number }) {
+function Views({ views }: { views: number | null }) {
+  if (views === null) return null;
   return (
     <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-ink-muted">
       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-none stroke-current stroke-2">
@@ -48,13 +49,34 @@ function Byline({ item }: { item: CommunityItem }) {
   );
 }
 
+type Live = { posts: CommunityItem[]; pickViews: Record<string, number> };
+
 /**
  * 모두의 코스 목록: 테마로 거르고, 인기순(조회수) / 최신순으로 본다.
- * 인기순 1~3위는 사진이 큰 카드로, 그 아래는 한 줄씩
+ * 인기순 1~3위는 사진이 큰 카드로, 그 아래는 한 줄씩.
+ * 테마 코스(picks)는 페이지에 미리 들어 있고, 사람들이 올린 코스와 조회수는 화면이 뜬 뒤 /api/courses에서 그때그때 받는다
+ * (페이지에 같이 넣어 두면 방금 올린 코스가 한동안 안 보이고, 페이지를 새로 만드는 동안 이동이 멈춘 것처럼 보였다)
  */
-export default function CourseBoard({ items }: { items: CommunityItem[] }) {
+export default function CourseBoard({ picks }: { picks: CommunityItem[] }) {
   const [theme, setTheme] = useState<CommunityTheme | "all">("all");
   const [sort, setSort] = useState<Sort>("popular");
+  const [live, setLive] = useState<Live | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const ids = picks.map((p) => p.id).join(",");
+    fetch(`/api/courses?picks=${encodeURIComponent(ids)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<Live>) : Promise.reject(new Error(String(res.status)))))
+      .then((data) => !cancelled && setLive({ posts: data.posts ?? [], pickViews: data.pickViews ?? {} }))
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [picks]);
+
+  const loading = !live && !failed;
+  const items: CommunityItem[] = [...(live?.posts ?? []), ...picks.map((p) => ({ ...p, views: live?.pickViews[p.id] ?? 0 }))];
   const themes = THEMES.filter((t) => items.some((i) => i.theme === t.id));
 
   const list = items
@@ -105,6 +127,16 @@ export default function CourseBoard({ items }: { items: CommunityItem[] }) {
         </div>
       </div>
 
+      {loading && (
+        <p role="status" className="px-1 text-[13px] text-ink-muted">
+          사람들이 올린 코스와 조회수를 불러오는 중…
+        </p>
+      )}
+      {failed && (
+        <p role="status" className="px-1 text-[13px] text-danger">
+          사람들이 올린 코스를 불러오지 못했어요. 잠시 후 새로고침해 주세요.
+        </p>
+      )}
       {list.length === 0 && <p className="rounded-card bg-white p-8 text-center text-sm text-ink-muted shadow-card">아직 이 테마로 올라온 코스가 없어요.</p>}
 
       {podium.length > 0 && (
@@ -130,7 +162,7 @@ export default function CourseBoard({ items }: { items: CommunityItem[] }) {
                 <span className="flex flex-1 flex-col gap-1.5 p-4">
                   <span className="flex items-center justify-between gap-2">
                     <Byline item={item} />
-                    <Views views={item.views} />
+                    <Views views={loading ? null : item.views} />
                   </span>
                   <span className="line-clamp-2 text-[17px] font-bold leading-snug text-ink group-hover:text-brand">{item.title}</span>
                   <span className="text-[13px] text-ink-sub">{itemMeta(item)}</span>
@@ -158,7 +190,7 @@ export default function CourseBoard({ items }: { items: CommunityItem[] }) {
                       <Byline item={item} />
                     </span>
                   </span>
-                  <Views views={item.views} />
+                  <Views views={loading ? null : item.views} />
                 </Link>
               </li>
             );

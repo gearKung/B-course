@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import CourseBuilder from "@/components/course/CourseBuilder";
 import HomeGuideLinks from "@/components/HomeGuideLinks";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import type { RegionSelection } from "@/lib/course/types";
-import { isChristmasSeason } from "@/lib/christmas";
-import { isAfterChristmas } from "@/lib/yearend";
 import { isPollEnabled } from "@/lib/poll-store";
 import { isCommunityEnabled } from "@/lib/community-store";
 import { findRegion } from "@/lib/region-guide";
@@ -88,24 +85,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             ))}
           </ol>
         )}
-        {/* 데이트 유형 테스트는 여기 배너 대신 빈 코스 칸의 첫 선택지로 옮겼다 (지나치기 쉽다는 피드백, components/course/CourseTimeline.tsx) */}
-        {/* 11~12월: 크리스마스 페이지로 가는 한 줄 배너. 크리스마스가 지나면(12/26~1/1) 연말·새해 페이지로 */}
-        {!sharedCourse && isAfterChristmas() && (
-          <Link
-            href="/yearend"
-            className="flex w-fit items-center gap-1.5 rounded-full bg-brand-soft px-3.5 py-2 text-[13px] font-bold text-brand transition-colors hover:bg-brand-soft/70"
-          >
-            🎆 연말·새해 데이트 코스 · 해넘이·해돋이 명소 보러 가기 →
-          </Link>
-        )}
-        {!sharedCourse && isChristmasSeason() && !isAfterChristmas() && (
-          <Link
-            href="/christmas"
-            className="flex w-fit items-center gap-1.5 rounded-full bg-danger/10 px-3.5 py-2 text-[13px] font-bold text-danger transition-colors hover:bg-danger/15"
-          >
-            🎄 크리스마스 데이트 코스 · 트리 명소 보러 가기 →
-          </Link>
-        )}
+        {/* 데이트 유형 테스트는 상단 메뉴에 있다 (예전엔 여기 배너 → 빈 코스 칸 첫 선택지였다) */}
+        {/* 크리스마스·연말 배너는 뺐다 (시즌 코스는 상단 "모두의 코스"와 홈 아래 카드로 들어간다) */}
       </div>
 
       <CourseBuilder

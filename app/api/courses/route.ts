@@ -1,9 +1,30 @@
-import { revalidatePath } from "next/cache";
 import type { NextRequest } from "next/server";
 import { clientIp, guardRequest } from "@/lib/api-guard";
-import { CommunityError, createPost, isCommunityEnabled } from "@/lib/community-store";
+import { isPickId } from "@/lib/community-picks";
+import { CommunityError, createPost, isCommunityEnabled, loadBoard, postToItem } from "@/lib/community-store";
 
 const NO_STORE = { "Cache-Control": "no-store" };
+/** 한 번에 조회수를 물어볼 수 있는 테마 코스 수 */
+const MAX_PICK_IDS = 80;
+
+/**
+ * GET /api/courses?picks=pick-date-seoul-seongsu,pick-glamping-gapyeong,… → { posts, pickViews }
+ * 게시판 화면이 뜬 뒤 부른다: 사람들이 올린 코스(조회수 위쪽 + 최신)와 테마 코스 조회수.
+ * 저장소를 바로 읽어서, 방금 올린 코스와 방금 오른 조회수도 바로 보인다
+ */
+export async function GET(req: NextRequest) {
+  const blocked = guardRequest(req, "community");
+  if (blocked) return blocked;
+  if (!isCommunityEnabled()) return Response.json({ posts: [], pickViews: {} }, { headers: NO_STORE });
+  const picks = (req.nextUrl.searchParams.get("picks") ?? "").split(",").filter(isPickId).slice(0, MAX_PICK_IDS);
+  try {
+    const { posts, pickViews } = await loadBoard(picks);
+    return Response.json({ posts: posts.map(postToItem), pickViews: Object.fromEntries(pickViews) }, { headers: NO_STORE });
+  } catch (err) {
+    console.warn("[community] 목록 불러오기 실패", err instanceof Error ? err.message : err);
+    return Response.json({ error: "목록을 불러오지 못했어요" }, { status: 500, headers: NO_STORE });
+  }
+}
 
 /**
  * POST /api/courses { course, title, nickname, theme, region } → { id, token }
@@ -21,8 +42,6 @@ export async function POST(req: NextRequest) {
       { course: body.course, title: body.title, nickname: body.nickname, theme: body.theme, region: body.region },
       clientIp(req),
     );
-    // 새 글이면 게시판을 다음 방문 때 바로 다시 그린다 (평소엔 1분마다)
-    if (result.token) revalidatePath("/courses");
     return Response.json(result, { headers: NO_STORE });
   } catch (err) {
     if (err instanceof CommunityError) return Response.json({ error: err.message }, { status: err.status, headers: NO_STORE });

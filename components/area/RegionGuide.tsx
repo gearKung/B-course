@@ -350,7 +350,12 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
 
       {sections.length > 0 && <AdUnit />}
 
-      {sample && <SampleCourseCard name={name} sample={sample} />}
+      {/* id: 모두의 코스의 데이트 추천 코스를 누르면 여기로 바로 온다 */}
+      {sample && (
+        <div id="sample-course" className="scroll-mt-24">
+          <SampleCourseCard name={name} sample={sample} />
+        </div>
+      )}
 
       <section className={card}>
         <h2 className={sectionTitleUi}>{name} 코스, 이렇게 짜 보세요</h2>
