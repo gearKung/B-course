@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState, type ReactNode } from "react";
+import PlaceThumb from "@/components/course/PlaceThumb";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "@/components/ui/icons";
 import { btn } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
@@ -43,12 +44,12 @@ function altDistance(from: Place, to: Place) {
 }
 
 /** 화면 밖을 누르면 닫히는 작은 팝업 (⋯ 메뉴, 머무는 시간) */
-function Popover({ onClose, children, className = "" }: { onClose: () => void; children: ReactNode; className?: string }) {
+function Popover({ onClose, children, className = "", align = "right" }: { onClose: () => void; children: ReactNode; className?: string; align?: "left" | "right" }) {
   return (
     <>
       {/* 상단 메뉴(z-40)·아래 공유 막대 위까지 덮어야 어디를 눌러도 닫힌다 */}
       <button type="button" aria-label="닫기" onClick={onClose} className="fixed inset-0 z-[60] cursor-default" />
-      <div className={`absolute right-0 top-full z-[61] mt-1 rounded-2xl bg-white p-1.5 shadow-card-hover ring-1 ring-line-soft ${className}`}>{children}</div>
+      <div className={`absolute ${align === "left" ? "left-0" : "right-0"} top-full z-[61] mt-1 rounded-2xl bg-white p-1.5 shadow-card-hover ring-1 ring-line-soft ${className}`}>{children}</div>
     </>
   );
 }
@@ -103,6 +104,30 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
   );
 
   const insertAt = (index: number) => dispatch({ type: "openPicker", target: { type: "insert", index } });
+
+  /** 숙소 입실·퇴실 시각 칸. column: 컴퓨터 오른쪽(세로로 두 줄) / 아니면 휴대폰 이름 아래(가로로) */
+  const stayTimes = (key: string, times: { checkIn: string; checkOut: string }, column = false) => (
+    <span className={`flex gap-1 text-[12px] font-bold text-brand-strong ${column ? "flex-col items-end" : "flex-wrap items-center gap-x-2"}`}>
+      <label className="flex items-center gap-1">
+        입실
+        <input
+          type="time"
+          value={times.checkIn}
+          onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key, checkIn: e.target.value })}
+          className="h-7 w-[92px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
+        />
+      </label>
+      <label className="flex items-center gap-1">
+        퇴실<span className="text-[10px] text-ink-muted">(+1일)</span>
+        <input
+          type="time"
+          value={times.checkOut}
+          onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key, checkOut: e.target.value })}
+          className="h-7 w-[92px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
+        />
+      </label>
+    </span>
+  );
   // 여러 날 코스에서 아직 담지 않은 숙소 수 (빈 숙소 칸도 센다)
   const stayStops = stops.filter((s) => (s.place ? isStayStop(s) : s.categoryId === "stay"));
   const stayCount = stayStops.length;
@@ -311,6 +336,8 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                       overIndex === i && dragIndex !== null && dragIndex !== i ? "bg-brand-soft ring-2 ring-brand" : ""
                     }`}
                   >
+                    {/* 장소 사진 (장소 고르기 목록과 같은 사진, 없으면 업종 그림). 줄을 끌 때 사진이 따로 끌려가지 않게 누름은 줄로 넘긴다 */}
+                    {stop.place && <PlaceThumb place={stop.place} className="pointer-events-none h-11 w-11 rounded-xl sm:h-14 sm:w-14" />}
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                       {stop.place ? (
                         <button
@@ -331,7 +358,27 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                         </span>
                       )}
 
+                      {/* 휴대폰: 숙소 입실·퇴실은 이름 아래에 (오른쪽에 두면 사진·이름 칸이 너무 좁아진다) */}
+                      {item?.overnight && <span className="sm:hidden">{stayTimes(stop.key, item.overnight)}</span>}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                        {/* 휴대폰: 머무는 시간은 이름 아래 줄 맨 앞에 */}
+                        {hasTimes && stop.place && !item?.overnight && (
+                          <span className="relative shrink-0 sm:hidden">
+                            <button
+                              type="button"
+                              onClick={() => setStayKey(stayKey === stop.key ? null : stop.key)}
+                              className="h-[26px] rounded-full bg-white px-2.5 font-bold text-ink-sub shadow-sm"
+                              aria-label="머무는 시간 바꾸기"
+                            >
+                              {formatMinutes(item?.stay ?? stayOf(stop))} 머물기 ▾
+                            </button>
+                            {stayKey === stop.key && (
+                              <Popover onClose={() => setStayKey(null)} className="p-2" align="left">
+                                <Stepper value={item?.stay ?? stayOf(stop)} onChange={(minutes) => dispatch({ type: "setStay", key: stop.key, minutes })} />
+                              </Popover>
+                            )}
+                          </span>
+                        )}
                         {stop.place ? (
                           <>
                             {alternates.length > 0 ? (
@@ -376,49 +423,13 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
 
                     {/* 오른쪽: 숙소면 입실·퇴실, 아니면 머무는 시간 (시각을 정했을 때만) */}
                     {item?.overnight ? (
-                      <span className="flex shrink-0 flex-col items-end gap-1 text-[12px] font-bold text-brand-strong">
-                        <label className="flex items-center gap-1">
-                          입실
-                          <input
-                            type="time"
-                            value={item.overnight.checkIn}
-                            onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key: stop.key, checkIn: e.target.value })}
-                            className="h-7 w-[92px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
-                          />
-                        </label>
-                        <label className="flex items-center gap-1">
-                          퇴실<span className="text-[10px] text-ink-muted">(+1일)</span>
-                          <input
-                            type="time"
-                            value={item.overnight.checkOut}
-                            onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key: stop.key, checkOut: e.target.value })}
-                            className="h-7 w-[92px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
-                          />
-                        </label>
-                      </span>
+                      <span className="hidden shrink-0 sm:block">{stayTimes(stop.key, item.overnight, true)}</span>
                     ) : (
                       hasTimes &&
                       stop.place && (
-                        <>
-                          <span className="hidden shrink-0 sm:block">
-                            <Stepper value={item?.stay ?? stayOf(stop)} onChange={(minutes) => dispatch({ type: "setStay", key: stop.key, minutes })} />
-                          </span>
-                          <span className="relative shrink-0 sm:hidden">
-                            <button
-                              type="button"
-                              onClick={() => setStayKey(stayKey === stop.key ? null : stop.key)}
-                              className="h-8 rounded-[10px] bg-white px-2.5 text-xs font-bold text-ink-sub shadow-sm"
-                              aria-label="머무는 시간 바꾸기"
-                            >
-                              {formatMinutes(item?.stay ?? stayOf(stop))} ▾
-                            </button>
-                            {stayKey === stop.key && (
-                              <Popover onClose={() => setStayKey(null)} className="p-2">
-                                <Stepper value={item?.stay ?? stayOf(stop)} onChange={(minutes) => dispatch({ type: "setStay", key: stop.key, minutes })} />
-                              </Popover>
-                            )}
-                          </span>
-                        </>
+                        <span className="hidden shrink-0 sm:block">
+                          <Stepper value={item?.stay ?? stayOf(stop)} onChange={(minutes) => dispatch({ type: "setStay", key: stop.key, minutes })} />
+                        </span>
                       )
                     )}
 
