@@ -127,6 +127,8 @@ export type CourseAction =
   | { type: "closePicker" }
   | { type: "setPickerCategory"; categoryId: CategoryId }
   | { type: "pickPlace"; place: Place; categoryId: CategoryId | null }
+  /** 장소는 나중에 정하고 종류만 넣기 ("☕ 카페" 칸). 열린 피커 자리(삽입·바꾸기)에 넣는다 */
+  | { type: "pickPlaceholder"; categoryId: CategoryId | null }
   /** 피커 없이 코스 맨 끝에 바로 담기 (지역 인기 장소) */
   | { type: "appendPlace"; place: Place; categoryId: CategoryId | null }
   | { type: "removeStop"; key: string }

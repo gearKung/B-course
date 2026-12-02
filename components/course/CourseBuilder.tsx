@@ -449,7 +449,9 @@ export default function CourseBuilder({
               ) : fillPlan && naverSearchEnabled ? (
                 <div className="mb-3 flex flex-col gap-2 rounded-xl bg-brand-soft/70 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between" role="status">
                   <span className="text-[13px] text-ink-sub">
-                    담은 장소는 그대로 두고, 빠진 {withObjectParticle(fillPlan.missing.map((g) => FILL_LABEL[g]).join("·"))} 근처에서 채워 반나절 코스로 만들어 드려요.
+                    {fillPlan.missing.length === 0
+                      ? `비워 둔 ${fillPlan.placeholders}칸을 담은 장소 근처 인기 장소로 채워 드려요.`
+                      : `담은 장소는 그대로 두고, ${fillPlan.placeholders > 0 ? "비워 둔 칸과 " : ""}빠진 ${withObjectParticle(fillPlan.missing.map((g) => FILL_LABEL[g]).join("·"))} 근처에서 채워 반나절 코스로 만들어 드려요.`}
                     {autoError && <b className="mt-1 block font-semibold text-danger">{autoError}</b>}
                   </span>
                   <button
@@ -458,7 +460,7 @@ export default function CourseBuilder({
                     disabled={filling}
                     className="h-9 shrink-0 rounded-xl bg-brand px-3.5 text-sm font-bold text-white transition-colors hover:bg-brand-strong disabled:opacity-60"
                   >
-                    {filling ? "채우는 중…" : "✨ 이 장소 넣어서 코스 채우기"}
+                    {filling ? "채우는 중…" : fillPlan.missing.length === 0 ? "✨ 빈 칸 채우기" : "✨ 이 장소 넣어서 코스 채우기"}
                   </button>
                 </div>
               ) : (
@@ -582,6 +584,15 @@ export default function CourseBuilder({
             logEvent("add_place", { target: picker.target.type });
             act({ type: "pickPlace", place, categoryId });
           }}
+          // Plan B 고르기에는 "비워 두기"가 없다 (장소 대신 갈 곳이라)
+          onPickPlaceholder={
+            picker.target.type === "alternate"
+              ? undefined
+              : (categoryId) => {
+                  logEvent("add_placeholder", { category: categoryId ?? "none", target: picker.target.type });
+                  act({ type: "pickPlaceholder", categoryId });
+                }
+          }
           onClose={closePicker}
         />
       )}

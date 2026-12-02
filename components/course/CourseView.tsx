@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import NaverMap, { type MapStop } from "@/components/map/NaverMap";
 import NaverPhoto from "@/components/ui/NaverPhoto";
 import { btn } from "@/components/ui/toss";
-import { getCategory } from "@/lib/course/categories";
+import { getCategory, placeholderName } from "@/lib/course/categories";
 import { addDays, shortCourseDate } from "@/lib/course/date";
 import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
@@ -82,6 +82,8 @@ export default function CourseView({
   const schedule = useMemo(() => (course.startTime ? buildSchedule(course.stops, course.startTime, pref) : null), [course, pref]);
   const itemByKey = useMemo(() => new Map<string, ScheduleItem>(schedule?.items.map((it) => [it.stop.key, it]) ?? []), [schedule]);
   const filled = course.stops.filter((s): s is typeof s & { place: Place } => s.place !== null);
+  /** 정하지 않은 칸("☕ 카페")의 시각 */
+  const slotByKey = useMemo(() => new Map(schedule?.slots.map((s) => [s.key, s]) ?? []), [schedule]);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [openPlanB, setOpenPlanB] = useState<string | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
@@ -89,8 +91,8 @@ export default function CourseView({
   const [mapRef, mapSeen] = useSeen<HTMLDivElement>();
 
   const mapStops: MapStop[] = useMemo(
-    () => filled.map((s, i) => ({ key: s.key, order: i + 1, place: s.place, isAnchor: s.key === course.anchorKey })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 번호는 코스 순서 그대로 (정하지 않은 칸도 번호를 차지한다)
+    () => course.stops.flatMap((s, n) => (s.place ? [{ key: s.key, order: n + 1, place: s.place, isAnchor: s.key === course.anchorKey }] : [])),
     [course],
   );
   const center = filled[0]?.place ?? resolveRegionCenter("seoul", null);
@@ -118,7 +120,68 @@ export default function CourseView({
         {header && <div className="mb-4 flex flex-col gap-1.5">{header}</div>}
 
         <ol className="flex flex-col">
-          {filled.map((stop, i) => {
+          {course.stops.map((row, n) => {
+            const nextRow = course.stops[n + 1];
+            // 줄 사이 이동: 두 장소 사이면 이동 시간, 정하지 않은 칸이 끼면 안내만
+            const connector = (leg: ReturnType<typeof legAfter>) =>
+              nextRow ? (
+                <li className="flex items-center gap-2 py-1.5 sm:gap-3" aria-label={`${n + 1}번에서 ${n + 2}번까지 이동`}>
+                  {hasTimes && <span className="w-[42px] shrink-0 sm:w-[50px]" />}
+                  <span className="flex w-6 shrink-0 justify-center sm:w-7">
+                    <span className="h-7 border-l-2 border-dotted border-line" />
+                  </span>
+                  <span className="min-w-0 truncate text-[13px] text-ink-sub">
+                    {leg && row.place && nextRow.place
+                      ? `${TRAVEL_LABELS[leg.mode].icon} ${TRAVEL_LABELS[leg.mode].label} ${formatMinutes(leg.minutes)} · ${formatDistance(leg.meters)}`
+                      : !row.place || !nextRow.place
+                        ? "📍 어디로 갈지 정하면 이동 시간이 나와요"
+                        : ""}
+                  </span>
+                </li>
+              ) : null;
+
+            if (!row.place) {
+              // 정하지 않은 칸: 점선 카드 + 종류 그림 + 시간표 자리
+              const slot = slotByKey.get(row.key);
+              const { emoji, name } = placeholderName(row.categoryId);
+              return (
+                <Fragment key={row.key}>
+                  <li className="flex flex-col">
+                    <div className="flex items-stretch gap-2 sm:gap-3">
+                      {hasTimes && (
+                        <div className="flex w-[42px] shrink-0 flex-col items-end pt-3 leading-tight sm:w-[50px]">
+                          {slot && (
+                            <>
+                              <span className="text-sm font-extrabold text-ink-sub sm:text-base">{formatClock(slot.arrive).text}</span>
+                              <span className="text-xs text-ink-muted">~{formatClock(slot.leave).text}</span>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex w-6 shrink-0 justify-center pt-3 sm:w-7">
+                        <span className="flex h-6 min-w-6 items-center justify-center whitespace-nowrap rounded-full bg-surface px-1.5 text-xs font-extrabold text-ink-muted sm:h-7 sm:min-w-7 sm:text-[13px]">
+                          {n + 1}
+                        </span>
+                      </div>
+                      <div className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl border-2 border-dashed border-line bg-white px-3 py-2.5 sm:px-4 sm:py-3">
+                        <span aria-hidden="true" className={`flex shrink-0 items-center justify-center bg-surface text-2xl ${ROW_PHOTO}`}>
+                          {emoji}
+                        </span>
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="text-[15px] font-extrabold text-ink sm:text-base">{name}</span>
+                          <span className="text-xs text-ink-muted">{row.categoryId === "stay" ? "어디서 묵을지 아직 안 정했어요" : "어디 갈지 아직 안 정했어요"}</span>
+                          {row.memo && <span className="text-[13px] text-ink-sub">📝 {row.memo}</span>}
+                        </span>
+                      </div>
+                    </div>
+                  </li>
+                  {connector(null)}
+                </Fragment>
+              );
+            }
+
+            const stop = row as typeof row & { place: Place };
+            const i = filled.indexOf(stop);
             const item = itemByKey.get(stop.key);
             const prev = i > 0 ? itemByKey.get(filled[i - 1].key) : undefined;
             const showDay = Boolean(schedule?.overnight && item && (!prev || prev.day !== item.day));
@@ -152,7 +215,7 @@ export default function CourseView({
                     )}
                     <div className="flex w-6 shrink-0 justify-center pt-3 sm:w-7">
                       <span className="flex h-6 min-w-6 items-center justify-center whitespace-nowrap rounded-full bg-brand px-1.5 text-xs font-extrabold text-white sm:h-7 sm:min-w-7 sm:text-[13px]">
-                        {i + 1}
+                        {n + 1}
                       </span>
                     </div>
                     <div
@@ -222,17 +285,7 @@ export default function CourseView({
                     </ul>
                   )}
                 </li>
-                {leg && (
-                  <li className="flex items-center gap-2 py-1.5 sm:gap-3" aria-label={`${i + 1}번에서 ${i + 2}번까지 이동`}>
-                    {hasTimes && <span className="w-[42px] shrink-0 sm:w-[50px]" />}
-                    <span className="flex w-6 shrink-0 justify-center sm:w-7">
-                      <span className="h-7 border-l-2 border-dotted border-line" />
-                    </span>
-                    <span className="min-w-0 truncate text-[13px] text-ink-sub">
-                      {TRAVEL_LABELS[leg.mode].icon} {TRAVEL_LABELS[leg.mode].label} {formatMinutes(leg.minutes)} · {formatDistance(leg.meters)}
-                    </span>
-                  </li>
-                )}
+                {connector(leg)}
               </Fragment>
             );
           })}

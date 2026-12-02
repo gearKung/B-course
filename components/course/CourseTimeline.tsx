@@ -5,7 +5,7 @@ import PlaceThumb from "@/components/course/PlaceThumb";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "@/components/ui/icons";
 import { btn } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
-import { getCategory } from "@/lib/course/categories";
+import { getCategory, placeholderName } from "@/lib/course/categories";
 import { addDays, dayNotice, formatCourseDate, nightsLabel, shortCourseDate, todayKst } from "@/lib/course/date";
 import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS, walkMinutes, type TravelEstimate } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
@@ -92,6 +92,8 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
 
   const schedule = startTime ? buildSchedule(stops, startTime, travelPref) : null;
   const itemByKey = new Map<string, ScheduleItem>(schedule?.items.map((it) => [it.stop.key, it]) ?? []);
+  /** 정하지 않은 칸("☕ 카페")의 시각 */
+  const slotByKey = new Map(schedule?.slots.map((s) => [s.key, s]) ?? []);
   const hasTimes = Boolean(schedule);
   // 도착 시각에 문 닫았을 수 있는 곳 (업종별 보통 영업시간으로 짐작 — lib/course/open-hours.ts). 시작 시각을 정했을 때만.
   // 요일 휴무(월요일 미술관 등)는 코스 날짜 기준 (안 골랐으면 오늘)
@@ -250,6 +252,7 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
       <ol className="flex flex-col">
         {stops.map((stop, i) => {
           const item = itemByKey.get(stop.key);
+          const slot = slotByKey.get(stop.key);
           const prevItem = i > 0 ? itemByKey.get(stops[i - 1].key) : undefined;
           const leg = legAfter(i);
           const category = getCategory(stop.categoryId);
@@ -305,6 +308,12 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                           <span className="text-sm font-extrabold text-ink sm:text-base">{formatClock(item.arrive).text}</span>
                           {!item.overnight && <span className="text-xs text-ink-muted">~{formatClock(item.leave).text}</span>}
                         </>
+                      ) : slot ? (
+                        // 정하지 않은 칸도 시간표에 자리를 잡는다 (흐린 글씨로)
+                        <>
+                          <span className="text-sm font-extrabold text-ink-sub sm:text-base">{formatClock(slot.arrive).text}</span>
+                          <span className="text-xs text-ink-muted">~{formatClock(slot.leave).text}</span>
+                        </>
                       ) : (
                         <span className="text-sm text-ink-muted">—</span>
                       )}
@@ -331,13 +340,19 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                       setOverIndex(null);
                     }}
                     className={`relative flex min-w-0 flex-1 items-center gap-2 rounded-2xl py-2.5 pl-3 pr-1.5 transition-colors sm:gap-3 sm:py-3 sm:pl-4 ${
-                      item?.overnight ? "bg-[#eef6ff] ring-1 ring-[#cfe3fb]" : "bg-surface-soft"
+                      item?.overnight ? "bg-[#eef6ff] ring-1 ring-[#cfe3fb]" : stop.place ? "bg-surface-soft" : "border-2 border-dashed border-line bg-white"
                     } ${focused ? "ring-2 ring-brand/60" : ""} ${dragIndex === i ? "opacity-40" : ""} ${
                       overIndex === i && dragIndex !== null && dragIndex !== i ? "bg-brand-soft ring-2 ring-brand" : ""
                     }`}
                   >
                     {/* 장소 사진 (장소 고르기 목록과 같은 사진, 없으면 업종 그림). 줄을 끌 때 사진이 따로 끌려가지 않게 누름은 줄로 넘긴다 */}
-                    {stop.place && <PlaceThumb place={stop.place} className="pointer-events-none h-11 w-11 rounded-xl sm:h-14 sm:w-14" />}
+                    {stop.place ? (
+                      <PlaceThumb place={stop.place} className="pointer-events-none h-11 w-11 rounded-xl sm:h-14 sm:w-14" />
+                    ) : (
+                      <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface text-2xl sm:h-14 sm:w-14">
+                        {placeholderName(stop.categoryId).emoji}
+                      </span>
+                    )}
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                       {stop.place ? (
                         <button
@@ -354,7 +369,8 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                         </button>
                       ) : (
                         <span className="flex flex-wrap items-baseline gap-x-2">
-                          <span className="text-[15px] font-bold text-ink-muted">{category ? `${category.emoji} ${category.label}` : "장소"} · 아직 비어있어요</span>
+                          <span className="text-[15px] font-extrabold text-ink sm:text-base">{placeholderName(stop.categoryId).name}</span>
+                          <span className="text-xs text-ink-muted">{stop.categoryId === "stay" ? "어디서 묵을지 아직 안 정했어요" : "어디 갈지 아직 안 정했어요"}</span>
                         </span>
                       )}
 
@@ -362,7 +378,7 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                       {item?.overnight && <span className="sm:hidden">{stayTimes(stop.key, item.overnight)}</span>}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                         {/* 휴대폰: 머무는 시간은 이름 아래 줄 맨 앞에 */}
-                        {hasTimes && stop.place && !item?.overnight && (
+                        {hasTimes && (stop.place || slot) && !item?.overnight && (
                           <span className="relative shrink-0 sm:hidden">
                             <button
                               type="button"
@@ -426,7 +442,7 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                       <span className="hidden shrink-0 sm:block">{stayTimes(stop.key, item.overnight, true)}</span>
                     ) : (
                       hasTimes &&
-                      stop.place && (
+                      (stop.place || slot) && (
                         <span className="hidden shrink-0 sm:block">
                           <Stepper value={item?.stay ?? stayOf(stop)} onChange={(minutes) => dispatch({ type: "setStay", key: stop.key, minutes })} />
                         </span>
@@ -655,7 +671,11 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                     <span className="h-7 border-l-2 border-dotted border-line" />
                   </span>
                   <span className="min-w-0 truncate text-[13px] text-ink-sub">
-                    {leg ? `${TRAVEL_LABELS[leg.mode].icon} ${TRAVEL_LABELS[leg.mode].label} ${formatMinutes(leg.minutes)} · ${formatDistance(leg.meters)}` : ""}
+                    {leg
+                      ? `${TRAVEL_LABELS[leg.mode].icon} ${TRAVEL_LABELS[leg.mode].label} ${formatMinutes(leg.minutes)} · ${formatDistance(leg.meters)}`
+                      : !stop.place || !stops[i + 1]?.place
+                        ? "📍 어디로 갈지 정하면 이동 시간이 나와요"
+                        : ""}
                   </span>
                   <button
                     type="button"

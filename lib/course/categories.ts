@@ -166,3 +166,30 @@ export function isRelevantPlace(categoryText: string, categoryId?: CategoryId, p
 
 /** 추천 카테고리 우선순위 (코스에서 자주 이어지는 순). 숙소는 직접 고를 때만 */
 export const SUGGESTION_ORDER: CategoryId[] = ["food", "cafe", "tour", "culture", "activity", "night", "park", "bar"];
+
+/** 장소를 아직 안 정한 칸에 쓰는 짧은 이름 ("☕ 카페 · 어디 갈지 아직 안 정했어요") */
+const PLACEHOLDER_NAMES: Record<CategoryId, string> = {
+  cafe: "카페",
+  food: "식당",
+  culture: "전시",
+  park: "산책",
+  night: "야경",
+  bar: "술집",
+  tour: "구경",
+  activity: "체험",
+  stay: "숙소",
+};
+
+/** 정하지 않은 칸 이름: 그림 글자와 짧은 이름 (종류도 없으면 "장소") */
+export function placeholderName(id: CategoryId | null | undefined) {
+  const category = getCategory(id);
+  return category ? { emoji: category.emoji, name: PLACEHOLDER_NAMES[category.id] } : { emoji: "📍", name: "장소" };
+}
+
+/** "카페로" / "식당으로" (받침이 있으면 "으로", ㄹ 받침이면 "로") */
+export function withRo(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return `${word}로`;
+  const jong = code % 28;
+  return jong === 0 || jong === 8 ? `${word}로` : `${word}으로`;
+}

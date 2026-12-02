@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { placeholderName } from "@/lib/course/categories";
 import { formatCourseRange, nightsLabel } from "@/lib/course/date";
 import { MAX_WAYPOINTS } from "@/lib/course/naver-links";
 import { droppedWaypoints, openNaverRoute } from "@/lib/course/open-route";
@@ -63,10 +64,18 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
     const title = state.title || `${places[0]?.name ?? ""} 코스`;
     // "15:00 2. 카페 어니언 (Plan B: 카페 레이어드, 블루보틀)" — 시간표를 짰을 때만 시각을 붙인다
     const schedule = state.startTime ? buildSchedule(state.stops, state.startTime, state.travelPref) : null;
-    const lines = filledStops(state.stops).map(({ place, alternates }, i) => {
-      const planB = alternates?.length ? ` (Plan B: ${alternates.map((a) => a.name).join(", ")})` : "";
-      const time = schedule?.items[i] ? `${formatClock(schedule.items[i].arrive).text} ` : "";
-      return `${time}${i + 1}. ${place.name}${planB}`;
+    // 아직 정하지 않은 칸도 순서대로 ("13:40 2. ☕ 카페 (아직 안 정함)"). 빈 숙소 칸은 시각 없이
+    const itemByKey = new Map(schedule?.items.map((it) => [it.stop.key, it]) ?? []);
+    const slotByKey = new Map(schedule?.slots.map((s) => [s.key, s]) ?? []);
+    const lines = state.stops.map((stop, i) => {
+      const at = itemByKey.get(stop.key)?.arrive ?? slotByKey.get(stop.key)?.arrive;
+      const time = at !== undefined ? `${formatClock(at).text} ` : "";
+      if (!stop.place) {
+        const { emoji, name } = placeholderName(stop.categoryId);
+        return `${time}${i + 1}. ${emoji} ${name} (아직 안 정함)`;
+      }
+      const planB = stop.alternates?.length ? ` (Plan B: ${stop.alternates.map((a) => a.name).join(", ")})` : "";
+      return `${time}${i + 1}. ${stop.place.name}${planB}`;
     });
     // 날짜를 골랐으면 제목 아래에 "12월 7일(월)" / "12월 24일(목) ~ 12월 26일(토) · 2박 3일"
     const nights = Math.max(state.nights, schedule?.nights ?? 0);

@@ -3,7 +3,8 @@ import type { NextRequest } from "next/server";
 import { guardRequest } from "@/lib/api-guard";
 import { addDays, formatCourseDate, formatCourseRange, nightsLabel } from "@/lib/course/date";
 import { formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
-import { buildSchedule, formatClock } from "@/lib/course/schedule";
+import { placeholderName, type CategoryId } from "@/lib/course/categories";
+import { buildSchedule, formatClock, type ScheduleItem, type ScheduleSlot } from "@/lib/course/schedule";
 import { decodeCourse, SHARE_PARAM } from "@/lib/course/share";
 import { findDateType } from "@/lib/date-test";
 import { findGlampingArea } from "@/lib/glamping";
@@ -132,6 +133,9 @@ const STORY_SIZES = {
 };
 type StorySize = (typeof STORY_SIZES)["normal"];
 
+/** 스토리 한 줄의 재료: 장소(시간표 줄) 또는 아직 정하지 않은 칸 */
+type StoryEntry = { item: ScheduleItem; day: number } | { item?: undefined; slot: ScheduleSlot; categoryId: CategoryId | null; day: number };
+
 type StoryItem = {
   time: string;
   /** 떠나는 시각 ("~13:30"). 시작 시각을 정했을 때만 */
@@ -226,32 +230,60 @@ async function storyImage(encoded: string) {
   const { date } = course;
   const dayText = (day: number) => (date ? `${day}일차 · ${formatCourseDate(addDays(date, day - 1))}` : `${day}일차`);
 
-  // 그림에 넣을 장소 count곳 (마지막 장소엔 이동 칸이 없다)
+  // 코스 순서대로 줄: 장소 + 아직 정하지 않은 칸("☕ 카페") (빈 숙소 칸은 하룻밤으로만 센다)
+  const itemByKey = new Map(schedule.items.map((it) => [it.stop.key, it]));
+  const slotByKey = new Map(schedule.slots.map((s) => [s.key, s]));
+  const entries = course.stops.flatMap((s): StoryEntry[] => {
+    const item = itemByKey.get(s.key);
+    if (item) return [{ item, day: item.day }];
+    const slot = slotByKey.get(s.key);
+    return slot ? [{ slot, categoryId: s.categoryId, day: slot.day }] : [];
+  });
+
+  // 그림에 넣을 줄 count개 (마지막 줄엔 이동 칸이 없다. 이동 시간은 두 장소가 이어질 때만)
   const buildItems = (count: number, withPlanB: boolean, S: StorySize): StoryItem[] =>
-    schedule.items.slice(0, count).map((it, i, shown) => ({
-      time: course.startTime ? formatClock(it.arrive).text : `${i + 1}`,
-      leave: course.startTime && !it.overnight ? formatClock(it.leave).text : null,
-      name: fitName(it.stop.place.name, S.name),
-      sub: fitLine(`${it.stop.place.category.split(" > ").slice(-1)[0]} · ${shortAddr(it.stop.place.address)}`, S.sub),
-      // "Plan B · " 글자만큼 뺀 폭에 맞춘다
-      planB: withPlanB && it.stop.alternates?.[0] ? fitLine(it.stop.alternates[0].name, S.sub, NAME_LINE - textWidth("Plan B · ", S.sub)) : null,
-      stay: it.overnight ? `입실 ${it.overnight.checkIn} · 다음 날 ${it.overnight.checkOut} 퇴실` : null,
-      move: it.next && i < count - 1 ? `${TRAVEL_LABELS[it.next.mode].label} ${formatMinutes(it.next.minutes)}` : null,
-      day: schedule.overnight && (i === 0 || shown[i - 1].day !== it.day) ? dayText(it.day) : null,
-    }));
+    entries.slice(0, count).map((entry, i, shown) => {
+      const day = schedule.overnight && (i === 0 || shown[i - 1].day !== entry.day) ? dayText(entry.day) : null;
+      if (!entry.item) {
+        const { emoji, name } = placeholderName(entry.categoryId);
+        return {
+          time: course.startTime ? formatClock(entry.slot.arrive).text : `${i + 1}`,
+          leave: course.startTime ? formatClock(entry.slot.leave).text : null,
+          name: [`${emoji} ${name}`],
+          sub: "어디 갈지 아직 안 정했어요",
+          planB: null,
+          stay: null,
+          move: null,
+          day,
+        };
+      }
+      const it = entry.item;
+      const nextIsPlace = i < count - 1 && Boolean(shown[i + 1].item);
+      return {
+        time: course.startTime ? formatClock(it.arrive).text : `${i + 1}`,
+        leave: course.startTime && !it.overnight ? formatClock(it.leave).text : null,
+        name: fitName(it.stop.place.name, S.name),
+        sub: fitLine(`${it.stop.place.category.split(" > ").slice(-1)[0]} · ${shortAddr(it.stop.place.address)}`, S.sub),
+        // "Plan B · " 글자만큼 뺀 폭에 맞춘다
+        planB: withPlanB && it.stop.alternates?.[0] ? fitLine(it.stop.alternates[0].name, S.sub, NAME_LINE - textWidth("Plan B · ", S.sub)) : null,
+        stay: it.overnight ? `입실 ${it.overnight.checkIn} · 다음 날 ${it.overnight.checkOut} 퇴실` : null,
+        move: it.next && nextIsPlace ? `${TRAVEL_LABELS[it.next.mode].label} ${formatMinutes(it.next.minutes)}` : null,
+        day,
+      };
+    });
 
   const fullTitle = course.title || `${stops[0].place!.name} 코스`;
   // 크게 → 보통 → 촘촘하게 → Plan B 줄 빼기 → 장소 줄이기 순으로, 처음 들어맞는 것
-  let count = Math.min(schedule.items.length, STORY_MAX_STOPS);
+  let count = Math.min(entries.length, STORY_MAX_STOPS);
   let withPlanB = true;
   const fits = (size: StorySize) =>
-    storyHeight(size, fitTitle(fullTitle, size), buildItems(count, withPlanB, size), count < schedule.items.length) <= STORY_HEIGHT;
+    storyHeight(size, fitTitle(fullTitle, size), buildItems(count, withPlanB, size), count < entries.length) <= STORY_HEIGHT;
   const S: StorySize = [STORY_SIZES.roomy, STORY_SIZES.normal].find(fits) ?? STORY_SIZES.compact;
   if (!fits(S)) withPlanB = false;
   while (!fits(S) && count > 3) count -= 1;
   const title = fitTitle(fullTitle, S);
   const items = buildItems(count, withPlanB, S);
-  const more = schedule.items.length - count;
+  const more = entries.length - count;
 
   // 제목 아래 작은 칸: 동네 · 이동 수단 (모든 구간을 걸어가면 "도보 코스")
   const area = stops[0].place!.address.split(" ")[1];

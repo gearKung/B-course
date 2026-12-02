@@ -6,7 +6,8 @@ import PlaceDetail from "@/components/course/PlaceDetail";
 import PlaceSearch from "@/components/course/PlaceSearch";
 import SlotRecommender from "@/components/course/SlotRecommender";
 import Sheet from "@/components/ui/Sheet";
-import { inferCategoryId, type CategoryId } from "@/lib/course/categories";
+import { btn } from "@/components/ui/toss";
+import { inferCategoryId, placeholderName, withRo, type CategoryId } from "@/lib/course/categories";
 import { distanceMeters } from "@/lib/course/geo";
 import { detourMeters } from "@/lib/course/reducer";
 import type { Place, RadiusMeters, SearchOrigin } from "@/lib/course/types";
@@ -32,6 +33,8 @@ type Props = {
   onCategoryChange: (id: CategoryId) => void;
   onRadiusChange: (radius: RadiusMeters) => void;
   onPick: (place: Place, categoryId: CategoryId | null) => void;
+  /** 장소는 나중에 정하고 지금 고른 종류로 칸만 넣기 (없으면 버튼을 숨긴다: Plan B 고르기 등) */
+  onPickPlaceholder?: (categoryId: CategoryId | null) => void;
   onClose: () => void;
 };
 
@@ -59,6 +62,7 @@ export default function PlacePickerSheet({
   onCategoryChange,
   onRadiusChange,
   onPick,
+  onPickPlaceholder,
   onClose,
 }: Props) {
   const [selectedTab, setTab] = useState<Tab>(defaultTab);
@@ -142,6 +146,19 @@ export default function PlacePickerSheet({
 
         {/* 상세를 보는 동안에도 검색어/결과가 유지되도록 목록은 숨기기만 한다 */}
         <div className={detail ? "hidden" : ""}>
+          {/* 어디 갈지 못 정했으면 종류만 정해 두기 ("☕ 카페"). 나중에 그 칸의 "장소 고르기"로 고른다 */}
+          {onPickPlaceholder && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-line bg-surface-soft px-4 py-3">
+              <span className="min-w-0 text-[13px] leading-5 text-ink-sub">
+                <b className="font-bold text-ink">아직 어디 갈지 못 정했어요?</b>
+                <br />
+                장소는 나중에 고르고 칸만 넣어 둘 수 있어요
+              </span>
+              <button type="button" onClick={() => onPickPlaceholder(categoryId)} className={btn("weak", "sm", "shrink-0")}>
+                {placeholderName(categoryId).emoji} {withRo(placeholderName(categoryId).name)} 비워 두기
+              </button>
+            </div>
+          )}
           {tab === "nearby" ? (
             <SlotRecommender
               categoryId={categoryId}

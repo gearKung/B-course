@@ -85,6 +85,19 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
       return { ...state, stops, anchorKey: state.anchorKey ?? stop.key, picker: null, focusedKey: stop.key };
     }
 
+    case "pickPlaceholder": {
+      if (!state.picker) return state;
+      const { target } = state.picker;
+      if (target.type === "alternate") return { ...state, picker: null };
+      if (target.type === "replace") {
+        // 장소를 비우고 종류만 남긴다 (Plan B 후보도 그 장소 것이라 같이 비운다)
+        return { ...updateStop(state, target.key, { place: null, categoryId: action.categoryId, alternates: undefined }), picker: null };
+      }
+      const slot: CourseStop = { key: newStopKey(), place: null, categoryId: action.categoryId, memo: "" };
+      const index = Math.min(Math.max(target.index, 0), state.stops.length);
+      return { ...state, stops: [...state.stops.slice(0, index), slot, ...state.stops.slice(index)], picker: null };
+    }
+
     case "appendPlace": {
       const stop: CourseStop = { key: newStopKey(), place: action.place, categoryId: action.categoryId, memo: "" };
       return { ...state, stops: [...state.stops, stop], anchorKey: state.anchorKey ?? stop.key, focusedKey: stop.key };

@@ -102,76 +102,92 @@ export type ScheduleItem = {
   next: (TravelEstimate & { meters: number }) | null;
 };
 
-/** overnight: 하룻밤 이상 묵는지 / nights: 묵는 밤 수 */
-export type Schedule = { items: ScheduleItem[]; start: number; end: number; overnight: boolean; nights: number };
+/** 아직 어디 갈지 안 정한 칸 ("☕ 카페"만 정해 둠): 그 업종의 보통 머무는 시간만큼 시간표에 자리를 잡는다 */
+export type ScheduleSlot = { key: string; arrive: number; leave: number; day: number };
+
+/** overnight: 하룻밤 이상 묵는지 / nights: 묵는 밤 수 / slots: 정하지 않은 칸의 시각 */
+export type Schedule = { items: ScheduleItem[]; slots: ScheduleSlot[]; start: number; end: number; overnight: boolean; nights: number };
+
+/** 정하지 않은 칸까지 이동 시간 어림 (어디인지 몰라 근처로 본다) */
+export const PLACEHOLDER_HOP = 10;
+
+/** 장소 없이 종류만 정해 둔 칸인지 (빈 숙소 칸은 하룻밤으로 따로 센다) */
+export const isPlaceholderStop = (stop: Pick<CourseStop, "place" | "categoryId">) => stop.place === null && stop.categoryId !== "stay";
 
 /**
- * 장소가 채워진 stop만 순서대로 시간표에 올린다 (빈 슬롯은 건너뜀).
- * 숙소 칸마다 하룻밤: 입실 시각(늦게 도착하면 도착 시각)에 들어가 다음 날 퇴실 시각에 나오고,
- * 그 뒤 장소들은 다음 날 일정이 된다. 2박이면 숙소 칸이 두 개 (같은 숙소에 두 밤이면 같은 숙소를 한 번 더 담는다)
+ * 코스 순서대로 시간표를 만든다.
+ * - 장소 칸: 도착·떠나는 시각과 다음 장소까지 이동
+ * - 정하지 않은 칸(☕ 카페 등): 앞 장소를 떠나 근처로 10분 이동한 뒤, 그 업종의 보통 머무는 시간만큼 (뒤 장소 도착이 그만큼 밀린다)
+ * - 숙소 칸마다 하룻밤: 입실 시각(늦게 도착하면 도착 시각)에 들어가 다음 날 퇴실 시각에 나오고, 그 뒤는 다음 날 일정.
+ *   아직 비어 있는 숙소 칸도 하룻밤으로 센다 (여러 날 자동 짜기에서 근처 숙소를 못 찾았을 때 등).
+ *   2박이면 숙소 칸이 두 개 (같은 숙소에 두 밤이면 같은 숙소를 한 번 더 담는다)
  */
 export function buildSchedule(stops: CourseStop[], startTime: string, pref: TravelPref): Schedule {
   const filled = stops.filter((s): s is CourseStop & { place: Place } => s.place !== null);
-  // 아직 비어 있는 숙소 칸도 하룻밤으로 센다 (여러 날 자동 짜기에서 근처 숙소를 못 찾았을 때 등).
-  // 그 뒤 장소는 다음 날 아침(퇴실 시각)부터 이어진다. emptyNightsBefore[i] = i번째 장소 바로 앞의 빈 숙소 칸 수
-  const emptyNightsBefore: number[] = [];
-  let pendingEmpty = 0;
-  for (const s of stops) {
-    if (s.place) {
-      emptyNightsBefore.push(pendingEmpty);
-      pendingEmpty = 0;
-    } else if (s.categoryId === "stay" && emptyNightsBefore.length > 0) {
-      pendingEmpty += 1;
-    }
-  }
   const start = parseTime(startTime);
-  let clock = start;
-  let lastLeave = start;
+  /** 마지막으로 떠난 시각 (장소·정하지 않은 칸·숙소) */
+  let cursor = start;
+  /** 앞 장소에서 다음 장소까지 이동(분). 사이에 정하지 않은 칸·빈 숙소 칸이 있어도 두 장소 사이 이동으로 본다 */
+  let leg = 0;
+  let lastWasSlot = false;
   let nights = 0;
+  const items: ScheduleItem[] = [];
+  const slots: ScheduleSlot[] = [];
 
-  const items = filled.map((stop, i): ScheduleItem => {
-    for (let k = 0; k < emptyNightsBefore[i] && nights < MAX_NIGHTS; k++) {
-      // 앞 장소에서 숙소로 가서 자고, 다음 날 퇴실 시각에 나와 같은 이동 시간을 들여 온다
-      const travel = clock - lastLeave;
-      lastLeave = (Math.floor(lastLeave / DAY_MINUTES) + 1) * DAY_MINUTES + parseTime(DEFAULT_CHECK_OUT);
-      clock = lastLeave + travel;
-      nights += 1;
-    }
-    let arrive = clock;
-    let leave: number;
-    let waitBefore = 0;
-    let overnight: ScheduleItem["overnight"] = null;
-    const day = nights + 1;
+  for (const stop of stops) {
+    if (stop.place) {
+      // 정하지 않은 칸 바로 뒤라 앞 장소가 없으면(코스 맨 앞이 빈 칸) 근처 이동만
+      let arrive = cursor + (leg || (lastWasSlot ? PLACEHOLDER_HOP : 0));
+      let leave: number;
+      let waitBefore = 0;
+      let overnight: ScheduleItem["overnight"] = null;
+      const day = nights + 1;
+      const filledStop = stop as CourseStop & { place: Place };
 
-    if (nights < MAX_NIGHTS && isStayStop(stop)) {
-      const times = stayTimesOf(stop);
-      // 입실 시각은 도착한 날 기준 (둘째 날 숙소면 둘째 날 15:00)
-      const checkIn = Math.floor(arrive / DAY_MINUTES) * DAY_MINUTES + parseTime(times.checkIn);
-      if (arrive < checkIn) {
-        waitBefore = checkIn - arrive;
-        arrive = checkIn;
+      if (nights < MAX_NIGHTS && isStayStop(stop)) {
+        const times = stayTimesOf(stop);
+        // 입실 시각은 도착한 날 기준 (둘째 날 숙소면 둘째 날 15:00)
+        const checkIn = Math.floor(arrive / DAY_MINUTES) * DAY_MINUTES + parseTime(times.checkIn);
+        if (arrive < checkIn) {
+          waitBefore = checkIn - arrive;
+          arrive = checkIn;
+        }
+        // 다음 날 퇴실 (입실이 이미 자정을 넘긴 경우도 그다음 날 퇴실)
+        leave = (Math.floor(arrive / DAY_MINUTES) + 1) * DAY_MINUTES + parseTime(times.checkOut);
+        overnight = times;
+        nights += 1;
+      } else {
+        leave = arrive + stayOf(stop);
       }
-      // 다음 날 퇴실 (입실이 이미 자정을 넘긴 경우도 그다음 날 퇴실)
-      leave = (Math.floor(arrive / DAY_MINUTES) + 1) * DAY_MINUTES + parseTime(times.checkOut);
-      overnight = times;
+
+      const following = filled[filled.indexOf(filledStop) + 1];
+      const next = following
+        ? (() => {
+            const meters = distanceMeters(filledStop.place, following.place);
+            return { ...legTravel(meters, pref), meters };
+          })()
+        : null;
+      items.push({ stop: filledStop, arrive, leave, stay: leave - arrive, day, overnight, waitBefore, next });
+      cursor = leave;
+      leg = next?.minutes ?? 0;
+      lastWasSlot = false;
+    } else if (stop.categoryId === "stay") {
+      // 빈 숙소 칸: 앞 장소에서 숙소로 가서 자고, 다음 날 퇴실 시각에 나온다 (코스 맨 앞의 빈 숙소 칸은 세지 않는다)
+      if (items.length === 0 || nights >= MAX_NIGHTS) continue;
+      cursor = (Math.floor(cursor / DAY_MINUTES) + 1) * DAY_MINUTES + parseTime(DEFAULT_CHECK_OUT);
       nights += 1;
     } else {
-      leave = arrive + stayOf(stop);
+      // 정하지 않은 칸 (코스 맨 앞이면 시작 시각에 바로)
+      const arrive = cursor + (items.length > 0 || slots.length > 0 ? PLACEHOLDER_HOP : 0);
+      const leave = arrive + stayOf(stop);
+      slots.push({ key: stop.key, arrive, leave, day: nights + 1 });
+      cursor = leave;
+      lastWasSlot = true;
     }
+  }
 
-    const following = filled[i + 1];
-    const next = following
-      ? (() => {
-          const meters = distanceMeters(stop.place, following.place);
-          return { ...legTravel(meters, pref), meters };
-        })()
-      : null;
-    clock = leave + (next?.minutes ?? 0);
-    lastLeave = leave;
-    return { stop, arrive, leave, stay: leave - arrive, day, overnight, waitBefore, next };
-  });
-  // 마지막 장소 뒤의 빈 숙소 칸 (그날 밤 묵을 곳을 아직 안 고름)
-  nights = Math.min(MAX_NIGHTS, nights + pendingEmpty);
-
-  return { items, start, end: items.length ? items[items.length - 1].leave : start, overnight: nights > 0, nights };
+  const lastItem = items[items.length - 1];
+  const lastSlot = slots[slots.length - 1];
+  const end = Math.max(lastItem?.leave ?? start, lastSlot?.leave ?? start);
+  return { items, slots, start, end, overnight: nights > 0, nights };
 }
