@@ -6,7 +6,7 @@ import { getTrendReport, pickDistinct } from "@/lib/trend-ranking";
 /**
  * GET /api/trends — (브라우저 로그인 창에 비밀번호로 TRENDS_ADMIN_KEY 입력) 오늘의 "요즘 뜨는" 계산 결과 확인용 (운영자 튜닝).
  * - shown: 실제로 탭에 나가는 트렌드
- * - ranked: 검증을 통과한 전체 순위 (growth = 최근 1주 ÷ 직전 3주 검색량)
+ * - ranked: 검증을 통과한 전체 순위 (growth = 최근 3일 ÷ 지난 3주 같은 요일 검색량)
  * - discovered: 블로그에서 자동으로 뽑은 후보와 점수. 엉뚱한 단어가 계속 보이면 lib/course/trends.ts의 EXCLUDED_TREND_TERMS에 추가
  * 하루 한 번 계산한 결과를 그대로 보여주므로 네이버 호출을 더 쓰지 않는다.
  */

@@ -606,7 +606,7 @@ export async function isFoodTerm(term: string, revalidate: number) {
   return places.filter(isFoodPlace).length >= FOOD_TERM_MIN_HITS;
 }
 
-/** 이만큼(최근 1주가 직전 3주의 1.5배) 이상 검색이 늘었으면 "요즘 뜨는"을 붙인다 */
+/** 이만큼(최근 3일이 지난 3주 같은 요일의 1.5배) 이상 검색이 늘었으면 "요즘 뜨는"을 붙인다 */
 const HOT_GROWTH = 1.5;
 
 /**

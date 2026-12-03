@@ -4,7 +4,7 @@ import type { CategoryId } from "./categories";
  * "🔥 요즘 뜨는" 탭의 트렌드 후보 (운영자가 관리).
  *
  * 네이버는 "지금 뜨는 키워드" 목록을 API로 주지 않는다. 그래서 후보는 여기 적어 두고,
- * 매일 네이버 데이터랩 검색어 트렌드로 각 후보의 최근 1주 검색량이 직전 3주보다 얼마나 늘었는지 계산해
+ * 매일 네이버 데이터랩 검색어 트렌드로 각 후보의 최근 3일 검색량이 지난 3주 같은 요일보다 얼마나 늘었는지 계산해
  * 많이 오른 순으로 TRENDING_SLOTS개만 보여준다 (lib/trend-ranking.ts).
  * 데이터랩을 못 쓰는 동안에는 이 목록 순서대로 보여준다.
  *
@@ -25,7 +25,7 @@ export type Trend = {
   source?: "manual" | "blog";
 };
 
-/** 순위 계산 결과. growth: 최근 1주 ÷ 직전 3주 평균 검색량 (1.5 = 50% 증가). 계산 못 했으면 null */
+/** 순위 계산 결과. growth: 최근 3일 ÷ 지난 3주 같은 요일 평균 검색량 (1.5 = 50% 증가). 계산 못 했으면 null */
 export type RankedTrend = Trend & { growth: number | null; /** 기준어 대비 검색량 (lib/trend-ranking.ts) */ level?: number };
 
 /**

@@ -8,11 +8,14 @@ import { discoverTrendTerms, type DiscoveredTerm } from "@/lib/trend-discovery";
  * "요즘 뜨는" 순위: 운영자 후보(lib/course/trends.ts) + 최신 블로그 글에서 자동으로 찾은 후보(lib/trend-discovery.ts)를
  * 네이버 데이터랩 검색어 트렌드로 검증해, 많이 오른 순(+ 검색량이 많을수록 가산, trendScore)으로 고른다.
  *
- * growth = 최근 7일 평균 검색량 ÷ 직전 21일 평균 검색량.
+ * growth = 최근 3일 평균 검색량 ÷ 지난 3주의 같은 요일 3일씩(9일) 평균 검색량.
+ * (12/3까지는 최근 7일 ÷ 직전 21일이었는데, 하루가 지나도 7일 중 하루만 바뀌어 며칠씩 같은 순위가 이어졌다.
+ *  3일로 줄이면서 요일을 맞췄다: 최근 3일이 금·토·일이면 지난 3주의 금·토·일과 비교. 그냥 직전 기간과 비교하면
+ *  디저트·맛집 검색이 많은 주말이 최근 3일에 들어간 날(월·화) 거의 모든 말이 "뜬다"고 잡힌다)
  * 데이터랩 값은 요청 안에서 최댓값을 100으로 둔 상대값이라 요청(5개 묶음)끼리는 크기를 비교할 수 없지만,
  * growth는 같은 키워드의 기간 비교라 묶음이 달라도 비교할 수 있다.
  *
- * - 운영자 후보: 최근 1주 검색이 있으면 순위에 오른다
+ * - 운영자 후보: 최근 3일 검색이 있으면 순위에 오른다
  * - 자동 후보: 실제로 검색량이 오른 것(growth ≥ BLOG_MIN_GROWTH)만. 블로그에서 잘못 뽑힌 단어를 걸러내는 장치
  *
  * 하루 한 번만 계산한다 (블로그 검색 11회 + 데이터랩 최대 5회/일).
@@ -22,9 +25,11 @@ const TREND_URL = "https://naverapihub.apigw.ntruss.com/search-trend/v1/search";
 const DAY = 86400;
 /** 데이터랩 한 요청에 넣을 수 있는 주제어 묶음 수 */
 const GROUPS_PER_REQUEST = 5;
-const RECENT_DAYS = 7;
-const BASE_DAYS = 21;
-/** 자동 후보가 순위에 오르려면 최근 1주 검색량이 직전 3주보다 이만큼 늘어야 한다 */
+/** 최근 며칠을 볼지 (어제까지. 오늘 검색량은 아직 다 쌓이지 않았다) */
+const RECENT_DAYS = 3;
+/** 비교 기준: 그 전 몇 주의 같은 요일 (주말·평일 차이로 순위가 흔들리지 않게) */
+const BASE_WEEKS = 3;
+/** 자동 후보가 순위에 오르려면 최근 3일 검색량이 지난 3주 같은 요일보다 이만큼 늘어야 한다 */
 const BLOG_MIN_GROWTH = 1.2;
 /**
  * 검색량 크기 기준어. 증가율(growth)만 보면 이미 크게 뜬 곳(꾸준히 많이 검색됨)이 "늘지 않았다"고 빠져서,
@@ -69,13 +74,22 @@ async function fetchRatios(trends: Trend[], startDate: string, endDate: string) 
   return ((await res.json()) as TrendResponse).results ?? [];
 }
 
-/** 날짜별 값에서 최근 7일 / 직전 21일 평균 비교. 데이터랩은 검색량이 0인 날을 빼고 주므로 없는 날은 0 */
+/**
+ * 날짜별 값(오래된 날부터)에서 최근 3일 평균 ÷ 지난 3주 같은 요일 3일씩의 평균.
+ * 데이터랩은 검색량이 0인 날을 빼고 주므로 없는 날은 0
+ */
 function growthOf(data: { period: string; ratio: number }[], dates: string[]) {
   const byDate = new Map(data.map((d) => [d.period, d.ratio]));
   const values = dates.map((d) => byDate.get(d) ?? 0);
   const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
-  const base = avg(values.slice(0, BASE_DAYS));
-  const recent = avg(values.slice(BASE_DAYS));
+  const recentStart = values.length - RECENT_DAYS;
+  const recent = avg(values.slice(recentStart));
+  // 1주 전·2주 전·3주 전의 같은 요일 3일씩
+  const sameWeekdays = Array.from({ length: BASE_WEEKS }, (_, w) => {
+    const start = recentStart - 7 * (w + 1);
+    return values.slice(start, start + RECENT_DAYS);
+  }).flat();
+  const base = avg(sameWeekdays);
   // 직전 3주에 검색이 전혀 없던 말은 순위에서 뺀다.
   // 실제 유행어(빼빼로데이 등)는 직전에도 검색이 있었고, 0에서 갑자기 생기는 건 대부분
   // 블로그에서 잘못 뽑힌 말("생긴" 등)이 우연히 잡힌 경우라 최대 점수로 올라오는 걸 막는다.
@@ -127,8 +141,8 @@ async function buildReport(): Promise<TrendReport> {
 
   const candidates: Trend[] = [...TRENDS.map((t) => ({ ...t, source: "manual" as const })), ...(await blogTrends(discovered))];
 
-  const totalDays = BASE_DAYS + RECENT_DAYS;
-  // 어제까지 28일 (오늘 데이터는 아직 다 쌓이지 않음)
+  const totalDays = 7 * BASE_WEEKS + RECENT_DAYS;
+  // 어제까지 24일 (오늘 데이터는 아직 다 쌓이지 않음)
   const dates = Array.from({ length: totalDays }, (_, i) => kstDate(totalDays - i));
   const growth = new Map<string, number>();
   const level = new Map<string, number>();
@@ -156,8 +170,8 @@ async function buildReport(): Promise<TrendReport> {
 }
 
 // 계산 규칙을 바꾸면 키 버전을 올린다 (배포 즉시 새 규칙으로 다시 계산)
-// v14: 체인 이름(스타벅스 등)은 유행어에서 제외 (v13: 가게 이름에 흔한 말(손님·테이블 등) 제외)
-const cachedReport = durableCache(buildReport, "trend-report-v14", DAY);
+// v15: 최근 7일 → 최근 3일(지난 3주 같은 요일과 비교) (v14: 체인 이름(스타벅스 등)은 유행어에서 제외)
+const cachedReport = durableCache(buildReport, "trend-report-v15", DAY);
 
 let lastFailure = 0;
 
