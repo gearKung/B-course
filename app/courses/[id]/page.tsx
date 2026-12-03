@@ -61,6 +61,7 @@ export default async function CoursePostPage({ params }: PageProps<"/courses/[id
                 {theme.emoji} {theme.label}
               </span>
               <span className={badge("gray")}>조회 {formatViews(post.views)}</span>
+              {mine && <span className={badge("green")}>내가 올린 코스</span>}
             </span>
             <h1 className="text-[22px] font-bold leading-snug text-ink sm:text-[26px]">{post.title}</h1>
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-sub">

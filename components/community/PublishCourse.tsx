@@ -7,7 +7,7 @@ import CoverPicker from "@/components/community/CoverPicker";
 import Sheet from "@/components/ui/Sheet";
 import { btn, chip, sectionDesc } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
-import { nameProblem, NICKNAME_MAX, themeOf, TITLE_MAX, USER_THEMES, type CommunityTheme } from "@/lib/community";
+import { LOGIN_RESULT, nameProblem, NICKNAME_MAX, themeOf, TITLE_MAX, USER_THEMES, type CommunityTheme } from "@/lib/community";
 import { nightsLabel } from "@/lib/course/date";
 import { filledStops } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
@@ -22,12 +22,6 @@ type Auth = {
 
 /** 로그인하고 돌아왔을 때 올리기 창을 바로 다시 연다 (돌아올 주소에 붙는 표시) */
 const RESUME_PARAM = "publish";
-const LOGIN_RESULT: Record<string, string> = {
-  cancel: "로그인을 취소했어요.",
-  fail: "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.",
-  unavailable: "지금은 그 방법으로 로그인할 수 없어요.",
-};
-
 /** 코스 날짜·숙소로 테마 짐작 (올리는 사람이 바꿀 수 있다) */
 function guessTheme(state: CourseState, nights: number): CommunityTheme {
   const places = filledStops(state.stops).map((s) => s.place);

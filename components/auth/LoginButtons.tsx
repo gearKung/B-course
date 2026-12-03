@@ -3,6 +3,13 @@
 /** 카카오·네이버 로그인 버튼 (각 회사 버튼 색 규칙: 카카오 노랑 #FEE500 + 검은 글자, 네이버 초록 #03C75A + 흰 글자) */
 export type LoginProvider = "kakao" | "naver";
 
+/** 카카오·네이버 로그인 창으로 보낸다. 로그인하면 returnTo(이 사이트 안 주소)로 돌아온다 (로그인 창은 다른 사이트라 페이지 이동이 아닌 주소 이동) */
+export function goLogin(provider: LoginProvider, returnTo: string) {
+  const url = new URL(`/api/auth/${provider}`, window.location.origin);
+  url.searchParams.set("returnTo", returnTo);
+  window.location.assign(url.toString());
+}
+
 const KakaoMark = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 fill-current">
     <path d="M12 3C6.48 3 2 6.58 2 11c0 2.85 1.86 5.35 4.66 6.77l-.95 3.49c-.08.31.27.56.54.38l4.16-2.76c.52.07 1.05.12 1.59.12 5.52 0 10-3.58 10-8S17.52 3 12 3z" />

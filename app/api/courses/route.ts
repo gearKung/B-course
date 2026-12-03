@@ -11,7 +11,7 @@ const MAX_PICK_IDS = 80;
 /**
  * GET /api/courses?picks=pick-date-seoul-seongsu,pick-glamping-gapyeong,… → { posts, pickViews }
  * 게시판 화면이 뜬 뒤 부른다: 사람들이 올린 코스(조회수 위쪽 + 최신)와 테마 코스 조회수.
- * 저장소를 바로 읽어서, 방금 올린 코스와 방금 오른 조회수도 바로 보인다
+ * 저장소를 바로 읽어서, 방금 올린 코스와 방금 오른 조회수도 바로 보인다. 로그인했으면 내가 올린 코스에 mine: true
  */
 export async function GET(req: NextRequest) {
   const blocked = guardRequest(req, "community");
@@ -20,7 +20,9 @@ export async function GET(req: NextRequest) {
   const picks = (req.nextUrl.searchParams.get("picks") ?? "").split(",").filter(isPickId).slice(0, MAX_PICK_IDS);
   try {
     const { posts, pickViews } = await loadBoard(picks);
-    return Response.json({ posts: posts.map(postToItem), pickViews: Object.fromEntries(pickViews) }, { headers: NO_STORE });
+    // 로그인한 사람이 올린 코스엔 "내 코스" 표시 (작성자 번호는 내보내지 않고 표시만)
+    const session = readSession(req.cookies.get(SESSION_COOKIE)?.value);
+    return Response.json({ posts: posts.map((post) => postToItem(post, session)), pickViews: Object.fromEntries(pickViews) }, { headers: NO_STORE });
   } catch (err) {
     console.warn("[community] 목록 불러오기 실패", err instanceof Error ? err.message : err);
     return Response.json({ error: "목록을 불러오지 못했어요" }, { status: 500, headers: NO_STORE });

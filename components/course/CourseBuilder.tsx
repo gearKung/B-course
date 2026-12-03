@@ -18,7 +18,7 @@ import { courseReducer, filledStops, initialCourseState, resolveBetween, resolve
 import { resolveRegionCenter } from "@/lib/course/regions";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { encodeCourse } from "@/lib/course/share";
-import { listSaved, loadDraft, loadSaved, removeSaved, saveDraft, upsertSaved, type SavedCourseEntry } from "@/lib/course/storage";
+import { listSaved, loadDraft, loadSaved, OPEN_SAVED_PARAM, removeSaved, saveDraft, upsertSaved, type SavedCourseEntry } from "@/lib/course/storage";
 import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, Place, RegionSelection, SearchOrigin } from "@/lib/course/types";
 import { useIsDesktop } from "@/lib/course/use-media";
 import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
@@ -148,6 +148,23 @@ export default function CourseBuilder({
     const list = listSaved();
     setSavedList(list);
     if (sharedCourse) return;
+    // "내 코스" 화면에서 저장한 코스를 열고 왔으면(/?saved=id) 그 코스를 연다 (만들던 코스를 바꿔도 되는지는 그 화면에서 물어봤다)
+    const openUrl = new URL(window.location.href);
+    const openId = openUrl.searchParams.get(OPEN_SAVED_PARAM);
+    if (openId) {
+      openUrl.searchParams.delete(OPEN_SAVED_PARAM);
+      router.replace(openUrl.pathname + openUrl.search + openUrl.hash, { scroll: false });
+      const restored = loadSaved(openId);
+      if (restored) {
+        dirty.current = true;
+        dispatch({ type: "setRegion", region: restored.region });
+        dispatch({ type: "load", course: restored.course });
+        setSavedId(openId);
+        setSavedData(encodeCourse(restored.course));
+        requestAnimationFrame(() => document.getElementById("course")?.scrollIntoView({ block: "start" }));
+        return;
+      }
+    }
     if (autoStart && naverSearchEnabled) {
       // 다른 페이지에서 "이 동네로 코스 자동으로 짜기"로 왔으면 그 동네 코스를 새로 짠다.
       // 주소의 auto=1은 라우터로 지운다 (history.replaceState만 쓰면 뒤로/앞으로 갈 때 Next가 auto=1 화면을 다시 그려 또 짠다)

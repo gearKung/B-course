@@ -19,12 +19,12 @@ function countPickView(item: CommunityItem) {
   }
 }
 
-function Thumb({ item, className }: { item: CommunityItem; className: string }) {
+export function Thumb({ item, className }: { item: CommunityItem; className: string }) {
   const theme = themeOf(item.theme);
   return <NaverPhoto photo={item.cover} alt={item.title} fallback={theme.emoji} className={className} />;
 }
 
-function Views({ views }: { views: number | null }) {
+export function Views({ views }: { views: number | null }) {
   if (views === null) return null;
   return (
     <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-ink-muted">
@@ -43,6 +43,8 @@ function Byline({ item }: { item: CommunityItem }) {
     <span className={badge("blue", "py-0.5 text-[11px]")}>B - Course 추천</span>
   ) : (
     <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+      {/* 로그인한 사람이 올린 코스 (서버가 로그인 쿠키로 확인해 mine을 붙여 준다) */}
+      {item.mine && <span className={badge("green", "shrink-0 py-0.5 text-[11px]")}>내 코스</span>}
       <span className="truncate">
         <b className="font-semibold text-ink-sub">{item.nickname ?? "익명"}</b>
         {item.createdAt ? ` · ${timeAgo(item.createdAt)}` : ""}

@@ -11,6 +11,7 @@ import {
   USER_THEMES,
   type CommunityItem,
   type CommunityTheme,
+  type MyPostItem,
 } from "@/lib/community";
 import { isStayStop } from "@/lib/course/schedule";
 import { decodeCourse, encodeCourse } from "@/lib/course/share";
@@ -31,6 +32,8 @@ import { findRegion } from "@/lib/region-guide";
  *   cc:dup:{작성자}:{코스}  → 같은 사람이 똑같은 코스를 또 올리면 처음 올린 글로 (30일)
  *   cc:name:{작성자}        → 표시 이름 (모두의 코스 작성자 이름. 바꾸면 예전 글에도 새 이름이 보인다)
  *   cc:name-owner:{이름}    → 그 표시 이름을 쓰는 작성자 (같은 이름은 한 사람만)
+ *   cc:mine:{작성자}        → 정렬 집합 {id: 올린 시각} 그 사람이 올린 코스 ("내 코스" 화면). 신고로 숨겨져도 남기고, 지우면 뺀다
+ *   cc:mine:indexed       → 작성자별 목록이 생기기 전에 올린 글을 한 번 채워 넣었는지
  * 코스는 카카오·네이버로 로그인한 사람만 올린다 (lib/auth.ts). 글에는 작성자 번호(회원 번호를 바꾼 값)와 올릴 때의 표시 이름을 남긴다
  * 조회수를 세는 "사람"은 IP를 그대로 두지 않고 해시로 줄여서 저장한다. 신고는 로그인한 계정으로 센다
  */
@@ -65,6 +68,11 @@ const POST = (id: string) => `cc:post:${id}`;
 const NAME = (authorId: string) => `cc:name:${authorId}`;
 /** 같은 이름 판단: 띄어쓰기·대소문자는 무시 ("김 완호" = "김완호") */
 const NAME_OWNER = (name: string) => `cc:name-owner:${name.replace(/\s+/g, "").toLowerCase()}`;
+/** 그 사람이 올린 코스 목록 */
+const MINE = (authorId: string) => `cc:mine:${authorId}`;
+const MINE_INDEXED = "cc:mine:indexed";
+/** "내 코스" 화면에 보일 올린 코스 수 */
+const MY_POSTS_MAX = 100;
 const VIEWS = "cc:views";
 const RECENT = "cc:recent";
 const REPORT_LIMIT = 3;
@@ -145,8 +153,10 @@ function toPublic(post: StoredPost, views: number): CommunityPost {
   return { ...rest, views };
 }
 
-export function postToItem(post: CommunityPost): CommunityItem {
+/** 게시판 한 칸으로. session을 주면 그 사람이 올린 글에 mine 표시 ("내 코스" 꼬리표) */
+export function postToItem(post: CommunityPost, session: Session | null = null): CommunityItem {
   return {
+    ...(isAuthor(post, session) ? { mine: true } : {}),
     id: post.id,
     kind: "user",
     title: post.title,
@@ -260,6 +270,7 @@ export async function createPost(input: CreateInput, session: Session | null): P
     ["SET", POST(id), JSON.stringify(post)],
     ["ZADD", VIEWS, "NX", 0, id],
     ["ZADD", RECENT, createdAt, id],
+    ["ZADD", MINE(session.id), createdAt, id],
     ["SET", dupKey, id, "EX", 30 * DAY],
   ]);
   return { id };
@@ -320,6 +331,7 @@ export async function deletePost(id: string, session: Session | null, token: str
     ["DEL", POST(id)],
     ["ZREM", VIEWS, id],
     ["ZREM", RECENT, id],
+    ...(post.author ? [["ZREM", MINE(post.author.id), id]] : []),
   ]);
   return true;
 }
@@ -332,6 +344,45 @@ function isOwner(post: Pick<StoredPost, "author" | "ownerHash">, session: Sessio
 
 /** 화면에서 "내가 올린 코스 지우기"를 보여 줄지 (로그인한 작성자 본인) */
 export const isAuthor = (post: Pick<CommunityPost, "author">, session: Session | null) => Boolean(session && post.author?.id === session.id);
+
+/**
+ * 작성자별 목록(cc:mine:…)을 만들기 전에 올린 글을 한 번 채워 넣는다.
+ * 최신 글 목록(cc:recent)에 있는 글만 본다 (신고로 숨겨졌거나 지운 글은 거기 없다)
+ */
+async function indexOldPosts() {
+  const [done] = await redis([["GET", MINE_INDEXED]]);
+  if (done) return;
+  const [idsRaw] = await redis([["ZREVRANGE", RECENT, 0, -1]]);
+  const ids = Array.isArray(idsRaw) ? (idsRaw as string[]).filter(isPostId) : [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const [raws] = await redis([["MGET", ...chunk.map(POST)]]);
+    const adds = (Array.isArray(raws) ? raws : []).flatMap((raw) => {
+      const post = parsePost(raw);
+      return post?.author ? [["ZADD", MINE(post.author.id), post.createdAt, post.id]] : [];
+    });
+    if (adds.length) await redis(adds);
+  }
+  await redis([["SET", MINE_INDEXED, "1"]]);
+}
+
+/** "내 코스" 화면: 로그인한 사람이 올린 코스 (최신순). 신고로 숨겨진 글도 hidden으로 같이 보여 준다 */
+export async function loadMyPosts(session: Session): Promise<MyPostItem[]> {
+  await indexOldPosts();
+  const [idsRaw] = await redis([["ZREVRANGE", MINE(session.id), 0, MY_POSTS_MAX - 1]]);
+  const ids = Array.isArray(idsRaw) ? (idsRaw as string[]).filter(isPostId) : [];
+  if (ids.length === 0) return [];
+  const [raws, scores] = await redis([
+    ["MGET", ...ids.map(POST)],
+    ["ZMSCORE", VIEWS, ...ids],
+  ]);
+  const views = new Map(ids.map((id, i) => [id, Number((scores as unknown[] | null)?.[i]) || 0]));
+  const stored = (Array.isArray(raws) ? raws : []).flatMap((raw) => {
+    const post = parsePost(raw);
+    return post && post.author?.id === session.id ? [post] : [];
+  });
+  return (await withCurrentNames(stored)).map((post) => ({ ...postToItem(toPublic(post, views.get(post.id) ?? 0), session), hidden: Boolean(post.hidden) }));
+}
 
 /**
  * 게시판 목록: 조회수 위쪽 + 최신 글, 그리고 테마 코스(pick-…)의 조회수.

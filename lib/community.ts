@@ -47,6 +47,18 @@ export type CommunityItem = {
   createdAt: number | null;
   href: string;
   cover: PlacePhoto | null;
+  /** 보고 있는 사람(로그인)이 올린 코스면 true → "내 코스" 꼬리표 */
+  mine?: boolean;
+};
+
+/** "내 코스" 화면의 내가 올린 코스 한 칸 (신고로 숨겨졌으면 hidden) */
+export type MyPostItem = CommunityItem & { hidden: boolean };
+
+/** 로그인하고 돌아왔을 때 주소의 ?login=… 결과 안내 (성공하면 붙지 않는다) */
+export const LOGIN_RESULT: Record<string, string> = {
+  cancel: "로그인을 취소했어요.",
+  fail: "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+  unavailable: "지금은 그 방법으로 로그인할 수 없어요.",
 };
 
 export const TITLE_MAX = 30;

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import LoginButtons, { type LoginProvider } from "@/components/auth/LoginButtons";
+import LoginButtons, { goLogin, type LoginProvider } from "@/components/auth/LoginButtons";
 import { btn } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
 import { readMyPosts, writeMyPosts } from "@/lib/community";
@@ -69,12 +69,8 @@ export function PostManage({ id, isAuthor = false }: { id: string; isAuthor?: bo
     setStatus(res?.ok ? "신고했어요. 확인해 볼게요." : "신고하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
 
-  function login(provider: LoginProvider) {
-    // 로그인한 뒤 이 코스 화면으로 돌아온다 (로그인 창은 카카오·네이버 사이트라 주소 이동)
-    const url = new URL(`/api/auth/${provider}`, window.location.origin);
-    url.searchParams.set("returnTo", `/courses/${id}`);
-    window.location.assign(url.toString());
-  }
+  // 로그인한 뒤 이 코스 화면으로 돌아온다
+  const login = (provider: LoginProvider) => goLogin(provider, `/courses/${id}`);
 
   async function remove() {
     if (!mine || !window.confirm("올린 코스를 지울까요? 지우면 되돌릴 수 없어요.")) return;

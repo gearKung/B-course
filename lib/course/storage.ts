@@ -8,6 +8,8 @@ import type { CourseSnapshot, RegionSelection } from "./types";
  * 코스 본문은 공유 링크와 같은 포맷(encodeCourse)으로 담아, 깨진 데이터는 decodeCourse에서 걸러진다.
  */
 const DRAFT_KEY = "bcourse:draft:v1";
+/** "내 코스" 화면(/my)에서 저장한 코스를 열 때 홈 주소에 붙이는 이름 (/?saved=코스id) */
+export const OPEN_SAVED_PARAM = "saved";
 const SAVED_KEY = "bcourse:saved:v1";
 export const MAX_SAVED = 30;
 
@@ -71,6 +73,14 @@ export function loadDraft(): RestoredCourse | null {
 export function saveDraft(course: CourseBody, region: RegionSelection, savedId: string | null) {
   if (course.stops.length === 0 && !course.title) return write(DRAFT_KEY, null);
   return write(DRAFT_KEY, { data: encodeCourse(course), region, savedAt: Date.now(), savedId } satisfies StoredDraft);
+}
+
+/** 만들던 코스에 아직 "내 코스"에 저장하지 않은 내용이 있는지 (장소가 하나라도 있을 때만) */
+export function hasUnsavedDraft() {
+  const draft = loadDraft();
+  if (!draft || !draft.course.stops.some((s) => s.place)) return false;
+  const saved = draft.savedId ? listSaved().find((e) => e.id === draft.savedId) : undefined;
+  return saved?.data !== encodeCourse(draft.course);
 }
 
 /* ---------- 내 코스(saved) ---------- */

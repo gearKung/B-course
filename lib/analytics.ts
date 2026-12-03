@@ -26,6 +26,7 @@ export type AnalyticsEvent =
   | "community_report"
   | "community_delete"
   | "community_login"
+  | "my_open_saved"
   | "add_placeholder"
   | "photo_swipe"
   | "weather_indoor"
