@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import LoginButtons, { type LoginProvider } from "@/components/auth/LoginButtons";
 import { btn } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
 import { readMyPosts, writeMyPosts } from "@/lib/community";
@@ -38,6 +39,8 @@ export function PostManage({ id, isAuthor = false }: { id: string; isAuthor?: bo
   const [token, setToken] = useState<string | null>(null);
   const mine = isAuthor || token !== null;
   const [status, setStatus] = useState<string | null>(null);
+  /** 신고하려는데 로그인이 안 돼 있으면 로그인 버튼을 보여 준다 (쓸 수 있는 로그인 방법) */
+  const [loginFor, setLoginFor] = useState<LoginProvider[] | null>(null);
 
   useEffect(() => {
     void fetch(`/api/courses/${id}/view`, { method: "POST" }).catch(() => {});
@@ -46,11 +49,31 @@ export function PostManage({ id, isAuthor = false }: { id: string; isAuthor?: bo
     setToken(readMyPosts().find((p) => p.id === id)?.token ?? null);
   }, [id]);
 
+  /** 신고는 로그인한 사람만 (계정마다 한 번씩 센다). 로그인 안 했으면 로그인 버튼을 보여 준다 */
+  function askLogin(providers: LoginProvider[]) {
+    setLoginFor(providers);
+    setStatus(providers.length ? "신고는 카카오나 네이버로 로그인한 뒤에 할 수 있어요." : "지금은 신고할 수 없어요. 잠시 후 다시 시도해 주세요.");
+  }
+
   async function report() {
-    if (!window.confirm("이 코스를 신고할까요? 광고·욕설·개인정보가 있으면 신고해 주세요. 3명이 신고하면 숨겨져요.")) return;
+    const me = (await fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .catch(() => null)) as { user?: unknown; providers?: LoginProvider[] } | null;
+    if (me && !me.user) return askLogin(me.providers ?? []);
+    if (!window.confirm("이 코스를 신고할까요? 광고·욕설·개인정보가 있으면 신고해 주세요. 서로 다른 3명이 신고하면 숨겨져요.")) return;
     const res = await fetch(`/api/courses/${id}/report`, { method: "POST" }).catch(() => null);
+    // 그 사이 로그인이 풀렸으면 (30일 지남 등)
+    if (res?.status === 401) return askLogin(me?.providers ?? []);
     logEvent("community_report");
+    setLoginFor(null);
     setStatus(res?.ok ? "신고했어요. 확인해 볼게요." : "신고하지 못했어요. 잠시 후 다시 시도해 주세요.");
+  }
+
+  function login(provider: LoginProvider) {
+    // 로그인한 뒤 이 코스 화면으로 돌아온다 (로그인 창은 카카오·네이버 사이트라 주소 이동)
+    const url = new URL(`/api/auth/${provider}`, window.location.origin);
+    url.searchParams.set("returnTo", `/courses/${id}`);
+    window.location.assign(url.toString());
   }
 
   async function remove() {
@@ -67,20 +90,27 @@ export function PostManage({ id, isAuthor = false }: { id: string; isAuthor?: bo
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 px-1 text-[13px]">
-      {status && (
-        <span role="status" className="mr-auto text-ink-sub">
-          {status}
-        </span>
-      )}
-      {mine && (
-        <button type="button" onClick={remove} className="font-semibold text-danger hover:underline">
-          내가 올린 코스 지우기
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 px-1 text-[13px]">
+        {status && (
+          <span role="status" className="mr-auto text-ink-sub">
+            {status}
+          </span>
+        )}
+        {mine && (
+          <button type="button" onClick={remove} className="font-semibold text-danger hover:underline">
+            내가 올린 코스 지우기
+          </button>
+        )}
+        <button type="button" onClick={report} className="font-medium text-ink-muted hover:text-ink-sub">
+          신고하기
         </button>
+      </div>
+      {loginFor && loginFor.length > 0 && (
+        <div className="ml-auto w-full max-w-xs">
+          <LoginButtons providers={loginFor} onLogin={login} />
+        </div>
       )}
-      <button type="button" onClick={report} className="font-medium text-ink-muted hover:text-ink-sub">
-        신고하기
-      </button>
     </div>
   );
 }

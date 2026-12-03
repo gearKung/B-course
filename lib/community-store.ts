@@ -24,16 +24,15 @@ import { findRegion } from "@/lib/region-guide";
  *
  * 키 구조
  *   cc:post:{id}          → 올린 코스 JSON (StoredPost). 메모는 올린 사람이 고른 경우에만 같이 저장한다
- *   cc:cover:{id}         → 올린 사람이 직접 올린 대표 사진 (줄인 JPEG, base64). 장소 사진을 고르면 없다
  *   cc:views              → 정렬 집합 {id: 조회수} (올린 코스 + 테마 코스 "pick-…")
  *   cc:recent             → 정렬 집합 {id: 올린 시각} (최신순 목록)
  *   cc:seen:{id}:{사람}    → 같은 사람이 하루에 한 번만 조회수를 올리게 (하루 뒤 삭제)
- *   cc:reports:{id}       → 신고한 사람 집합. 3명이면 목록에서 숨긴다
+ *   cc:reports:{id}       → 신고한 로그인 계정(작성자 번호) 집합. 서로 다른 3명이면 목록에서 숨긴다
  *   cc:dup:{작성자}:{코스}  → 같은 사람이 똑같은 코스를 또 올리면 처음 올린 글로 (30일)
  *   cc:name:{작성자}        → 표시 이름 (모두의 코스 작성자 이름. 바꾸면 예전 글에도 새 이름이 보인다)
  *   cc:name-owner:{이름}    → 그 표시 이름을 쓰는 작성자 (같은 이름은 한 사람만)
  * 코스는 카카오·네이버로 로그인한 사람만 올린다 (lib/auth.ts). 글에는 작성자 번호(회원 번호를 바꾼 값)와 올릴 때의 표시 이름을 남긴다
- * "사람"은 IP를 그대로 두지 않고 해시로 줄여서 저장한다
+ * 조회수를 세는 "사람"은 IP를 그대로 두지 않고 해시로 줄여서 저장한다. 신고는 로그인한 계정으로 센다
  */
 
 export const isCommunityEnabled = isKvEnabled;
@@ -56,19 +55,16 @@ type StoredPost = {
   hidden?: boolean;
   /** 장소 id → 사진 (올릴 때 한 번 찾아 둔다. 보는 사람마다 검색하지 않게) */
   photos?: Record<string, PlacePhoto>;
-  /** 대표 사진 (직접 올린 사진이면 /api/courses/{id}/cover) */
+  /** 대표 사진 (코스 장소 사진 중 올린 사람이 고른 것. 사진 파일을 직접 올리게는 하지 않는다) */
   cover?: PlacePhoto | null;
 };
 
 export type CommunityPost = Omit<StoredPost, "ownerHash"> & { views: number };
 
 const POST = (id: string) => `cc:post:${id}`;
-const COVER = (id: string) => `cc:cover:${id}`;
 const NAME = (authorId: string) => `cc:name:${authorId}`;
 /** 같은 이름 판단: 띄어쓰기·대소문자는 무시 ("김 완호" = "김완호") */
 const NAME_OWNER = (name: string) => `cc:name-owner:${name.replace(/\s+/g, "").toLowerCase()}`;
-/** 직접 올리는 대표 사진 최대 크기 (브라우저에서 줄여 보낸 JPEG) */
-const COVER_MAX_BYTES = 320 * 1024;
 const VIEWS = "cc:views";
 const RECENT = "cc:recent";
 const REPORT_LIMIT = 3;
@@ -86,7 +82,7 @@ export class CommunityError extends Error {
 }
 
 const hash = (text: string, length = 16) => createHash("sha256").update(text).digest("base64url").slice(0, length);
-/** 조회·신고를 사람마다 한 번씩 세기 위한 표시 (IP 원문은 저장하지 않는다) */
+/** 조회수를 사람마다 하루 한 번씩 세기 위한 표시 (IP 원문은 저장하지 않는다) */
 const visitor = (ip: string) => hash(`bcourse:${ip}`);
 const kstDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "");
 
@@ -178,21 +174,9 @@ type CreateInput = {
   includeMemos?: unknown;
   /** false면 시간표(시작 시각)를 빼고 올린다. 없으면 코스 그대로 */
   includeTimes?: unknown;
-  /** 대표 사진으로 쓸 장소 id (직접 올린 사진이 없을 때) */
+  /** 대표 사진으로 쓸 장소 id (그 장소 사진이 대표가 된다) */
   coverPlaceId?: unknown;
-  /** 직접 올린 대표 사진 (JPEG base64) */
-  coverImage?: unknown;
 };
-
-/** 직접 올린 사진 확인: JPEG이고 크기가 맞는지. 아니면 오류 */
-function checkCoverImage(value: unknown): string | null {
-  if (value === undefined || value === null || value === "") return null;
-  if (typeof value !== "string" || value.length > Math.ceil((COVER_MAX_BYTES * 4) / 3) + 8) throw new CommunityError("사진이 너무 커요. 다른 사진을 골라 주세요");
-  const bytes = Buffer.from(value, "base64");
-  const isJpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (!isJpeg || bytes.length > COVER_MAX_BYTES) throw new CommunityError("사진을 읽지 못했어요. 다른 사진을 골라 주세요");
-  return bytes.toString("base64");
-}
 
 /** 장소마다 사진 한 장 (같은 숙소를 두 번 담았으면 한 번만 찾는다). 못 찾은 곳은 빠진다 */
 async function placePhotos(places: Place[]): Promise<Record<string, PlacePhoto>> {
@@ -219,7 +203,6 @@ export async function createPost(input: CreateInput, session: Session | null): P
   if (includeMemos && decoded.stops.some((s) => s.memo && isBlockedText(s.memo))) {
     throw new CommunityError("메모에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요. 그 메모를 고치거나 메모 없이 올려 주세요");
   }
-  const coverImage = checkCoverImage(input.coverImage);
   // 작성자 이름 = 표시 이름 (적은 이름을 계정에 저장. 다른 사람이 쓰는 이름이면 여기서 막힌다)
   const nickname = await setDisplayName(session.id, input.displayName);
   // 시간표를 빼면 시작 시각을 지운다 (보는 사람에겐 장소 순서와 이동 시간만 보인다)
@@ -256,9 +239,8 @@ export async function createPost(input: CreateInput, session: Session | null): P
   // 장소 사진은 올릴 때 한 번 찾아 둔다 (올리기 창에서 이미 본 사진이라 대부분 보관된 검색 결과를 다시 쓴다)
   const photos = await placePhotos(places);
   const coverPlace = typeof input.coverPlaceId === "string" ? photos[input.coverPlaceId] : undefined;
-  const cover: PlacePhoto | null = coverImage
-    ? { thumbnail: `/api/courses/${id}/cover`, url: `/api/courses/${id}/cover` }
-    : (coverPlace ?? places.map((p) => photos[p.id]).find(Boolean) ?? null);
+  // 대표 사진은 고른 장소 사진, 없으면 사진이 있는 첫 장소 (사진 파일을 직접 받지 않아 부적절한 사진·저장소 가득 참을 막는다)
+  const cover: PlacePhoto | null = coverPlace ?? places.map((p) => photos[p.id]).find(Boolean) ?? null;
   const post: StoredPost = {
     id,
     course: encoded,
@@ -275,7 +257,6 @@ export async function createPost(input: CreateInput, session: Session | null): P
     cover,
   };
   await redis([
-    ...(coverImage ? [["SET", COVER(id), coverImage]] : []),
     ["SET", POST(id), JSON.stringify(post)],
     ["ZADD", VIEWS, "NX", 0, id],
     ["ZADD", RECENT, createdAt, id],
@@ -308,14 +289,17 @@ export async function addView(id: string, ip: string): Promise<number | null> {
   return Number(views);
 }
 
-/** 신고: 3명이 신고하면 목록·주소에서 숨긴다 (지우진 않아 운영자가 되살릴 수 있다) */
-export async function reportPost(id: string, ip: string): Promise<"reported" | "hidden" | null> {
+/**
+ * 신고: 로그인한 사람만, 계정(작성자 번호)마다 한 번씩 센다. 서로 다른 3명이 신고하면 목록·주소에서 숨긴다 (지우진 않아 운영자가 되살릴 수 있다).
+ * 예전엔 로그인 없이 접속 주소(IP)로 세서, 휴대폰 데이터·와이파이를 바꿔 가며 혼자서도 남의 글을 숨길 수 있었다
+ */
+export async function reportPost(id: string, session: Session): Promise<"reported" | "hidden" | null> {
   const [raw] = await redis([["GET", POST(id)]]);
   const post = parsePost(raw);
   if (!post || post.hidden) return null;
   const key = `cc:reports:${id}`;
   const [, count] = await redis([
-    ["SADD", key, visitor(ip)],
+    ["SADD", key, session.id],
     ["SCARD", key],
   ]);
   if (Number(count) < REPORT_LIMIT) return "reported";
@@ -334,7 +318,6 @@ export async function deletePost(id: string, session: Session | null, token: str
   if (!post || !isOwner(post, session, token)) return false;
   await redis([
     ["DEL", POST(id)],
-    ["DEL", COVER(id)],
     ["ZREM", VIEWS, id],
     ["ZREM", RECENT, id],
   ]);
@@ -349,18 +332,6 @@ function isOwner(post: Pick<StoredPost, "author" | "ownerHash">, session: Sessio
 
 /** 화면에서 "내가 올린 코스 지우기"를 보여 줄지 (로그인한 작성자 본인) */
 export const isAuthor = (post: Pick<CommunityPost, "author">, session: Session | null) => Boolean(session && post.author?.id === session.id);
-
-/** 직접 올린 대표 사진 (JPEG 바이트). 글이 없거나 숨겨졌으면 null */
-export async function getCover(id: string): Promise<Buffer | null> {
-  if (!isPostId(id)) return null;
-  const [raw, image] = await redis([
-    ["GET", POST(id)],
-    ["GET", COVER(id)],
-  ]);
-  const post = parsePost(raw);
-  if (!post || post.hidden || typeof image !== "string") return null;
-  return Buffer.from(image, "base64");
-}
 
 /**
  * 게시판 목록: 조회수 위쪽 + 최신 글, 그리고 테마 코스(pick-…)의 조회수.

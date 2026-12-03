@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import LoginButtons, { ProviderMark, type LoginProvider } from "@/components/auth/LoginButtons";
-import CoverPicker, { type CoverChoice } from "@/components/community/CoverPicker";
+import CoverPicker from "@/components/community/CoverPicker";
 import Sheet from "@/components/ui/Sheet";
 import { btn, chip, sectionDesc } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
@@ -40,7 +40,7 @@ function guessTheme(state: CourseState, nights: number): CommunityTheme {
 
 /**
  * 코스 아래 "모두의 코스에 올리기": 카카오·네이버로 로그인한 뒤 이름·테마·대표 사진을 정해 올리면 /courses 게시판에 보이고 조회수로 순위가 정해진다.
- * 작성자 이름은 로그인 닉네임이다 (누가 올렸는지 분명하게). 대표 사진은 직접 올리거나 코스 장소 사진 중에서 고른다.
+ * 작성자 이름은 로그인 닉네임이다 (누가 올렸는지 분명하게). 대표 사진은 코스 장소 사진 중에서 고른다 (사진 파일을 직접 올리게는 하지 않는다).
  * 메모는 기본으로 빼고, 고르면 같이 올린다 (예약자 이름 등이 들어가기 쉬워서).
  * 로그인하러 나가기 전에 만들던 코스를 저장해 두고(onBeforeLogin), 돌아오면 홈에서 그 코스를 이어 보여 주며 이 창을 다시 연다
  */
@@ -71,7 +71,8 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [postedId, setPostedId] = useState<string | null>(null);
-  const [cover, setCover] = useState<CoverChoice | null>(null);
+  /** 대표 사진으로 쓸 장소 id */
+  const [cover, setCover] = useState<string | null>(null);
   const [includeMemos, setIncludeMemos] = useState(false);
   /** 시간표(몇 시에 어디)도 올릴지. 시작 시각을 정한 코스만 고를 수 있다 */
   const [includeTimes, setIncludeTimes] = useState(true);
@@ -94,7 +95,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
     loadAuth();
     setTitle(state.title.trim() || `${area ?? places[0]?.place.name ?? ""} ${nights > 0 ? nightsLabel(nights) : "데이트"} 코스`.trim());
     setTheme(guessTheme(state, nights));
-    setCover(coverPlaces[0] ? { kind: "place", placeId: coverPlaces[0].place.id } : null);
+    setCover(coverPlaces[0]?.place.id ?? null);
     setIncludeMemos(false);
     setIncludeTimes(true);
     setError(message);
@@ -147,8 +148,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
           region: state.region.hotspotId ? `${state.region.provinceId}.${state.region.hotspotId}` : null,
           includeMemos,
           includeTimes: Boolean(state.startTime) && includeTimes,
-          coverPlaceId: cover?.kind === "place" ? cover.placeId : undefined,
-          coverImage: cover?.kind === "upload" ? cover.data : undefined,
+          coverPlaceId: cover ?? undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
@@ -158,7 +158,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
       setPostedId(data.id);
       // 다음에 올릴 때 이 이름이 기본으로
       setAuth((cur) => (cur?.user ? { ...cur, user: { ...cur.user, displayName: displayName.trim() } } : cur));
-      logEvent("community_publish", { places: places.length, theme, nights, cover: cover?.kind ?? "none", memos: includeMemos, times: Boolean(state.startTime) && includeTimes });
+      logEvent("community_publish", { places: places.length, theme, nights, cover: cover ? "place" : "none", memos: includeMemos, times: Boolean(state.startTime) && includeTimes });
     } catch (err) {
       setError(err instanceof Error ? err.message : "코스를 올리지 못했어요");
     } finally {
@@ -282,7 +282,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
               </div>
               <div className="flex flex-col gap-2">
                 <span className="text-sm font-bold text-ink">
-                  대표 사진 <span className="font-normal text-ink-muted">(직접 올리거나 장소 사진 중에서 고르기)</span>
+                  대표 사진 <span className="font-normal text-ink-muted">(코스 장소 사진 중에서 고르기)</span>
                 </span>
                 <CoverPicker places={coverPlaces} value={cover} onChange={setCover} />
               </div>
@@ -324,7 +324,7 @@ export default function PublishCourse({ state, onBeforeLogin }: { state: CourseS
                 )}
               </div>
               <p className="text-xs leading-5 text-ink-muted">
-                올린 코스와 사진, 표시 이름은 누구나 볼 수 있어요. 이름·메모에 연락처·주소·광고는 쓸 수 없고, 다른 사람 얼굴이나 남의 사진은 올리지 말아 주세요. 신고가 3번 쌓이면 숨겨지고, 올린 코스는 같은 계정으로 로그인하면 언제든 지울 수 있어요.
+                올린 코스와 사진, 표시 이름은 누구나 볼 수 있어요. 이름·메모에 연락처·주소·광고는 쓸 수 없어요. 로그인한 서로 다른 3명이 신고하면 숨겨지고, 올린 코스는 같은 계정으로 로그인하면 언제든 지울 수 있어요.
               </p>
               {error && (
                 <p role="alert" className="text-sm font-semibold text-danger">
