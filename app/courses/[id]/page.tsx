@@ -74,8 +74,13 @@ export default async function CoursePostPage({ params }: PageProps<"/courses/[id
             </p>
           </>
         }
-        actions={<PostButtons startHref={`/?${SHARE_PARAM}=${post.course}`} />}
-        footnote="이동 시간은 거리로 계산한 예상치예요. 시작하면 장소를 바꾸거나 더해서 내 코스로 만들 수 있어요."
+        // 내가 올린 코스면 "이 코스로 시작하기"(복사) 대신 "코스 수정하기"(내 코스의 원본을 고친다)
+        actions={<PostButtons startHref={`/?${SHARE_PARAM}=${post.course}`} edit={mine ? { courseId: post.sourceId ?? null } : null} />}
+        footnote={
+          mine
+            ? "이동 시간은 거리로 계산한 예상치예요. 코스를 고쳐 저장하면 여기에도 바로 반영돼요."
+            : "이동 시간은 거리로 계산한 예상치예요. 시작하면 장소를 바꾸거나 더해서 내 코스로 만들 수 있어요."
+        }
       />
       <PostManage id={post.id} isAuthor={mine} />
     </main>

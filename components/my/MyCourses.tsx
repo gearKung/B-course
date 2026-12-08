@@ -172,7 +172,9 @@ export default function MyCourses({ initial, user }: { initial: MyCourseSummary[
         <h2 id="my-courses" className={sectionTitle}>
           내 코스 {courses.length > 0 && <span className="text-brand">{courses.length}</span>}
         </h2>
-        <p className={sectionDesc}>계정에 저장돼 어느 기기에서든 볼 수 있어요. 스위치를 켜면 모두의 코스에 공개되고, 끄면 나만 봐요.</p>
+        <p className={sectionDesc}>
+          계정에 저장돼 어느 기기에서든 볼 수 있어요. &lsquo;코스 수정&rsquo;을 누르면 코스 만들기 화면에서 고칠 수 있고, 스위치를 켜면 모두의 코스에 공개돼요.
+        </p>
       </div>
 
       {local.length > 0 && (
@@ -249,8 +251,8 @@ export default function MyCourses({ initial, user }: { initial: MyCourseSummary[
                 )}
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => open(course.id)} className={btn("gray", "sm")}>
-                    코스 열기
+                  <button type="button" onClick={() => open(course.id)} className={btn("weak", "sm")}>
+                    ✏️ 코스 수정
                   </button>
                   <button type="button" onClick={() => void openSettings(course)} disabled={busy || reported || cannotShow} className={btn("gray", "sm")}>
                     공개 설정

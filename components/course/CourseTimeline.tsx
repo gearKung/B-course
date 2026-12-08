@@ -77,7 +77,7 @@ function Stepper({ value, onChange }: { value: number; onChange: (minutes: numbe
 /**
  * "시간표가 곧 코스": 장소 줄 + 이동 줄로 이루어진 세로 시간표.
  * 시작 시각을 정하면 각 줄에 시각이 채워지고, 안 정하면 순서와 이동 시간만 보인다.
- * 장소 사이 "＋ 여기에 추가", 줄 끌어서 순서 바꾸기(컴퓨터), ⋯ 메뉴(순서·바꾸기·메모·삭제), Plan B 펼치기.
+ * 장소 사이 "＋ 여기에 추가", 줄 끌어서 순서 바꾸기(컴퓨터), ⋯ 메뉴(순서·바꾸기·메모·삭제), Plan B 펼치기, 카드의 "📝 메모 추가"(쓴 메모는 메모지 모양, 누르면 고치기).
  */
 export default function CourseTimeline({ state, dispatch, notice, footer, onAutoBuild, autoBuilding = false, autoError = null, regionName }: Props) {
   const { stops, startTime, date, nights, travelPref, anchorKey, focusedKey } = state;
@@ -415,6 +415,27 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                                 ＋ Plan B
                               </button>
                             )}
+                            {/* 메모: ⋯ 메뉴 안에만 있으면 잘 안 보여서 카드에 바로 둔다. 쓴 메모는 메모지 모양으로 보이고 누르면 고친다 */}
+                            {memoKey !== stop.key &&
+                              (stop.memo ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setMemoKey(stop.key)}
+                                  aria-label={`메모 고치기: ${stop.memo}`}
+                                  className="inline-flex min-h-[26px] max-w-full items-center gap-1 rounded-lg bg-[#fff4d6] px-2.5 py-1 text-left font-semibold leading-[18px] text-[#7a5600] hover:bg-[#ffecb8]"
+                                >
+                                  <span aria-hidden="true">📝</span>
+                                  <span className="min-w-0 break-all">{stop.memo}</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setMemoKey(stop.key)}
+                                  className="h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
+                                >
+                                  📝 메모 추가
+                                </button>
+                              ))}
                             <a
                               href={naverPlaceSearchUrl(stop.place)}
                               target="_blank"
@@ -433,7 +454,8 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                             장소 고르기
                           </button>
                         )}
-                        {stop.memo && memoKey !== stop.key && <span className="text-ink-sub">메모 · {stop.memo}</span>}
+                        {/* 비워 둔 칸에 남아 있던 메모 (장소를 고르면 위의 메모 버튼으로 고친다) */}
+                        {!stop.place && stop.memo && <span className="text-ink-sub">메모 · {stop.memo}</span>}
                       </div>
                     </div>
 
@@ -555,19 +577,34 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                 )}
 
                 {memoKey === stop.key && (
-                  <div className={`mt-2 flex gap-2 ${indent}`}>
-                    <input
-                      autoFocus
-                      value={stop.memo}
-                      onChange={(e) => dispatch({ type: "setMemo", key: stop.key, memo: e.target.value })}
-                      onKeyDown={(e) => e.key === "Enter" && setMemoKey(null)}
-                      placeholder="메모 (예: 7시 예약)"
-                      maxLength={60}
-                      className="h-10 min-w-0 flex-1 rounded-xl bg-surface px-3 text-sm text-ink outline-none ring-brand focus:ring-2"
-                    />
-                    <button type="button" onClick={() => setMemoKey(null)} className="h-10 shrink-0 rounded-xl bg-brand px-4 text-sm font-bold text-white">
-                      완료
-                    </button>
+                  <div className={`mt-2 flex flex-col gap-1.5 rounded-2xl bg-[#fffaeb] p-2.5 ring-1 ring-[#f5e3a8] ${indent}`}>
+                    <div className="flex gap-2">
+                      <input
+                        autoFocus
+                        value={stop.memo}
+                        onChange={(e) => dispatch({ type: "setMemo", key: stop.key, memo: e.target.value })}
+                        onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && setMemoKey(null)}
+                        placeholder="예: 7시 예약, 창가 자리 달라고 하기"
+                        maxLength={60}
+                        aria-label={`${stop.place?.name ?? "이 장소"} 메모`}
+                        className="h-10 min-w-0 flex-1 rounded-xl bg-white px-3 text-sm text-ink outline-none ring-brand placeholder:text-ink-muted focus:ring-2"
+                      />
+                      <button type="button" onClick={() => setMemoKey(null)} className="h-10 shrink-0 rounded-xl bg-brand px-4 text-sm font-bold text-white">
+                        완료
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2 px-1 text-[11.5px] text-ink-muted">
+                      <span className="flex-1">친구에게 보낸 링크엔 같이 보여요. 모두의 코스에는 공개할지 따로 고를 수 있어요.</span>
+                      {stop.memo && (
+                        <button
+                          type="button"
+                          onClick={() => (dispatch({ type: "setMemo", key: stop.key, memo: "" }), setMemoKey(null))}
+                          className="shrink-0 font-bold text-ink-sub hover:text-danger"
+                        >
+                          메모 지우기
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
 

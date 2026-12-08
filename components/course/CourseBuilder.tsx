@@ -18,7 +18,7 @@ import { courseReducer, filledStops, initialCourseState, resolveBetween, resolve
 import { resolveRegionCenter } from "@/lib/course/regions";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
 import { decodeCourse, encodeCourse } from "@/lib/course/share";
-import { hasLoginHint, myCourses, NeedLogin } from "@/lib/course/my-courses-client";
+import { hasLoginHint, myCourses, NeedLogin, setLoginHint } from "@/lib/course/my-courses-client";
 import { listSaved, loadDraft, loadSaved, newSavedId, OPEN_SAVED_PARAM, removeSaved, saveDraft, upsertSaved, type RestoredDraft } from "@/lib/course/storage";
 import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, Place, RegionSelection, SearchOrigin } from "@/lib/course/types";
 import type { MyCourseSummary } from "@/lib/my-courses";
@@ -27,7 +27,7 @@ import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 import { logEvent } from "@/lib/analytics";
 import { buildAutoCourse } from "@/lib/course/auto-course";
 import { fillCourse, planFill } from "@/lib/course/fill-course";
-import { sectionTitle } from "@/components/ui/toss";
+import { btn, sectionTitle } from "@/components/ui/toss";
 
 const FILL_LABEL: Record<string, string> = { lunch: "점심", cafe: "카페", sight: "구경", dinner: "저녁" };
 /** "점심·카페" → "점심·카페를", "구경·저녁" → "구경·저녁을" (마지막 글자 받침에 맞춘 조사) */
@@ -98,6 +98,12 @@ function markAutoBuilt(key: string) {
   }
 }
 
+/** "새 코스로 저장"할 때 이름: "성수 데이트" → "성수 데이트 사본" (사본을 또 저장해도 "사본 사본"이 되지 않게, 코스 이름 칸 길이 40자 안으로) */
+function copyTitle(title: string) {
+  const base = title.trim().replace(/\s*사본$/, "");
+  return base ? `${base.slice(0, 37)} 사본` : "";
+}
+
 export default function CourseBuilder({
   sharedCourse,
   initialRegion,
@@ -163,15 +169,25 @@ export default function CourseBuilder({
     }
   }, []);
 
-  /** 내 코스 하나 불러오기 (계정 또는 이 브라우저). 못 찾으면 null */
+  /**
+   * 내 코스 하나 불러오기 (계정 또는 이 브라우저). 못 찾으면 null.
+   * 로그인 표시가 없어도(표시가 생기기 전에 로그인한 사람 등) 이 브라우저에 없으면 계정에서 한 번 더 찾아본다.
+   * 계정에서 찾았으면 계정 저장으로 바꾼다 (그래야 고쳐 저장할 때 같은 코스가 수정된다)
+   */
   async function fetchSaved(id: string, account: boolean): Promise<{ course: CourseSnapshot; region: RegionSelection } | null> {
     if (!account) {
       const restored = loadSaved(id);
-      return restored ? { course: restored.course, region: restored.region } : null;
+      if (restored) return { course: restored.course, region: restored.region };
+      if (!communityEnabled) return null;
     }
     const detail = await myCourses.get(id).catch(() => null);
     const course = detail ? decodeCourse(detail.data) : null;
-    return detail && course ? { course, region: detail.region } : null;
+    if (!detail || !course) return null;
+    if (!account) {
+      setLoginHint(true);
+      void refreshAccountList();
+    }
+    return { course, region: detail.region };
   }
 
   /** 자동 짜기 전에 저장 안 한 만들던 코스를 내 코스에 보관 (계정에 못 하면 이 브라우저에) */
@@ -266,13 +282,21 @@ export default function CourseBuilder({
   const currentData = useMemo(() => encodeCourse(snapshot), [snapshot]);
   const upToDate = savedId !== null && currentData === savedData;
   /** 지금 코스를 모두의 코스에 공개했으면 그 상태 (계정의 내 코스일 때만) */
-  const currentShare = (savedId !== null && savedList.find((e) => e.id === savedId)?.share) || null;
+  /** 지금 코스가 내 코스의 어느 코스인지 (저장한 코스를 열었거나 저장한 뒤) */
+  const editingEntry = savedId !== null ? (savedList.find((e) => e.id === savedId) ?? null) : null;
+  const currentShare = editingEntry?.share ?? null;
 
-  /** 저장: 로그인했으면 계정에 (공개 중이면 모두의 코스에도 반영), 아니면 이 브라우저에 */
-  async function saveCourse() {
-    logEvent("save_course", { places: filledStops(stops).length, account: accountMode });
-    const id = savedId ?? newSavedId();
-    const data = currentData;
+  /**
+   * 저장: 로그인했으면 계정에 (공개 중이면 모두의 코스에도 반영), 아니면 이 브라우저에.
+   * asNew: 고치던 코스는 그대로 두고 지금 모습을 새 코스로 따로 저장 (공개 설정은 따라가지 않는다)
+   */
+  async function saveCourse(asNew = false) {
+    logEvent("save_course", { places: filledStops(stops).length, account: accountMode, asNew });
+    const id = asNew || savedId === null ? newSavedId() : savedId;
+    // 새 코스로 저장하면 이름 뒤에 "사본"을 붙여 원래 코스와 구별한다 (이름은 코스 이름 칸에서 바로 바꿀 수 있다)
+    const body = asNew ? { ...snapshot, title: copyTitle(snapshot.title || editingEntry?.title || "") } : snapshot;
+    const data = asNew ? encodeCourse(body) : currentData;
+    if (asNew) dispatch({ type: "setTitle", title: body.title });
     setSaveNotice(null);
     if (accountMode) {
       setSaving(true);
@@ -282,6 +306,7 @@ export default function CourseBuilder({
         setSavedId(id);
         setSavedData(data);
         setSavedList((list) => [course, ...list.filter((e) => e.id !== id)]);
+        if (asNew) setSaveNotice({ tone: "ok", text: "새 코스로 저장했어요. 원래 코스는 고치기 전 그대로 남아 있어요." });
         if (sync.status === "ok") setSaveNotice({ tone: "ok", text: "모두의 코스에 공개된 코스에도 반영했어요." });
         if (sync.status === "failed") {
           setSaveNotice({ tone: "warn", text: `내 코스에는 저장했지만 모두의 코스에는 반영하지 못했어요. ${sync.error ?? ""} 모두의 코스에는 예전 코스가 그대로 보여요.` });
@@ -299,7 +324,7 @@ export default function CourseBuilder({
         setSaving(false);
       }
     }
-    const localId = upsertSaved(snapshot, region, id);
+    const localId = upsertSaved(body, region, id);
     if (!localId) {
       window.alert("이 브라우저에 저장할 수 없어요. 시크릿 모드이거나 저장 공간이 가득 찼을 수 있어요. 링크 복사로 보관해주세요.");
       return;
@@ -308,6 +333,7 @@ export default function CourseBuilder({
     setSavedId(localId);
     setSavedData(data);
     setSavedList(listSaved());
+    if (asNew) setSaveNotice((notice) => notice ?? { tone: "ok", text: "새 코스로 저장했어요. 원래 코스는 고치기 전 그대로 남아 있어요." });
   }
 
   async function openSavedCourse(id: string) {
@@ -550,11 +576,38 @@ export default function CourseBuilder({
         onOpenSaved={() => setSavedSheetOpen(true)}
         save={
           stops.length > 0
-            ? { label: saving ? "저장 중…" : upToDate ? "저장됨 ✓" : savedId ? "변경 저장" : "저장", disabled: upToDate || saving, onClick: () => void saveCourse() }
+            ? { label: saving ? "저장 중…" : upToDate ? "저장됨 ✓" : savedId ? "수정 저장" : "저장", disabled: upToDate || saving, onClick: () => void saveCourse() }
             : null
         }
         onReset={stops.length > 0 ? () => window.confirm("코스를 처음부터 다시 만들까요?") && resetCourse() : null}
       />
+
+      {/* 내 코스에 저장한 코스를 고치는 중: 어느 코스인지 + 수정 저장 / 새 코스로 저장 */}
+      {editingEntry && stops.length > 0 && (
+        <section aria-label="내 코스 수정" className="flex flex-col gap-2.5 rounded-2xl bg-brand-soft/70 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-ink">
+              <span aria-hidden="true">✏️</span>
+              <span className="truncate">내 코스 &lsquo;{editingEntry.title}&rsquo; 수정 중</span>
+              {currentShare?.status === "public" && <span className="shrink-0 rounded-full bg-[#e5f8ee] px-1.5 py-0.5 text-[10px] font-bold text-[#008a3e]">공개 중</span>}
+            </span>
+            <span className="text-[12.5px] leading-5 text-ink-sub">
+              {upToDate ? "장소·순서·메모·시간을 바꾼 뒤 '수정 저장'을 누르면 이 코스가 바뀌어요." : "고친 내용이 아직 저장되지 않았어요."}
+              {currentShare?.status === "public" && " 저장하면 모두의 코스에도 바로 반영돼요."}
+            </span>
+          </div>
+          {!upToDate && (
+            <div className="flex shrink-0 gap-2">
+              <button type="button" onClick={() => void saveCourse(true)} disabled={saving} className={btn("gray", "sm")}>
+                새 코스로 저장
+              </button>
+              <button type="button" onClick={() => void saveCourse()} disabled={saving} className={btn("primary", "sm")}>
+                {saving ? "저장 중…" : "수정 저장"}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       {saveNotice && (
         <p

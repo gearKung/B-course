@@ -50,6 +50,12 @@ export default function SavedCourses({ entries, currentId, onLoad, onRemove }: P
                 {entry.placeNames.length}곳 · {formatSavedAt(entry.savedAt)}
               </span>
             </button>
+            {/* 누르면 코스 만들기 화면에서 열어 고친다는 걸 보이게 */}
+            {!current && (
+              <button type="button" onClick={() => onLoad(entry.id)} className="h-8 shrink-0 rounded-lg bg-white px-2.5 text-[13px] font-bold text-brand shadow-sm hover:bg-brand-soft">
+                수정
+              </button>
+            )}
             <button
               type="button"
               onClick={() =>

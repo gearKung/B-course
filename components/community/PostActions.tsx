@@ -7,10 +7,21 @@ import LoginButtons, { goLogin, type LoginProvider } from "@/components/auth/Log
 import { btn } from "@/components/ui/toss";
 import { logEvent } from "@/lib/analytics";
 import { readMyPosts, writeMyPosts } from "@/lib/community";
+import { hasUnsavedDraft, OPEN_SAVED_PARAM } from "@/lib/course/storage";
 
-/** 상세 화면 버튼: 이 코스로 시작하기 · 링크 복사 */
-export function PostButtons({ startHref }: { startHref: string }) {
+/**
+ * 상세 화면 버튼: 이 코스로 시작하기(남이 올린 코스) 또는 코스 수정하기(내가 올린 코스) · 링크 복사.
+ * edit: 로그인한 작성자일 때만. courseId는 이 글과 이어진 내 코스 (예전 글이라 아직 안 이어졌으면 null → 내 코스 화면으로)
+ */
+export function PostButtons({ startHref, edit = null }: { startHref: string; edit?: { courseId: string | null } | null }) {
+  const router = useRouter();
   const [copied, setCopied] = useState(false);
+  /** 내 코스의 원본(메모·시간표 모두 있는 것)을 코스 만들기 화면에서 연다. 고쳐 저장하면 이 공개 코스에도 반영된다 */
+  function openEdit(courseId: string) {
+    if (hasUnsavedDraft() && !window.confirm("지금 만들던 코스는 저장되지 않았어요. 이 코스로 바꿀까요?")) return;
+    logEvent("my_open_saved", { from: "post" });
+    router.push(`/?${OPEN_SAVED_PARAM}=${encodeURIComponent(courseId)}#course`);
+  }
   async function copy() {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -22,9 +33,20 @@ export function PostButtons({ startHref }: { startHref: string }) {
   }
   return (
     <>
-      <Link href={startHref} className={btn("primary", "lg", "sm:flex-1")}>
-        이 코스로 시작하기 →
-      </Link>
+      {!edit ? (
+        <Link href={startHref} className={btn("primary", "lg", "sm:flex-1")}>
+          이 코스로 시작하기 →
+        </Link>
+      ) : edit.courseId ? (
+        <button type="button" onClick={() => openEdit(edit.courseId!)} className={btn("primary", "lg", "sm:flex-1")}>
+          ✏️ 코스 수정하기
+        </button>
+      ) : (
+        // 예전에 올린 글은 내 코스 화면을 열면 내 코스로 옮겨 와서 거기서 고친다
+        <Link href="/my" className={btn("primary", "lg", "sm:flex-1")}>
+          ✏️ 내 코스에서 수정하기
+        </Link>
+      )}
       <button type="button" onClick={copy} className={btn("gray", "lg")}>
         {copied ? "복사했어요 ✓" : "링크 복사"}
       </button>
