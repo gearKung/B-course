@@ -77,7 +77,7 @@ function Stepper({ value, onChange }: { value: number; onChange: (minutes: numbe
 /**
  * "시간표가 곧 코스": 장소 줄 + 이동 줄로 이루어진 세로 시간표.
  * 시작 시각을 정하면 각 줄에 시각이 채워지고, 안 정하면 순서와 이동 시간만 보인다.
- * 장소 사이 "＋ 여기에 추가", 줄 끌어서 순서 바꾸기(컴퓨터), ⋯ 메뉴(순서·바꾸기·메모·삭제), Plan B 펼치기, 카드의 "📝 메모 추가"(쓴 메모는 메모지 모양, 누르면 고치기).
+ * 장소 사이 "＋ 여기에 추가", 줄 끌어서 순서 바꾸기(컴퓨터), ⋯ 메뉴(순서·바꾸기·메모·삭제), Plan B 펼치기, 카드의 "📝 메모 추가"(쓴 메모는 Plan B 줄 아래에 메모지 모양, 누르면 고치기).
  */
 export default function CourseTimeline({ state, dispatch, notice, footer, onAutoBuild, autoBuilding = false, autoError = null, regionName }: Props) {
   const { stops, startTime, date, nights, travelPref, anchorKey, focusedKey } = state;
@@ -339,7 +339,7 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                       setDragIndex(null);
                       setOverIndex(null);
                     }}
-                    className={`relative flex min-w-0 flex-1 items-center gap-2 rounded-2xl py-2.5 pl-3 pr-1.5 transition-colors sm:gap-3 sm:py-3 sm:pl-4 ${
+                    className={`relative flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-2xl py-2.5 pl-3 pr-1.5 transition-colors sm:gap-3 sm:py-3 sm:pl-4 ${
                       item?.overnight ? "bg-[#eef6ff] ring-1 ring-[#cfe3fb]" : stop.place ? "bg-surface-soft" : "border-2 border-dashed border-line bg-white"
                     } ${focused ? "ring-2 ring-brand/60" : ""} ${dragIndex === i ? "opacity-40" : ""} ${
                       overIndex === i && dragIndex !== null && dragIndex !== i ? "bg-brand-soft ring-2 ring-brand" : ""
@@ -415,27 +415,16 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                                 ＋ Plan B
                               </button>
                             )}
-                            {/* 메모: ⋯ 메뉴 안에만 있으면 잘 안 보여서 카드에 바로 둔다. 쓴 메모는 메모지 모양으로 보이고 누르면 고친다 */}
-                            {memoKey !== stop.key &&
-                              (stop.memo ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setMemoKey(stop.key)}
-                                  aria-label={`메모 고치기: ${stop.memo}`}
-                                  className="inline-flex min-h-[26px] max-w-full items-center gap-1 rounded-lg bg-[#fff4d6] px-2.5 py-1 text-left font-semibold leading-[18px] text-[#7a5600] hover:bg-[#ffecb8]"
-                                >
-                                  <span aria-hidden="true">📝</span>
-                                  <span className="min-w-0 break-all">{stop.memo}</span>
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setMemoKey(stop.key)}
-                                  className="h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
-                                >
-                                  📝 메모 추가
-                                </button>
-                              ))}
+                            {/* 메모: ⋯ 메뉴 안에만 있으면 잘 안 보여서 카드에 바로 둔다. 쓴 메모는 이 줄 아래에 메모지 모양으로 따로 보인다 */}
+                            {memoKey !== stop.key && !stop.memo && (
+                              <button
+                                type="button"
+                                onClick={() => setMemoKey(stop.key)}
+                                className="h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
+                              >
+                                📝 메모 추가
+                              </button>
+                            )}
                             <a
                               href={naverPlaceSearchUrl(stop.place)}
                               target="_blank"
@@ -454,8 +443,6 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                             장소 고르기
                           </button>
                         )}
-                        {/* 비워 둔 칸에 남아 있던 메모 (장소를 고르면 위의 메모 버튼으로 고친다) */}
-                        {!stop.place && stop.memo && <span className="text-ink-sub">메모 · {stop.memo}</span>}
                       </div>
                     </div>
 
@@ -525,6 +512,22 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                         </Popover>
                       )}
                     </span>
+
+                    {/* 쓴 메모: Plan B 버튼 옆에 두면 길어질 때 버튼 사이에서 어색하게 줄이 바뀌어서, 카드 아래쪽 한 줄을 통째로 쓴다.
+                        휴대폰은 이름 칸이 좁아 사진 밑까지 넓게, 컴퓨터는 이름 줄에 맞춘다(사진 56 + 간격 12). 누르면 고친다 */}
+                    {stop.memo && memoKey !== stop.key && (
+                      <div className="basis-full sm:pl-[68px]">
+                        <button
+                          type="button"
+                          onClick={() => setMemoKey(stop.key)}
+                          aria-label={`메모 고치기: ${stop.memo}`}
+                          className="flex w-fit max-w-full items-start gap-1.5 rounded-lg bg-[#fff4d6] px-2.5 py-1.5 text-left text-[13px] font-semibold leading-[19px] text-[#7a5600] hover:bg-[#ffecb8]"
+                        >
+                          <span aria-hidden="true">📝</span>
+                          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{stop.memo}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
