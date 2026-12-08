@@ -4,7 +4,7 @@ import type { CourseSnapshot, RegionSelection } from "./types";
 /**
  * 브라우저 저장소(localStorage)에 코스를 보관한다. 서버/DB 없이 이 기기·브라우저에만 남는다.
  * - draft: 만들던 코스 자동 저장 (새로고침·탭 닫기 후 복원)
- * - saved: 사용자가 "내 코스에 저장"한 목록
+ * - saved: 사용자가 "내 코스에 저장"한 목록 (로그인 안 했을 때. 로그인하면 계정에 저장한다: lib/course/my-courses-client.ts)
  * 코스 본문은 공유 링크와 같은 포맷(encodeCourse)으로 담아, 깨진 데이터는 decodeCourse에서 걸러진다.
  */
 const DRAFT_KEY = "bcourse:draft:v1";
@@ -19,7 +19,9 @@ type StoredCourse = { data: string; region: RegionSelection; savedAt: number };
 export type SavedCourseEntry = StoredCourse & { id: string; title: string; placeNames: string[] };
 
 export type RestoredCourse = { course: CourseBody; region: RegionSelection; savedAt: number; savedId: string | null };
-type StoredDraft = StoredCourse & { savedId?: string | null };
+/** savedData: 연결된 내 코스를 마지막으로 저장·불러온 때의 내용 (계정에 저장한 코스는 이 브라우저 목록에 없어서 같이 적어 둔다) */
+type StoredDraft = StoredCourse & { savedId?: string | null; savedData?: string | null };
+export type RestoredDraft = RestoredCourse & { savedData: string | null };
 
 // 시크릿 모드·저장소 차단·용량 초과에서도 앱이 멈추지 않도록 모든 접근을 감싼다
 function read<T>(key: string): T | null {
@@ -58,29 +60,35 @@ function placeNames(course: CourseBody) {
 
 /* ---------- 자동 저장(draft) ---------- */
 
-export function loadDraft(): RestoredCourse | null {
+export function loadDraft(): RestoredDraft | null {
   const stored = read<StoredDraft>(DRAFT_KEY);
-  // 연결된 "내 코스"가 그사이 삭제됐으면 연결만 끊는다
-  const savedId = typeof stored?.savedId === "string" && listSaved().some((e) => e.id === stored.savedId) ? stored.savedId : null;
+  const savedId = typeof stored?.savedId === "string" ? stored.savedId : null;
+  // 마지막으로 저장한 내용: 적어 둔 게 없으면(예전 자동 저장) 이 브라우저 목록에서 찾는다
+  const savedData = typeof stored?.savedData === "string" ? stored.savedData : savedId ? (listSaved().find((e) => e.id === savedId)?.data ?? null) : null;
   const restored = restore(stored, savedId);
-  return restored && restored.course.stops.length > 0 ? restored : null;
+  return restored && restored.course.stops.length > 0 ? { ...restored, savedData } : null;
 }
 
 /**
  * savedId: 이 draft가 "내 코스"의 어느 항목에서 왔는지 (다시 저장할 때 새로 만들지 않고 덮어쓰기).
+ * savedData: 그 내 코스를 마지막으로 저장·불러온 때의 내용 (저장 안 한 내용이 있는지 알려고).
  * 빈 코스면 draft를 지운다 (초기화 후 새로고침 시 예전 코스가 되살아나지 않게)
  */
-export function saveDraft(course: CourseBody, region: RegionSelection, savedId: string | null) {
+export function saveDraft(course: CourseBody, region: RegionSelection, savedId: string | null, savedData: string | null = null) {
   if (course.stops.length === 0 && !course.title) return write(DRAFT_KEY, null);
-  return write(DRAFT_KEY, { data: encodeCourse(course), region, savedAt: Date.now(), savedId } satisfies StoredDraft);
+  return write(DRAFT_KEY, { data: encodeCourse(course), region, savedAt: Date.now(), savedId, savedData } satisfies StoredDraft);
 }
 
 /** 만들던 코스에 아직 "내 코스"에 저장하지 않은 내용이 있는지 (장소가 하나라도 있을 때만) */
 export function hasUnsavedDraft() {
   const draft = loadDraft();
   if (!draft || !draft.course.stops.some((s) => s.place)) return false;
-  const saved = draft.savedId ? listSaved().find((e) => e.id === draft.savedId) : undefined;
-  return saved?.data !== encodeCourse(draft.course);
+  return draft.savedData !== encodeCourse(draft.course);
+}
+
+/** 새 내 코스 id (이 브라우저·계정 모두 같은 모양: "c" + 글자·숫자) */
+export function newSavedId() {
+  return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;
 }
 
 /* ---------- 내 코스(saved) ---------- */
@@ -96,7 +104,7 @@ export function loadSaved(id: string): RestoredCourse | null {
 
 /** id가 있으면 그 코스를 덮어쓰고, 없으면 새로 추가한다. 최신 저장이 맨 위. 저장된 id 반환 (실패 시 null) */
 export function upsertSaved(course: CourseBody, region: RegionSelection, id?: string | null): string | null {
-  const entryId = id ?? `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const entryId = id ?? newSavedId();
   const names = placeNames(course);
   const entry: SavedCourseEntry = {
     id: entryId,

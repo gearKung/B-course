@@ -1,22 +1,12 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { Provider, Session } from "@/lib/auth";
-import {
-  BOARD_SIZE,
-  cleanText,
-  isBlockedText,
-  nameProblem,
-  NICKNAME_MAX,
-  TITLE_MAX,
-  USER_THEMES,
-  type CommunityItem,
-  type CommunityTheme,
-  type MyPostItem,
-} from "@/lib/community";
-import { isStayStop } from "@/lib/course/schedule";
+import { BOARD_SIZE, cleanText, isBlockedText, isTheme, nameProblem, NICKNAME_MAX, TITLE_MAX, type CommunityItem, type CommunityTheme } from "@/lib/community";
+import { buildSchedule, isStayStop } from "@/lib/course/schedule";
 import { decodeCourse, encodeCourse } from "@/lib/course/share";
-import type { Place, PlacePhoto } from "@/lib/course/types";
+import type { Place, PlacePhoto, RegionSelection } from "@/lib/course/types";
 import { isKvEnabled, redis } from "@/lib/kv";
+import { shareBlocker, type ShareSettings, type ShareStatus } from "@/lib/my-courses";
 import { withPhotos } from "@/lib/place-photos";
 import { findRegion } from "@/lib/region-guide";
 
@@ -24,12 +14,12 @@ import { findRegion } from "@/lib/region-guide";
  * 모두의 코스 저장소 (Upstash Redis, lib/kv.ts).
  *
  * 키 구조
- *   cc:post:{id}          → 올린 코스 JSON (StoredPost). 메모는 올린 사람이 고른 경우에만 같이 저장한다
+ *   cc:post:{id}          → 공개한 코스 JSON (StoredPost). 메모·시간표는 올린 사람이 공개하기로 고른 경우에만 담는다
+ *                           (원본은 계정의 내 코스 mc:{작성자}에 있다: lib/my-courses-store.ts. 공개를 끄면 private, 고쳐 저장하면 다시 만든다)
  *   cc:views              → 정렬 집합 {id: 조회수} (올린 코스 + 테마 코스 "pick-…")
  *   cc:recent             → 정렬 집합 {id: 올린 시각} (최신순 목록)
  *   cc:seen:{id}:{사람}    → 같은 사람이 하루에 한 번만 조회수를 올리게 (하루 뒤 삭제)
  *   cc:reports:{id}       → 신고한 로그인 계정(작성자 번호) 집합. 서로 다른 3명이면 목록에서 숨긴다
- *   cc:dup:{작성자}:{코스}  → 같은 사람이 똑같은 코스를 또 올리면 처음 올린 글로 (30일)
  *   cc:name:{작성자}        → 표시 이름 (모두의 코스 작성자 이름. 바꾸면 예전 글에도 새 이름이 보인다)
  *   cc:name-owner:{이름}    → 그 표시 이름을 쓰는 작성자 (같은 이름은 한 사람만)
  *   cc:mine:{작성자}        → 정렬 집합 {id: 올린 시각} 그 사람이 올린 코스 ("내 코스" 화면). 신고로 숨겨져도 남기고, 지우면 뺀다
@@ -40,7 +30,7 @@ import { findRegion } from "@/lib/region-guide";
 
 export const isCommunityEnabled = isKvEnabled;
 
-type StoredPost = {
+export type StoredPost = {
   id: string;
   course: string;
   title: string;
@@ -60,6 +50,14 @@ type StoredPost = {
   photos?: Record<string, PlacePhoto>;
   /** 대표 사진 (코스 장소 사진 중 올린 사람이 고른 것. 사진 파일을 직접 올리게는 하지 않는다) */
   cover?: PlacePhoto | null;
+  /** 올린 사람이 공개를 끈 코스: 목록·주소에서 빠진다 (지우지 않아 다시 켜면 조회수 그대로 돌아온다) */
+  private?: boolean;
+  /** 공개를 끌 때 보관해 둔 조회수 (꺼 둔 동안은 조회수 순위에서 빠져 있다) */
+  keptViews?: number;
+  /** 계정의 내 코스 중 어느 코스를 공개한 것인지 (lib/my-courses-store.ts) */
+  sourceId?: string;
+  /** 마지막으로 내용을 고친 시각 */
+  updatedAt?: number;
 };
 
 export type CommunityPost = Omit<StoredPost, "ownerHash"> & { views: number };
@@ -71,8 +69,10 @@ const NAME_OWNER = (name: string) => `cc:name-owner:${name.replace(/\s+/g, "").t
 /** 그 사람이 올린 코스 목록 */
 const MINE = (authorId: string) => `cc:mine:${authorId}`;
 const MINE_INDEXED = "cc:mine:indexed";
-/** "내 코스" 화면에 보일 올린 코스 수 */
-const MY_POSTS_MAX = 100;
+/** 계정의 내 코스 (해시: 코스 id → JSON). 저장·목록은 lib/my-courses-store.ts, 여기서는 공개한 코스를 지울 때 연결만 끊는다 */
+export const MY_COURSES = (authorId: string) => `mc:${authorId}`;
+/** 공개한 코스를 고치는 횟수 (고쳐 저장할 때마다 반영하므로 넉넉하게, 사람마다 한 시간에) */
+const UPDATE_PER_HOUR = 60;
 const VIEWS = "cc:views";
 const RECENT = "cc:recent";
 const REPORT_LIMIT = 3;
@@ -173,107 +173,243 @@ export function postToItem(post: CommunityPost, session: Session | null = null):
   };
 }
 
-type CreateInput = {
-  course: unknown;
-  /** 작성자 표시 이름 (처음 올릴 때 정하고, 바꾸면 계정에 저장) */
-  displayName?: unknown;
-  title: unknown;
-  theme: unknown;
-  region: unknown;
-  /** true면 장소 메모도 같이 올린다 */
-  includeMemos?: unknown;
-  /** false면 시간표(시작 시각)를 빼고 올린다. 없으면 코스 그대로 */
-  includeTimes?: unknown;
-  /** 대표 사진으로 쓸 장소 id (그 장소 사진이 대표가 된다) */
-  coverPlaceId?: unknown;
-};
-
-/** 장소마다 사진 한 장 (같은 숙소를 두 번 담았으면 한 번만 찾는다). 못 찾은 곳은 빠진다 */
-async function placePhotos(places: Place[]): Promise<Record<string, PlacePhoto>> {
+/** 장소마다 사진 한 장 (같은 숙소를 두 번 담았으면 한 번만 찾는다). 이미 찾아 둔 사진(known)은 다시 찾지 않는다. 못 찾은 곳은 빠진다 */
+async function placePhotos(places: Place[], known: Record<string, PlacePhoto> = {}): Promise<Record<string, PlacePhoto>> {
   const unique = [...new Map(places.map((p) => [p.id, p])).values()];
-  const found = await withPhotos(unique).catch(() => []);
-  return Object.fromEntries(found.flatMap((p) => (p.photo ? [[p.id, p.photo] as const] : [])));
+  const kept = unique.flatMap((p) => (known[p.id] ? [[p.id, known[p.id]] as const] : []));
+  const missing = unique.filter((p) => !known[p.id]);
+  const found = missing.length > 0 ? await withPhotos(missing).catch(() => []) : [];
+  return Object.fromEntries([...kept, ...found.flatMap((p) => (p.photo ? [[p.id, p.photo] as const] : []))]);
 }
 
-/** 코스 올리기 (로그인한 사람만). 같은 사람이 같은 코스를 또 올리면 처음 글을 돌려준다 */
-export async function createPost(input: CreateInput, session: Session | null): Promise<{ id: string }> {
-  if (!session) throw new CommunityError("카카오나 네이버로 로그인하고 올려 주세요", 401);
-  const decoded = typeof input.course === "string" && input.course.length < 12_000 ? decodeCourse(input.course) : null;
-  const places = decoded?.stops.flatMap((s) => (s.place ? [s.place] : [])) ?? [];
-  if (!decoded || places.length < 2) throw new CommunityError("장소를 2곳 이상 담은 코스만 올릴 수 있어요");
-  // 완성된 코스만: 장소를 정하지 않은 칸(☕ 카페 비워 둠, 빈 숙소 칸)이 있으면 올릴 수 없다
-  if (decoded.stops.some((s) => !s.place)) throw new CommunityError("아직 장소를 정하지 않은 칸이 있어요. 모든 칸을 채운 뒤 올려 주세요");
+/** 대표 사진: 고른 장소 사진, 없으면 사진이 있는 첫 장소 (사진 파일을 직접 받지 않아 부적절한 사진·저장소 가득 참을 막는다) */
+function coverOf(places: Place[], photos: Record<string, PlacePhoto>, coverPlaceId: string | null): PlacePhoto | null {
+  return (coverPlaceId ? photos[coverPlaceId] : undefined) ?? places.map((p) => photos[p.id]).find(Boolean) ?? null;
+}
 
-  const title = cleanText(input.title, TITLE_MAX);
+/** 화면에서 받은 공개 범위를 확인한다 (이름 길이·쓸 수 없는 말은 buildPublic에서) */
+export function parseShareSettings(raw: unknown): ShareSettings {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  return {
+    title: cleanText(r.title, TITLE_MAX),
+    theme: isTheme(r.theme) ? r.theme : "date",
+    coverPlaceId: typeof r.coverPlaceId === "string" && r.coverPlaceId ? r.coverPlaceId.slice(0, 64) : null,
+    includeMemos: r.includeMemos === true,
+    includeTimes: r.includeTimes !== false,
+  };
+}
+
+type PublicCourse = { encoded: string; title: string; theme: CommunityTheme; area: string; places: Place[]; nights: number };
+
+/**
+ * 내 코스 원본(메모·시간 포함) + 공개 범위 → 모두의 코스에 보일 내용.
+ * 메모는 공개하기로 고른 경우에만, 시간표(시작 시각)도 고른 경우에만 담는다. 공개할 수 없는 코스면 CommunityError
+ */
+function buildPublic(data: string, region: RegionSelection | null, settings: ShareSettings): PublicCourse {
+  const decoded = data.length < 12_000 ? decodeCourse(data) : null;
+  if (!decoded) throw new CommunityError("코스를 읽지 못했어요. 코스를 다시 저장해 주세요");
+  const blocker = shareBlocker(decoded);
+  if (blocker) throw new CommunityError(blocker);
+  const places = decoded.stops.flatMap((s) => (s.place ? [s.place] : []));
+
+  const title = cleanText(settings.title, TITLE_MAX);
   if (title.length < 2) throw new CommunityError("코스 이름을 2글자 이상 적어 주세요");
   if (isBlockedText(title)) throw new CommunityError("코스 이름에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요");
-
-  // 메모는 예약자 이름·연락처가 들어가기 쉬워서 기본은 빼고, 올린 사람이 고르면 같이 올린다 (쓸 수 없는 말은 막는다)
-  const includeMemos = input.includeMemos === true;
-  if (includeMemos && decoded.stops.some((s) => s.memo && isBlockedText(s.memo))) {
-    throw new CommunityError("메모에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요. 그 메모를 고치거나 메모 없이 올려 주세요");
+  // 메모는 예약자 이름·연락처가 들어가기 쉬워서 고른 경우에만 (쓸 수 없는 말은 막는다)
+  if (settings.includeMemos && decoded.stops.some((s) => s.memo && isBlockedText(s.memo))) {
+    throw new CommunityError("메모에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요. 그 메모를 고치거나 메모는 빼고 공개해 주세요");
   }
-  // 작성자 이름 = 표시 이름 (적은 이름을 계정에 저장. 다른 사람이 쓰는 이름이면 여기서 막힌다)
-  const nickname = await setDisplayName(session.id, input.displayName);
-  // 시간표를 빼면 시작 시각을 지운다 (보는 사람에겐 장소 순서와 이동 시간만 보인다)
-  const startTime = input.includeTimes === false ? null : decoded.startTime;
-  const course = { ...decoded, title, startTime, stops: decoded.stops.map((s) => ({ ...s, memo: includeMemos ? s.memo : "" })) };
-  const encoded = encodeCourse(course);
-  const nights = Math.max(decoded.nights ?? 0, places.filter((p) => isStayStop({ place: p, categoryId: null })).length);
-  const theme: CommunityTheme = USER_THEMES.includes(input.theme as CommunityTheme) ? (input.theme as CommunityTheme) : nights > 0 ? "trip" : "date";
-  const [provinceId, hotspotId] = typeof input.region === "string" ? input.region.split(".") : [];
-  const region = provinceId && hotspotId ? findRegion(provinceId, hotspotId) : null;
-  const area = region?.hotspot?.name ?? places[0].address.split(" ").slice(0, 2).join(" ");
 
-  const dupKey = `cc:dup:${session.id}:${hash(encoded, 22)}`;
-  // 올리기 횟수는 사람(작성자 번호)마다 센다
-  const ipKey = `ratelimit:cc-create:${session.id}`;
+  // 묵는 밤: 고른 기간, 시간표로 넘어간 날, 숙소 칸 수 중 가장 큰 값
+  const travelPref = decoded.travelPref ?? "transit";
+  const scheduled = decoded.startTime ? buildSchedule(decoded.stops, decoded.startTime, travelPref).nights : 0;
+  const nights = Math.max(decoded.nights ?? 0, scheduled, places.filter((p) => isStayStop({ place: p, categoryId: null })).length);
+  // 시간표를 빼면 시작 시각을 지운다 (보는 사람에겐 장소 순서와 이동 시간만 보인다)
+  const startTime = settings.includeTimes ? decoded.startTime : null;
+  const course = { ...decoded, title, nights, startTime, stops: decoded.stops.map((s) => ({ ...s, memo: settings.includeMemos ? s.memo : "" })) };
+  const found = region?.hotspotId ? findRegion(region.provinceId, region.hotspotId) : null;
+  const area = found?.hotspot?.name ?? places[0].address.split(" ").slice(0, 2).join(" ");
+  return { encoded: encodeCourse(course), title, theme: settings.theme, area, places, nights };
+}
+
+/** 공개 코스에 담기는 내용 (새로 만들 때와 고칠 때 같이 쓴다) */
+function publicFields(pub: PublicCourse, photos: Record<string, PlacePhoto>, coverPlaceId: string | null) {
+  return {
+    course: pub.encoded,
+    title: pub.title,
+    theme: pub.theme,
+    area: pub.area,
+    places: pub.places.slice(0, 4).map((p) => p.name),
+    placeCount: pub.places.length,
+    nights: pub.nights,
+    photos,
+    cover: coverOf(pub.places, photos, coverPlaceId),
+  };
+}
+
+/**
+ * 내 코스를 모두의 코스에 처음 공개한다 (로그인한 사람만). 장소 사진은 이때 한 번 찾아 둔다.
+ * sourceId: 공개한 내 코스 id / nickname: 작성자 표시 이름 (미리 정해 둔 것)
+ */
+export async function publishCourse(
+  session: Session,
+  sourceId: string,
+  nickname: string,
+  data: string,
+  region: RegionSelection | null,
+  settings: ShareSettings,
+): Promise<string> {
+  const pub = buildPublic(data, region, settings);
+  // 새로 공개하는 횟수는 사람(작성자 번호)마다, 그리고 하루 전체로 센다
+  const rateKey = `ratelimit:cc-create:${session.id}`;
   const dayKey = `cc:created:${kstDay()}`;
-  const [existing, ipCount, , dayCount] = await redis([
-    ["GET", dupKey],
-    ["INCR", ipKey],
-    ["EXPIRE", ipKey, 3600, "NX"],
+  const [count, , dayCount] = await redis([
+    ["INCR", rateKey],
+    ["EXPIRE", rateKey, 3600, "NX"],
     ["INCR", dayKey],
     ["EXPIRE", dayKey, 26 * 3600, "NX"],
   ]);
-  if (typeof existing === "string" && isPostId(existing)) {
-    const [still] = await redis([["GET", POST(existing)]]);
-    const post = parsePost(still);
-    if (post && !post.hidden) return { id: existing };
-  }
-  if (Number(ipCount) > CREATE_PER_IP_HOUR) throw new CommunityError("코스를 너무 많이 올렸어요. 한 시간 뒤에 다시 올려 주세요", 429);
-  if (Number(dayCount) > CREATE_PER_DAY) throw new CommunityError("오늘 올릴 수 있는 코스가 모두 찼어요. 내일 다시 올려 주세요", 429);
+  if (Number(count) > CREATE_PER_IP_HOUR) throw new CommunityError("코스를 너무 많이 공개했어요. 한 시간 뒤에 다시 해 주세요", 429);
+  if (Number(dayCount) > CREATE_PER_DAY) throw new CommunityError("오늘 공개할 수 있는 코스가 모두 찼어요. 내일 다시 해 주세요", 429);
 
   const id = newId();
   const createdAt = Date.now();
-  // 장소 사진은 올릴 때 한 번 찾아 둔다 (올리기 창에서 이미 본 사진이라 대부분 보관된 검색 결과를 다시 쓴다)
-  const photos = await placePhotos(places);
-  const coverPlace = typeof input.coverPlaceId === "string" ? photos[input.coverPlaceId] : undefined;
-  // 대표 사진은 고른 장소 사진, 없으면 사진이 있는 첫 장소 (사진 파일을 직접 받지 않아 부적절한 사진·저장소 가득 참을 막는다)
-  const cover: PlacePhoto | null = coverPlace ?? places.map((p) => photos[p.id]).find(Boolean) ?? null;
+  const photos = await placePhotos(pub.places);
   const post: StoredPost = {
     id,
-    course: encoded,
-    title,
+    ...publicFields(pub, photos, settings.coverPlaceId),
     nickname,
-    theme,
-    area,
-    places: places.slice(0, 4).map((p) => p.name),
-    placeCount: places.length,
-    nights,
     createdAt,
     author: { id: session.id, provider: session.provider, nickname },
-    photos,
-    cover,
+    sourceId,
   };
   await redis([
     ["SET", POST(id), JSON.stringify(post)],
     ["ZADD", VIEWS, "NX", 0, id],
     ["ZADD", RECENT, createdAt, id],
     ["ZADD", MINE(session.id), createdAt, id],
-    ["SET", dupKey, id, "EX", 30 * DAY],
   ]);
-  return { id };
+  return id;
+}
+
+/** 작성자 본인의 공개 코스 (없거나 남의 글이면 null) */
+async function ownPost(id: string, session: Session): Promise<StoredPost | null> {
+  if (!isPostId(id)) return null;
+  const [raw] = await redis([["GET", POST(id)]]);
+  const post = parsePost(raw);
+  return post && post.author?.id === session.id ? post : null;
+}
+
+/**
+ * 공개한 코스 고치기: 내 코스를 고쳐 저장했거나 공개 범위를 바꿨을 때. 주소·조회수·올린 시각은 그대로다.
+ * show: 공개를 꺼 둔 코스면 다시 켠다 (보관한 조회수로 순위에 돌아온다). 신고로 숨겨진 코스는 내용만 고치고 숨김은 그대로.
+ * 공개 코스가 없어졌으면 false
+ */
+export async function updatePublished(
+  id: string,
+  session: Session,
+  data: string,
+  region: RegionSelection | null,
+  settings: ShareSettings,
+  show = false,
+): Promise<boolean> {
+  const post = await ownPost(id, session);
+  if (!post) return false;
+  const pub = buildPublic(data, region, settings);
+  const rateKey = `ratelimit:cc-update:${session.id}`;
+  const [count] = await redis([
+    ["INCR", rateKey],
+    ["EXPIRE", rateKey, 3600, "NX"],
+  ]);
+  if (Number(count) > UPDATE_PER_HOUR) throw new CommunityError("공개한 코스를 너무 자주 고쳤어요. 잠시 뒤에 다시 해 주세요", 429);
+
+  // 이미 찾아 둔 사진은 그대로 쓰고, 새로 담은 장소만 찾는다
+  const photos = await placePhotos(pub.places, post.photos ?? {});
+  const restore = show && Boolean(post.private) && !post.hidden;
+  const next: StoredPost = { ...post, ...publicFields(pub, photos, settings.coverPlaceId), updatedAt: Date.now() };
+  if (restore) {
+    delete next.private;
+    delete next.keptViews;
+  }
+  await redis([
+    ["SET", POST(id), JSON.stringify(next)],
+    ...(restore
+      ? [
+          ["ZADD", VIEWS, post.keptViews ?? 0, id],
+          ["ZADD", RECENT, post.createdAt, id],
+        ]
+      : []),
+  ]);
+  return true;
+}
+
+/** 공개 끄기: 목록·주소에서 빼고 조회수는 보관한다 (다시 켜면 그대로 돌아온다). 공개 코스가 없어졌으면 false */
+export async function hidePublished(id: string, session: Session): Promise<boolean> {
+  const post = await ownPost(id, session);
+  if (!post) return false;
+  if (post.private) return true;
+  const [views] = await redis([["ZSCORE", VIEWS, id]]);
+  await redis([
+    ["SET", POST(id), JSON.stringify({ ...post, private: true, keptViews: Number(views) || 0 } satisfies StoredPost)],
+    ["ZREM", VIEWS, id],
+    ["ZREM", RECENT, id],
+  ]);
+  return true;
+}
+
+export type PublishedStatus = { status: ShareStatus; views: number };
+
+/** 공개 코스들의 지금 상태 ("내 코스" 화면). 지워져서 없으면 null */
+export async function publishedStatuses(ids: string[]): Promise<Map<string, PublishedStatus | null>> {
+  const valid = [...new Set(ids.filter(isPostId))];
+  if (valid.length === 0) return new Map();
+  const [raws, scores] = await redis([
+    ["MGET", ...valid.map(POST)],
+    ["ZMSCORE", VIEWS, ...valid],
+  ]);
+  return new Map(
+    valid.map((id, i): [string, PublishedStatus | null] => {
+      const post = parsePost((raws as unknown[] | null)?.[i]);
+      if (!post) return [id, null];
+      const status: ShareStatus = post.hidden ? "reported" : post.private ? "private" : "public";
+      const views = post.private ? (post.keptViews ?? 0) : Number((scores as unknown[] | null)?.[i]) || 0;
+      return [id, { status, views }];
+    }),
+  );
+}
+
+/** 내 코스와 연결되기 전에 공개한 코스 (내 코스 화면이 생기기 전에 올린 글). 가져와서 내 코스로 만든다 */
+export async function unlinkedPosts(session: Session, limit: number): Promise<StoredPost[]> {
+  await indexOldPosts();
+  const [idsRaw] = await redis([["ZREVRANGE", MINE(session.id), 0, limit - 1]]);
+  const ids = Array.isArray(idsRaw) ? (idsRaw as string[]).filter(isPostId) : [];
+  if (ids.length === 0) return [];
+  const [raws] = await redis([["MGET", ...ids.map(POST)]]);
+  return (Array.isArray(raws) ? raws : []).flatMap((raw) => {
+    const post = parsePost(raw);
+    return post && post.author?.id === session.id && !post.sourceId ? [post] : [];
+  });
+}
+
+/** 가져온 공개 코스에 어느 내 코스인지 적어 둔다 */
+export async function linkPosts(links: { post: StoredPost; sourceId: string }[]) {
+  if (links.length === 0) return;
+  await redis(links.map(({ post, sourceId }) => ["SET", POST(post.id), JSON.stringify({ ...post, sourceId } satisfies StoredPost)]));
+}
+
+/** 공개 코스를 지우면 내 코스와의 연결도 끊는다 (내 코스는 남고 "공개 안 함"이 된다) */
+async function unlinkSource(post: StoredPost) {
+  if (!post.sourceId || !post.author) return;
+  const key = MY_COURSES(post.author.id);
+  const [raw] = await redis([["HGET", key, post.sourceId]]);
+  if (typeof raw !== "string") return;
+  try {
+    const course = JSON.parse(raw) as { share?: { postId?: string } | null };
+    if (course.share?.postId !== post.id) return;
+    await redis([["HSET", key, post.sourceId, JSON.stringify({ ...course, share: null })]]);
+  } catch {
+    // 깨진 내 코스는 그대로 둔다
+  }
 }
 
 export async function getPost(id: string): Promise<CommunityPost | null> {
@@ -283,7 +419,8 @@ export async function getPost(id: string): Promise<CommunityPost | null> {
     ["ZSCORE", VIEWS, id],
   ]);
   const post = parsePost(raw);
-  if (!post || post.hidden) return null;
+  // 신고로 숨겨졌거나 올린 사람이 공개를 끈 코스는 주소로도 볼 수 없다
+  if (!post || post.hidden || post.private) return null;
   const [named] = await withCurrentNames([post]);
   return toPublic(named, Number(views) || 0);
 }
@@ -291,11 +428,13 @@ export async function getPost(id: string): Promise<CommunityPost | null> {
 /** 조회수 +1 (같은 사람은 하루에 한 번). 없는 글이면 null */
 export async function addView(id: string, ip: string): Promise<number | null> {
   const seenKey = `cc:seen:${id}:${visitor(ip)}`;
-  const [first] = await redis([["SET", seenKey, 1, "NX", "EX", DAY]]);
-  if (first !== "OK") {
-    const [views] = await redis([["ZSCORE", VIEWS, id]]);
-    return views === null ? null : Number(views);
-  }
+  const [score, first] = await redis([
+    ["ZSCORE", VIEWS, id],
+    ["SET", seenKey, 1, "NX", "EX", DAY],
+  ]);
+  // 사람들이 올린 코스는 순위에 있는(공개 중인) 글만 센다. 없는 글·공개를 끈 글에 조회수가 새로 생기지 않게
+  if (isPostId(id) && score === null) return null;
+  if (first !== "OK") return score === null ? null : Number(score);
   const [views] = await redis([["ZINCRBY", VIEWS, 1, id]]);
   return Number(views);
 }
@@ -307,7 +446,7 @@ export async function addView(id: string, ip: string): Promise<number | null> {
 export async function reportPost(id: string, session: Session): Promise<"reported" | "hidden" | null> {
   const [raw] = await redis([["GET", POST(id)]]);
   const post = parsePost(raw);
-  if (!post || post.hidden) return null;
+  if (!post || post.hidden || post.private) return null;
   const key = `cc:reports:${id}`;
   const [, count] = await redis([
     ["SADD", key, session.id],
@@ -322,7 +461,10 @@ export async function reportPost(id: string, session: Session): Promise<"reporte
   return "hidden";
 }
 
-/** 올린 사람이 지우기: 로그인한 작성자 본인, 또는 로그인 전에 올린 글이면 그 브라우저의 열쇠 */
+/**
+ * 올린 사람이 지우기: 로그인한 작성자 본인, 또는 로그인 전에 올린 글이면 그 브라우저의 열쇠.
+ * 공개 코스만 지우고 계정의 내 코스는 남긴다 (내 코스에서 "공개 안 함"으로 보인다)
+ */
 export async function deletePost(id: string, session: Session | null, token: string): Promise<boolean> {
   const [raw] = await redis([["GET", POST(id)]]);
   const post = parsePost(raw);
@@ -333,6 +475,7 @@ export async function deletePost(id: string, session: Session | null, token: str
     ["ZREM", RECENT, id],
     ...(post.author ? [["ZREM", MINE(post.author.id), id]] : []),
   ]);
+  await unlinkSource(post);
   return true;
 }
 
@@ -366,24 +509,6 @@ async function indexOldPosts() {
   await redis([["SET", MINE_INDEXED, "1"]]);
 }
 
-/** "내 코스" 화면: 로그인한 사람이 올린 코스 (최신순). 신고로 숨겨진 글도 hidden으로 같이 보여 준다 */
-export async function loadMyPosts(session: Session): Promise<MyPostItem[]> {
-  await indexOldPosts();
-  const [idsRaw] = await redis([["ZREVRANGE", MINE(session.id), 0, MY_POSTS_MAX - 1]]);
-  const ids = Array.isArray(idsRaw) ? (idsRaw as string[]).filter(isPostId) : [];
-  if (ids.length === 0) return [];
-  const [raws, scores] = await redis([
-    ["MGET", ...ids.map(POST)],
-    ["ZMSCORE", VIEWS, ...ids],
-  ]);
-  const views = new Map(ids.map((id, i) => [id, Number((scores as unknown[] | null)?.[i]) || 0]));
-  const stored = (Array.isArray(raws) ? raws : []).flatMap((raw) => {
-    const post = parsePost(raw);
-    return post && post.author?.id === session.id ? [post] : [];
-  });
-  return (await withCurrentNames(stored)).map((post) => ({ ...postToItem(toPublic(post, views.get(post.id) ?? 0), session), hidden: Boolean(post.hidden) }));
-}
-
 /**
  * 게시판 목록: 조회수 위쪽 + 최신 글, 그리고 테마 코스(pick-…)의 조회수.
  * 게시판 화면이 뜬 뒤 /api/courses로 그때그때 읽는다 (페이지에 넣어 두면 방금 올린 코스가 바로 안 보였다)
@@ -409,7 +534,7 @@ export async function loadBoard(pickIds: string[]): Promise<{ posts: CommunityPo
 
   const stored = raws.flatMap((raw) => {
     const post = parsePost(raw);
-    return post && !post.hidden ? [post] : [];
+    return post && !post.hidden && !post.private ? [post] : [];
   });
   const posts = (await withCurrentNames(stored)).map((post) => toPublic(post, views.get(post.id) ?? 0));
   return { posts, pickViews: new Map(pickIds.map((id) => [id, views.get(id) ?? 0])) };

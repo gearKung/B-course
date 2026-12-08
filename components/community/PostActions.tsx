@@ -73,7 +73,10 @@ export function PostManage({ id, isAuthor = false }: { id: string; isAuthor?: bo
   const login = (provider: LoginProvider) => goLogin(provider, `/courses/${id}`);
 
   async function remove() {
-    if (!mine || !window.confirm("올린 코스를 지울까요? 지우면 되돌릴 수 없어요.")) return;
+    const message = isAuthor
+      ? "모두의 코스에서 이 코스를 지울까요? 내 코스에는 그대로 남지만, 조회수는 사라지고 되돌릴 수 없어요. 잠깐 내리려면 내 코스에서 공개를 꺼 주세요."
+      : "올린 코스를 지울까요? 지우면 되돌릴 수 없어요.";
+    if (!mine || !window.confirm(message)) return;
     const res = await fetch(`/api/courses/${id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token ?? "" }) }).catch(() => null);
     if (!res?.ok) {
       setStatus("지우지 못했어요. 잠시 후 다시 시도해 주세요.");
@@ -92,6 +95,12 @@ export function PostManage({ id, isAuthor = false }: { id: string; isAuthor?: bo
           <span role="status" className="mr-auto text-ink-sub">
             {status}
           </span>
+        )}
+        {/* 공개 켜기·끄기, 메모·시간표 공개 범위는 내 코스에서 바꾼다 */}
+        {isAuthor && (
+          <Link href="/my" className="font-semibold text-brand hover:underline">
+            내 코스에서 공개 설정 바꾸기
+          </Link>
         )}
         {mine && (
           <button type="button" onClick={remove} className="font-semibold text-danger hover:underline">

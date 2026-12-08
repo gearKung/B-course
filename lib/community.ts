@@ -51,9 +51,6 @@ export type CommunityItem = {
   mine?: boolean;
 };
 
-/** "내 코스" 화면의 내가 올린 코스 한 칸 (신고로 숨겨졌으면 hidden) */
-export type MyPostItem = CommunityItem & { hidden: boolean };
-
 /** 로그인하고 돌아왔을 때 주소의 ?login=… 결과 안내 (성공하면 붙지 않는다) */
 export const LOGIN_RESULT: Record<string, string> = {
   cancel: "로그인을 취소했어요.",

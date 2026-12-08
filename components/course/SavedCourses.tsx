@@ -1,10 +1,13 @@
 "use client";
 
 import { CloseIcon } from "@/components/ui/icons";
-import type { SavedCourseEntry } from "@/lib/course/storage";
+import type { MyCourseShare } from "@/lib/my-courses";
+
+/** 목록 한 칸: 이 브라우저에 저장한 코스(lib/course/storage.ts) 또는 계정의 내 코스(lib/my-courses.ts) */
+export type SavedItem = { id: string; title: string; placeNames: string[]; savedAt: number; share?: MyCourseShare | null };
 
 type Props = {
-  entries: SavedCourseEntry[];
+  entries: SavedItem[];
   /** 지금 편집 중인 코스가 이 목록의 어느 항목인지 */
   currentId: string | null;
   onLoad: (id: string) => void;
@@ -16,7 +19,9 @@ function formatSavedAt(ms: number) {
   return `${d.getMonth() + 1}.${d.getDate()} 저장`;
 }
 
-/** 이 브라우저에 저장해 둔 코스 목록 */
+const SHARE_LABEL = { public: "공개 중", private: "공개 꺼 둠", reported: "신고로 숨겨짐" } as const;
+
+/** 저장해 둔 코스 목록 (코스 만들기 화면의 "내 코스") */
 export default function SavedCourses({ entries, currentId, onLoad, onRemove }: Props) {
   if (entries.length === 0) {
     return <p className="py-6 text-center text-sm text-ink-muted">아직 저장한 코스가 없어요. 코스를 만들고 &lsquo;저장&rsquo;을 눌러보세요.</p>;
@@ -32,6 +37,13 @@ export default function SavedCourses({ entries, currentId, onLoad, onRemove }: P
               <span className="flex items-center gap-1.5">
                 <span className="truncate text-[15px] font-bold text-ink">{entry.title}</span>
                 {current && <span className="shrink-0 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">편집 중</span>}
+                {entry.share && (
+                  <span
+                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${entry.share.status === "public" ? "bg-[#e5f8ee] text-[#008a3e]" : "bg-surface text-ink-muted"}`}
+                  >
+                    {SHARE_LABEL[entry.share.status]}
+                  </span>
+                )}
               </span>
               <span className="truncate text-xs text-ink-sub">{entry.placeNames.join(" → ") || "빈 코스"}</span>
               <span className="text-[11px] text-ink-muted">
@@ -40,7 +52,10 @@ export default function SavedCourses({ entries, currentId, onLoad, onRemove }: P
             </button>
             <button
               type="button"
-              onClick={() => window.confirm(`'${entry.title}' 코스를 삭제할까요?`) && onRemove(entry.id)}
+              onClick={() =>
+                window.confirm(entry.share ? `'${entry.title}' 코스를 삭제할까요? 모두의 코스에 공개한 코스도 같이 지워져요.` : `'${entry.title}' 코스를 삭제할까요?`) &&
+                onRemove(entry.id)
+              }
               aria-label={`${entry.title} 삭제`}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-white hover:text-danger"
             >

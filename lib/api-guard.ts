@@ -27,7 +27,9 @@ export type Endpoint =
   | "poll-create"
   | "short"
   | "community"
-  | "community-create";
+  | "community-create"
+  | "my-courses"
+  | "my-courses-share";
 
 /** perMinute: IP당 분당 요청 수 / cost: 요청 1번에 드는 대략적인 네이버 API 호출 수 */
 const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
@@ -58,6 +60,10 @@ const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
   community: { perMinute: 40, cost: 0 },
   // 코스 올리기는 빡빡하게. 시간·하루 상한은 저장소에서도 센다 (lib/community-store.ts). 올릴 때 장소 사진을 찾아서 비용을 매긴다
   "community-create": { perMinute: 5, cost: 20 },
+  // 내 코스 저장·목록·지우기 (공개 중인 코스를 고쳐 저장하면 새로 담은 장소 사진을 찾을 수 있어 조금 매긴다)
+  "my-courses": { perMinute: 60, cost: 2 },
+  // 공개 켜기·끄기·범위 바꾸기 (처음 공개할 때 장소 사진을 찾는다)
+  "my-courses-share": { perMinute: 20, cost: 10 },
 };
 
 /** IP 하나가 하루에 쓸 수 있는 네이버 호출 수. 많이 쓰는 사용자도 하루 ~700 정도라 여유 있게 */

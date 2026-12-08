@@ -59,7 +59,7 @@ export async function redis(commands: Command[], options: { keepStatic?: boolean
         case "MGET":
           return [k, ...args.map(String)].map((key) => memory.get(key) ?? null);
         case "DEL":
-          return [k, ...args.map(String)].reduce((n, key) => n + (memory.delete(key) || memoryZset.delete(key) || memorySet.delete(key) ? 1 : 0), 0);
+          return [k, ...args.map(String)].reduce((n, key) => n + (memory.delete(key) || memoryZset.delete(key) || memorySet.delete(key) || memoryHash.delete(key) ? 1 : 0), 0);
         case "ZADD": {
           const z = memoryZset.get(k) ?? new Map<string, number>();
           const nx = String(args[0]).toUpperCase() === "NX";
@@ -116,6 +116,10 @@ export async function redis(commands: Command[], options: { keepStatic?: boolean
           memoryHash.set(k, h);
           return 1;
         }
+        case "HGET":
+          return memoryHash.get(k)?.get(String(args[0])) ?? null;
+        case "HDEL":
+          return args.reduce<number>((n, f) => n + (memoryHash.get(k)?.delete(String(f)) ? 1 : 0), 0);
         case "HGETALL":
           return [...(memoryHash.get(k) ?? new Map()).entries()].flat();
         case "HLEN":

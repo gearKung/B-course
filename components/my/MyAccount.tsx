@@ -1,10 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import LoginButtons, { goLogin, type LoginProvider } from "@/components/auth/LoginButtons";
 import { btn } from "@/components/ui/toss";
 import { LOGGED_OUT_PARAM } from "@/lib/community";
+import { setLoginHint } from "@/lib/course/my-courses-client";
+
+/** 서버가 확인한 로그인 상태에 화면용 로그인 표시를 맞춘다 (코스 만들기 화면이 계정 저장을 쓸지 정할 때 본다) */
+export function LoginHint({ on }: { on: boolean }) {
+  useEffect(() => setLoginHint(on), [on]);
+  return null;
+}
 
 /** "내 코스" 화면의 로그인 버튼 (로그인하면 이 화면으로 돌아온다) */
 export function MyLogin({ providers }: { providers: LoginProvider[] }) {
@@ -32,6 +39,7 @@ export function LogoutButton() {
       setFailed(true);
       return;
     }
+    setLoginHint(false);
     router.replace(`/my?${LOGGED_OUT_PARAM}=1`);
   }
   return (

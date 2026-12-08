@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { fetchProfile, isProvider, makeSession, readStateCookie, sessionCookie, STATE_COOKIE, withQuery } from "@/lib/auth";
+import { LOGIN_HINT_COOKIE } from "@/lib/my-courses";
 
 /**
  * GET /api/auth/kakao/callback?code=…&state=… — 로그인 창에서 돌아오는 곳.
@@ -25,7 +26,11 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/auth/[provid
     const redirectUri = `${req.nextUrl.origin}/api/auth/${provider}/callback`;
     const profile = await fetchProfile(provider, code, redirectUri, saved.state);
     const res = back("ok");
-    res.cookies.set(sessionCookie(makeSession(provider, profile.providerUserId, profile.nickname), req.nextUrl.protocol === "https:"));
+    const secure = req.nextUrl.protocol === "https:";
+    const session = sessionCookie(makeSession(provider, profile.providerUserId, profile.nickname), secure);
+    res.cookies.set(session);
+    // 화면이 로그인했는지 미리 알 수 있게 남기는 표시 (로그인 정보는 담지 않는다). 있으면 코스 만들기 화면이 계정의 내 코스를 불러온다
+    res.cookies.set({ name: LOGIN_HINT_COOKIE, value: "1", path: "/", maxAge: session.maxAge, sameSite: "lax", secure });
     return res;
   } catch (err) {
     console.warn(`[auth] ${provider} 로그인 실패`, err instanceof Error ? err.message : err);

@@ -7,7 +7,7 @@ import ControlBar, { type ControlSheet } from "@/components/course/ControlBar";
 import CourseTimeline from "@/components/course/CourseTimeline";
 import PlacePickerSheet from "@/components/course/PlacePickerSheet";
 import PopularPlaces from "@/components/course/PopularPlaces";
-import SavedCourses from "@/components/course/SavedCourses";
+import SavedCourses, { type SavedItem } from "@/components/course/SavedCourses";
 import ShareButtons from "@/components/course/ShareButtons";
 import PublishCourse from "@/components/community/PublishCourse";
 import MyPolls from "@/components/vote/MyPolls";
@@ -17,9 +17,11 @@ import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import { courseReducer, filledStops, initialCourseState, resolveBetween, resolvePickerOrigin } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
 import { buildSchedule, formatClock } from "@/lib/course/schedule";
-import { encodeCourse } from "@/lib/course/share";
-import { listSaved, loadDraft, loadSaved, OPEN_SAVED_PARAM, removeSaved, saveDraft, upsertSaved, type SavedCourseEntry } from "@/lib/course/storage";
+import { decodeCourse, encodeCourse } from "@/lib/course/share";
+import { hasLoginHint, myCourses, NeedLogin } from "@/lib/course/my-courses-client";
+import { listSaved, loadDraft, loadSaved, newSavedId, OPEN_SAVED_PARAM, removeSaved, saveDraft, upsertSaved, type RestoredDraft } from "@/lib/course/storage";
 import type { CourseAction, CourseSnapshot, CourseState, PickerTarget, Place, RegionSelection, SearchOrigin } from "@/lib/course/types";
+import type { MyCourseSummary } from "@/lib/my-courses";
 import { useIsDesktop } from "@/lib/course/use-media";
 import { useNearbyPlaces } from "@/lib/course/use-nearby-places";
 import { logEvent } from "@/lib/analytics";
@@ -126,7 +128,13 @@ export default function CourseBuilder({
   /** 지금 코스가 "내 코스"의 어느 항목인지, 그리고 마지막으로 저장/불러온 시점의 내용 */
   const [savedId, setSavedId] = useState<string | null>(null);
   const [savedData, setSavedData] = useState<string | null>(null);
-  const [savedList, setSavedList] = useState<SavedCourseEntry[]>([]);
+  /** 내 코스 목록: 로그인했으면 계정(공개 상태 포함), 아니면 이 브라우저 */
+  const [savedList, setSavedList] = useState<SavedItem[]>([]);
+  /** 계정의 내 코스를 쓰는지 (로그인 표시가 있을 때. 서버가 로그인이 풀렸다고 하면 이 브라우저로 돌아간다) */
+  const [accountMode, setAccountMode] = useState(false);
+  const [saving, setSaving] = useState(false);
+  /** 저장한 뒤 안내 (공개된 코스에도 반영했는지, 로그인이 풀려 이 브라우저에 저장했는지) */
+  const [saveNotice, setSaveNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   const [savedSheetOpen, setSavedSheetOpen] = useState(false);
   const [restoredDraft, setRestoredDraft] = useState(false);
   /** 모바일은 지도를 접어 두고 필요할 때 펼친다 (화면 길이·지도 로딩 절약). 데스크톱은 항상 */
@@ -137,33 +145,93 @@ export default function CourseBuilder({
     if (!VIEW_ONLY_ACTIONS.has(action.type)) {
       dirty.current = true;
       setRestoredDraft(false);
+      setSaveNotice(null);
     }
     dispatch(action);
   }, []);
+
+  /** 계정의 내 코스 목록을 불러온다. 로그인이 풀렸으면 이 브라우저 목록으로 돌아간다 */
+  const refreshAccountList = useCallback(async () => {
+    try {
+      setSavedList(await myCourses.list());
+      setAccountMode(true);
+    } catch (err) {
+      if (err instanceof NeedLogin) {
+        setAccountMode(false);
+        setSavedList(listSaved());
+      }
+    }
+  }, []);
+
+  /** 내 코스 하나 불러오기 (계정 또는 이 브라우저). 못 찾으면 null */
+  async function fetchSaved(id: string, account: boolean): Promise<{ course: CourseSnapshot; region: RegionSelection } | null> {
+    if (!account) {
+      const restored = loadSaved(id);
+      return restored ? { course: restored.course, region: restored.region } : null;
+    }
+    const detail = await myCourses.get(id).catch(() => null);
+    const course = detail ? decodeCourse(detail.data) : null;
+    return detail && course ? { course, region: detail.region } : null;
+  }
+
+  /** 자동 짜기 전에 저장 안 한 만들던 코스를 내 코스에 보관 (계정에 못 하면 이 브라우저에) */
+  function keepDraft(draft: RestoredDraft, account: boolean) {
+    const keepLocal = () => {
+      upsertSaved(draft.course, draft.region, null);
+      setSavedList(listSaved());
+    };
+    if (!account) return keepLocal();
+    myCourses
+      .save(newSavedId(), encodeCourse(draft.course), draft.region)
+      .then(({ course }) => setSavedList((list) => [course, ...list.filter((e) => e.id !== course.id)]))
+      .catch((err) => {
+        if (err instanceof NeedLogin) setAccountMode(false);
+        keepLocal();
+      });
+  }
 
   // 브라우저 저장소는 서버 렌더링 때 읽을 수 없으므로 화면이 뜬 뒤 한 번 불러온다.
   // (첫 렌더에서 바로 읽으면 서버/브라우저 화면이 달라져 hydration 오류가 나므로 effect에서 setState가 필요)
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    const list = listSaved();
-    setSavedList(list);
+    // 로그인 표시가 있으면 계정의 내 코스를 쓴다 (목록은 서버에서 따로 불러온다)
+    const account = communityEnabled && hasLoginHint();
+    setAccountMode(account);
+    if (account) void refreshAccountList();
+    else setSavedList(listSaved());
     if (sharedCourse) return;
+
+    /** 만들던 코스 이어 보여 주기 */
+    const restoreDraft = () => {
+      const draft = loadDraft();
+      if (!draft) return;
+      // 지역 가이드에서 특정 지역을 골라 들어왔으면 만들던 코스는 이어 가되 지역은 그쪽으로
+      dispatch({ type: "setRegion", region: initialRegion ?? draft.region });
+      dispatch({ type: "load", course: draft.course });
+      setSavedId(draft.savedId);
+      setSavedData(draft.savedData);
+      setRestoredDraft(true);
+    };
+
     // "내 코스" 화면에서 저장한 코스를 열고 왔으면(/?saved=id) 그 코스를 연다 (만들던 코스를 바꿔도 되는지는 그 화면에서 물어봤다)
     const openUrl = new URL(window.location.href);
     const openId = openUrl.searchParams.get(OPEN_SAVED_PARAM);
     if (openId) {
       openUrl.searchParams.delete(OPEN_SAVED_PARAM);
       router.replace(openUrl.pathname + openUrl.search + openUrl.hash, { scroll: false });
-      const restored = loadSaved(openId);
-      if (restored) {
+      void fetchSaved(openId, account).then((restored) => {
+        if (!restored) {
+          window.alert("코스를 불러오지 못했어요. 지워졌거나 로그인이 풀렸을 수 있어요.");
+          return restoreDraft();
+        }
         dirty.current = true;
         dispatch({ type: "setRegion", region: restored.region });
         dispatch({ type: "load", course: restored.course });
         setSavedId(openId);
         setSavedData(encodeCourse(restored.course));
         requestAnimationFrame(() => document.getElementById("course")?.scrollIntoView({ block: "start" }));
-        return;
-      }
+      });
+      return;
     }
     if (autoStart && naverSearchEnabled) {
       // 다른 페이지에서 "이 동네로 코스 자동으로 짜기"로 왔으면 그 동네 코스를 새로 짠다.
@@ -177,57 +245,77 @@ export default function CourseBuilder({
         markAutoBuilt(guardKey);
         // 저장하지 않은 만들던 코스가 있으면 지우지 않고 "내 코스"에 보관해 둔다
         const draft = loadDraft();
-        if (draft && draft.course.stops.some((s) => s.place)) {
-          const savedVersion = draft.savedId ? list.find((e) => e.id === draft.savedId)?.data : null;
-          if (savedVersion !== encodeCourse(draft.course)) {
-            upsertSaved(draft.course, draft.region, null);
-            setSavedList(listSaved());
-            setKeptDraft(true);
-          }
+        if (draft && draft.course.stops.some((s) => s.place) && draft.savedData !== encodeCourse(draft.course)) {
+          keepDraft(draft, account);
+          setKeptDraft(true);
         }
         void autoBuild().then(() => document.getElementById("course")?.scrollIntoView({ behavior: "smooth", block: "start" }));
         return;
       }
     }
-    const draft = loadDraft();
-    if (!draft) return;
-    // 지역 가이드에서 특정 지역을 골라 들어왔으면 만들던 코스는 이어 가되 지역은 그쪽으로
-    dispatch({ type: "setRegion", region: initialRegion ?? draft.region });
-    dispatch({ type: "load", course: draft.course });
-    setSavedId(draft.savedId);
-    setSavedData(list.find((e) => e.id === draft.savedId)?.data ?? null);
-    setRestoredDraft(true);
+    restoreDraft();
     // 첫 렌더 직후 한 번만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
-    if (dirty.current) saveDraft(snapshot, region, savedId);
-  }, [snapshot, region, savedId]);
+    if (dirty.current) saveDraft(snapshot, region, savedId, savedData);
+  }, [snapshot, region, savedId, savedData]);
 
   const currentData = useMemo(() => encodeCourse(snapshot), [snapshot]);
   const upToDate = savedId !== null && currentData === savedData;
+  /** 지금 코스를 모두의 코스에 공개했으면 그 상태 (계정의 내 코스일 때만) */
+  const currentShare = (savedId !== null && savedList.find((e) => e.id === savedId)?.share) || null;
 
-  function saveCourse() {
-    logEvent("save_course", { places: filledStops(stops).length });
-    const id = upsertSaved(snapshot, region, savedId);
-    if (!id) {
+  /** 저장: 로그인했으면 계정에 (공개 중이면 모두의 코스에도 반영), 아니면 이 브라우저에 */
+  async function saveCourse() {
+    logEvent("save_course", { places: filledStops(stops).length, account: accountMode });
+    const id = savedId ?? newSavedId();
+    const data = currentData;
+    setSaveNotice(null);
+    if (accountMode) {
+      setSaving(true);
+      try {
+        const { course, sync } = await myCourses.save(id, data, region);
+        dirty.current = true;
+        setSavedId(id);
+        setSavedData(data);
+        setSavedList((list) => [course, ...list.filter((e) => e.id !== id)]);
+        if (sync.status === "ok") setSaveNotice({ tone: "ok", text: "모두의 코스에 공개된 코스에도 반영했어요." });
+        if (sync.status === "failed") {
+          setSaveNotice({ tone: "warn", text: `내 코스에는 저장했지만 모두의 코스에는 반영하지 못했어요. ${sync.error ?? ""} 모두의 코스에는 예전 코스가 그대로 보여요.` });
+        }
+        return;
+      } catch (err) {
+        if (!(err instanceof NeedLogin)) {
+          window.alert(err instanceof Error ? err.message : "저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+          return;
+        }
+        // 로그인이 풀렸으면 이 브라우저에 저장한다 (다시 로그인하면 "내 코스" 화면에서 계정으로 옮길 수 있다)
+        setAccountMode(false);
+        setSaveNotice({ tone: "warn", text: "로그인이 풀려서 이 브라우저에 저장했어요. 다시 로그인하면 내 코스 화면에서 계정으로 옮길 수 있어요." });
+      } finally {
+        setSaving(false);
+      }
+    }
+    const localId = upsertSaved(snapshot, region, id);
+    if (!localId) {
       window.alert("이 브라우저에 저장할 수 없어요. 시크릿 모드이거나 저장 공간이 가득 찼을 수 있어요. 링크 복사로 보관해주세요.");
       return;
     }
     dirty.current = true;
-    setSavedId(id);
-    setSavedData(currentData);
+    setSavedId(localId);
+    setSavedData(data);
     setSavedList(listSaved());
   }
 
-  function openSavedCourse(id: string) {
+  async function openSavedCourse(id: string) {
     if (id === savedId) return;
     if (stops.length > 0 && !upToDate && !window.confirm("지금 만들던 코스는 저장되지 않았어요. 불러온 코스로 바꿀까요?")) return;
-    const restored = loadSaved(id);
+    const restored = await fetchSaved(id, accountMode);
     if (!restored) {
-      window.alert("코스를 불러오지 못했어요. 저장 데이터가 손상됐을 수 있어요.");
+      window.alert("코스를 불러오지 못했어요. 지워졌거나 저장 데이터가 손상됐을 수 있어요.");
       return;
     }
     dirty.current = true;
@@ -237,16 +325,39 @@ export default function CourseBuilder({
     setSavedId(id);
     setSavedData(encodeCourse(restored.course));
     setRestoredDraft(false);
+    setSaveNotice(null);
     setSavedSheetOpen(false);
   }
 
-  function deleteSavedCourse(id: string) {
-    removeSaved(id);
+  async function deleteSavedCourse(id: string) {
+    if (accountMode) {
+      try {
+        await myCourses.remove(id);
+      } catch (err) {
+        window.alert(err instanceof Error ? err.message : "지우지 못했어요. 잠시 후 다시 시도해 주세요.");
+        return;
+      }
+      setSavedList((list) => list.filter((e) => e.id !== id));
+    } else {
+      removeSaved(id);
+      setSavedList(listSaved());
+    }
     if (id === savedId) {
       setSavedId(null);
       setSavedData(null);
     }
-    setSavedList(listSaved());
+  }
+
+  /** 모두의 코스에 공개했거나 공개 설정을 바꿨을 때 (공개하면서 계정의 내 코스에 저장했으면 data에 그 내용) */
+  function handleShareChange(course: MyCourseSummary, data: string | null) {
+    if (data !== null) {
+      dirty.current = true;
+      setSavedId(course.id);
+      setSavedData(data);
+    }
+    // 이 브라우저 목록을 보고 있었으면(방금 로그인) 계정 목록으로 바꾼다
+    if (!accountMode) void refreshAccountList();
+    else setSavedList((list) => (list.some((e) => e.id === course.id) ? list.map((e) => (e.id === course.id ? course : e)) : [course, ...list]));
   }
 
   function resetCourse() {
@@ -437,9 +548,22 @@ export default function CourseBuilder({
         summary={summary}
         savedCount={savedList.length}
         onOpenSaved={() => setSavedSheetOpen(true)}
-        save={stops.length > 0 ? { label: upToDate ? "저장됨 ✓" : savedId ? "변경 저장" : "저장", disabled: upToDate, onClick: saveCourse } : null}
+        save={
+          stops.length > 0
+            ? { label: saving ? "저장 중…" : upToDate ? "저장됨 ✓" : savedId ? "변경 저장" : "저장", disabled: upToDate || saving, onClick: () => void saveCourse() }
+            : null
+        }
         onReset={stops.length > 0 ? () => window.confirm("코스를 처음부터 다시 만들까요?") && resetCourse() : null}
       />
+
+      {saveNotice && (
+        <p
+          role="status"
+          className={`rounded-xl px-3 py-2 text-[13px] font-semibold ${saveNotice.tone === "ok" ? "bg-[#e5f8ee] text-[#008a3e]" : "bg-danger/10 text-danger"}`}
+        >
+          {saveNotice.text}
+        </p>
+      )}
 
       {/* 시간표(코스) + 컴퓨터에선 오른쪽에 지도 고정 */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
@@ -503,7 +627,14 @@ export default function CourseBuilder({
                   {pollsEnabled && <VoteCreator state={state} siteUrl={siteUrl} />}
                   {communityEnabled && (
                     // 로그인하러 나가기 전에 만들던 코스를 저장해 둔다 (돌아오면 홈에서 이어서 보여 준다)
-                    <PublishCourse state={state} onBeforeLogin={() => saveDraft(snapshot, region, savedId)} />
+                    <PublishCourse
+                      state={state}
+                      data={currentData}
+                      courseId={savedId}
+                      share={currentShare}
+                      onBeforeLogin={() => saveDraft(snapshot, region, savedId, savedData)}
+                      onShareChange={handleShareChange}
+                    />
                   )}
                 </>
               ) : null
@@ -566,7 +697,7 @@ export default function CourseBuilder({
 
       {stops.length === 0 && savedList.length > 0 && (
         <Card id="saved" title="내가 저장한 코스">
-          <SavedCourses entries={savedList} currentId={savedId} onLoad={openSavedCourse} onRemove={deleteSavedCourse} />
+          <SavedCourses entries={savedList} currentId={savedId} onLoad={(id) => void openSavedCourse(id)} onRemove={(id) => void deleteSavedCourse(id)} />
         </Card>
       )}
 
@@ -616,8 +747,12 @@ export default function CourseBuilder({
 
       {savedSheetOpen && (
         <Sheet title="내 코스" onClose={() => setSavedSheetOpen(false)}>
-          <p className="mb-4 text-[13px] text-ink-muted">이 브라우저에만 저장돼요. 다른 기기에서 보려면 링크로 공유하세요.</p>
-          <SavedCourses entries={savedList} currentId={savedId} onLoad={openSavedCourse} onRemove={deleteSavedCourse} />
+          <p className="mb-4 text-[13px] text-ink-muted">
+            {accountMode
+              ? "계정에 저장돼서 다른 기기에서도 볼 수 있어요. 모두의 코스 공개는 내 코스 화면에서 켜고 끌 수 있어요."
+              : "이 브라우저에만 저장돼요. 카카오나 네이버로 로그인하면 계정에 저장돼 다른 기기에서도 볼 수 있어요."}
+          </p>
+          <SavedCourses entries={savedList} currentId={savedId} onLoad={(id) => void openSavedCourse(id)} onRemove={(id) => void deleteSavedCourse(id)} />
         </Sheet>
       )}
     </div>
