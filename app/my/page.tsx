@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Thumb, Views } from "@/components/community/CourseBoard";
+import { ProviderMark } from "@/components/auth/LoginButtons";
 import { LogoutButton, MyLogin } from "@/components/my/MyAccount";
 import MySavedCourses from "@/components/my/MySavedCourses";
 import { badge, btn, card, pageBadge, pageDesc, pageTitle, sectionDesc, sectionTitle } from "@/components/ui/toss";
 import { enabledProviders, getCurrentUser, PROVIDERS } from "@/lib/auth";
-import { itemMeta, LOGIN_RESULT, themeOf, timeAgo, type MyPostItem } from "@/lib/community";
+import { itemMeta, LOGGED_OUT_PARAM, LOGIN_RESULT, themeOf, timeAgo, type MyPostItem } from "@/lib/community";
 import { getDisplayName, isCommunityEnabled, loadMyPosts } from "@/lib/community-store";
 
 export const metadata: Metadata = {
@@ -53,8 +54,10 @@ function MyPostRow({ item }: { item: MyPostItem }) {
  * 로그인 쿠키를 읽어서 사람마다 다르게 그린다 (미리 만들어 두지 않는다)
  */
 export default async function MyPage({ searchParams }: PageProps<"/my">) {
-  const login = (await searchParams).login;
+  const params = await searchParams;
+  const login = params.login;
   const loginMessage = typeof login === "string" ? (LOGIN_RESULT[login] ?? LOGIN_RESULT.fail) : null;
+  const loggedOut = params[LOGGED_OUT_PARAM] === "1";
   const enabled = isCommunityEnabled();
   const user = enabled ? await getCurrentUser() : null;
   const [posts, displayName] = user ? await Promise.all([loadMyPosts(user).catch(() => null), getDisplayName(user.id).catch(() => null)]) : [[], null];
@@ -68,6 +71,18 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
         <p className={pageDesc}>저장해 둔 코스와 모두의 코스에 올린 코스를 한곳에서 볼 수 있어요.</p>
       </header>
 
+      {/* 로그인한 계정 + 로그아웃 (맨 위에 둬서 바로 보이게) */}
+      {user && (
+        <section aria-label="로그인한 계정" className="flex items-center gap-3 rounded-card bg-white p-4 shadow-card sm:gap-4 sm:p-5">
+          <ProviderMark provider={user.provider} large />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <b className="truncate text-[15px] font-bold text-ink sm:text-base">{displayName ?? user.nickname}</b>
+            <span className="truncate text-[13px] text-ink-muted">{PROVIDERS[user.provider].label} 계정으로 로그인됨</span>
+          </div>
+          <LogoutButton />
+        </section>
+      )}
+
       <MySavedCourses />
 
       {enabled && (
@@ -77,13 +92,7 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
               모두의 코스에 올린 코스 {posts && posts.length > 0 && <span className="text-brand">{posts.length}</span>}
             </h2>
             {user ? (
-              <p className={`${sectionDesc} flex flex-wrap items-center gap-x-1.5`}>
-                <span>
-                  <b className="font-semibold text-ink-sub">{displayName ?? user.nickname}</b> · {PROVIDERS[user.provider].label} 계정으로 로그인됨
-                </span>
-                <span aria-hidden="true">·</span>
-                <LogoutButton />
-              </p>
+              <p className={sectionDesc}>다른 기기에서도 같은 계정으로 로그인하면 여기서 모아 볼 수 있어요.</p>
             ) : (
               <p className={sectionDesc}>올린 코스는 계정에 남아서, 카카오나 네이버로 로그인하면 어느 기기에서든 모아 볼 수 있어요.</p>
             )}
@@ -92,6 +101,11 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
           {loginMessage && !user && (
             <p role="alert" className="text-sm font-semibold text-danger">
               {loginMessage}
+            </p>
+          )}
+          {loggedOut && !loginMessage && !user && (
+            <p role="status" className="text-sm font-semibold text-ink-sub">
+              로그아웃했어요. 이 기기에 저장한 코스는 그대로 남아 있어요.
             </p>
           )}
 

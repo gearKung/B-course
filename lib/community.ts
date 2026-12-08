@@ -61,6 +61,9 @@ export const LOGIN_RESULT: Record<string, string> = {
   unavailable: "지금은 그 방법으로 로그인할 수 없어요.",
 };
 
+/** 로그아웃 뒤 "내 코스" 주소에 붙여 "로그아웃했어요"를 보여 준다 (/my?logout=1) */
+export const LOGGED_OUT_PARAM = "logout";
+
 export const TITLE_MAX = 30;
 /** 표시 이름 (모두의 코스 작성자 이름) 길이 */
 export const NICKNAME_MAX = 12;

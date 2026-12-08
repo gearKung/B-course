@@ -22,16 +22,18 @@ const NaverMark = () => (
   </svg>
 );
 
-export function ProviderMark({ provider }: { provider: LoginProvider }) {
+/** 어느 계정으로 로그인했는지 보여 주는 동그라미. large: "내 코스" 계정 칸처럼 크게 */
+export function ProviderMark({ provider, large = false }: { provider: LoginProvider; large?: boolean }) {
+  const box = large ? "h-10 w-10" : "h-5 w-5";
   return provider === "kakao" ? (
-    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FEE500] text-[#191919]" title="카카오">
-      <svg viewBox="0 0 24 24" aria-hidden="true" className="h-3 w-3 fill-current">
+    <span className={`inline-flex shrink-0 ${box} items-center justify-center rounded-full bg-[#FEE500] text-[#191919]`} title="카카오">
+      <svg viewBox="0 0 24 24" aria-hidden="true" className={`${large ? "h-5 w-5" : "h-3 w-3"} fill-current`}>
         <path d="M12 3C6.48 3 2 6.58 2 11c0 2.85 1.86 5.35 4.66 6.77l-.95 3.49c-.08.31.27.56.54.38l4.16-2.76c.52.07 1.05.12 1.59.12 5.52 0 10-3.58 10-8S17.52 3 12 3z" />
       </svg>
     </span>
   ) : (
-    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#03C75A] text-white" title="네이버">
-      <svg viewBox="0 0 24 24" aria-hidden="true" className="h-2.5 w-2.5 fill-current">
+    <span className={`inline-flex shrink-0 ${box} items-center justify-center rounded-full bg-[#03C75A] text-white`} title="네이버">
+      <svg viewBox="0 0 24 24" aria-hidden="true" className={`${large ? "h-4 w-4" : "h-2.5 w-2.5"} fill-current`}>
         <path d="M16.27 3v9.36L7.73 3H3v18h4.73v-9.36L16.27 21H21V3z" />
       </svg>
     </span>
