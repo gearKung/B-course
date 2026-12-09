@@ -8,7 +8,7 @@ import { nameProblem, NICKNAME_MAX, themeOf, TITLE_MAX, USER_THEMES, type Commun
 import { nightsLabel } from "@/lib/course/date";
 import { filledStops } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
-import { buildSchedule, formatClock, isStayStop } from "@/lib/course/schedule";
+import { buildSchedule, courseDays, formatClock } from "@/lib/course/schedule";
 import type { CourseSnapshot, RegionSelection } from "@/lib/course/types";
 import type { ShareSettings } from "@/lib/my-courses";
 
@@ -18,8 +18,9 @@ export type ShareUser = { nickname: string; provider: LoginProvider; providerLab
 /** 공개 설정 창에 필요한 코스 정보: 장소·대표 사진 후보·시간표·메모 수·지역 이름·묵는 밤 */
 export function describeCourse(course: CourseSnapshot, region: RegionSelection) {
   const places = filledStops(course.stops);
-  const schedule = course.startTime ? buildSchedule(course.stops, course.startTime, course.travelPref ?? "transit") : null;
-  const nights = Math.max(course.nights ?? 0, schedule?.nights ?? 0, places.filter(isStayStop).length);
+  const schedule = course.startTime ? buildSchedule(course.stops, course.startTime, course.travelPref ?? "transit", course.nights ?? 0) : null;
+  // 묵는 밤: 고른 기간과 코스의 날 수(장소를 담은 마지막 날, 그날 밤 숙소가 있으면 다음 날까지) 중 큰 쪽
+  const nights = Math.max(course.nights ?? 0, courseDays(course.stops, course.nights ?? 0).endDay - 1);
   const area = region.hotspotId ? resolveRegionCenter(region.provinceId, region.hotspotId).name : null;
   // 대표 사진 후보: 코스 장소 (같은 숙소를 두 번 담았으면 한 번만)
   const coverPlaces = [...new Map(places.map((s) => [s.place.id, { place: s.place, categoryId: s.categoryId }])).values()];

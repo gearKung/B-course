@@ -1,7 +1,7 @@
 import { inferCategoryId, SUGGESTION_ORDER, type CategoryId } from "./categories";
 import { isValidCourseDate } from "./date";
 import { distanceMeters } from "./geo";
-import { clampStay, isValidTime, MAX_NIGHTS } from "./schedule";
+import { clampStay, dayEndIndex, isNightStop, isValidTime, MAX_DAYS, MAX_NIGHTS, withDays } from "./schedule";
 import { MAX_ALTERNATES, type CourseAction, type CourseState, type CourseStop, type Place, type PickerTarget } from "./types";
 
 let keySeq = 0;
@@ -28,6 +28,14 @@ export const initialCourseState: CourseState = {
 export function clampNights(value: unknown) {
   const n = Math.floor(Number(value));
   return Number.isFinite(n) ? Math.min(MAX_NIGHTS, Math.max(0, n)) : 0;
+}
+
+/** index 자리에 칸을 넣는다. day를 안 주면 앞 칸(없으면 뒤 칸)과 같은 날 (여러 날 코스에서 칸마다 날을 적어 둔다) */
+function insertStop(stops: CourseStop[], index: number, stop: CourseStop, day?: number): CourseStop[] {
+  const base = withDays(stops);
+  const at = Math.min(Math.max(index, 0), base.length);
+  const d = day ?? base[at - 1]?.day ?? base[at]?.day ?? 1;
+  return withDays([...base.slice(0, at), { ...stop, day: d }, ...base.slice(at)]);
 }
 
 function updateStop(state: CourseState, key: string, patch: Partial<CourseStop>): CourseState {
@@ -80,8 +88,7 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
 
       // 삽입: 코스의 첫 장소는 자동으로 메인 장소(앵커)가 된다
       const stop: CourseStop = { key: newStopKey(), place: action.place, categoryId, memo: "" };
-      const index = Math.min(Math.max(target.index, 0), state.stops.length);
-      const stops = [...state.stops.slice(0, index), stop, ...state.stops.slice(index)];
+      const stops = insertStop(state.stops, target.index, stop, target.day);
       return { ...state, stops, anchorKey: state.anchorKey ?? stop.key, picker: null, focusedKey: stop.key };
     }
 
@@ -94,13 +101,16 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
         return { ...updateStop(state, target.key, { place: null, categoryId: action.categoryId, alternates: undefined }), picker: null };
       }
       const slot: CourseStop = { key: newStopKey(), place: null, categoryId: action.categoryId, memo: "" };
-      const index = Math.min(Math.max(target.index, 0), state.stops.length);
-      return { ...state, stops: [...state.stops.slice(0, index), slot, ...state.stops.slice(index)], picker: null };
+      return { ...state, stops: insertStop(state.stops, target.index, slot, target.day), picker: null };
     }
 
     case "appendPlace": {
+      // 그날 끝에 (장소는 그날 밤 숙소 앞, 숙소는 맨 끝). 날을 안 주면 코스 마지막 칸의 날
       const stop: CourseStop = { key: newStopKey(), place: action.place, categoryId: action.categoryId, memo: "" };
-      return { ...state, stops: [...state.stops, stop], anchorKey: state.anchorKey ?? stop.key, focusedKey: stop.key };
+      const base = withDays(state.stops);
+      const day = action.day ?? base[base.length - 1]?.day ?? 1;
+      const stops = insertStop(base, dayEndIndex(base, day, isNightStop(stop)), stop, day);
+      return { ...state, stops, anchorKey: state.anchorKey ?? stop.key, focusedKey: stop.key };
     }
 
     case "removeStop": {
@@ -118,11 +128,34 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
 
     case "moveStop": {
       const { from, to } = action;
-      if (from === to || to < 0 || to >= state.stops.length) return state;
-      const stops = [...state.stops];
-      const [moved] = stops.splice(from, 1);
-      stops.splice(to, 0, moved);
-      return { ...state, stops };
+      if (from === to || from < 0 || from >= state.stops.length || to < 0 || to >= state.stops.length) return state;
+      const base = withDays(state.stops);
+      const moved = base[from];
+      const target = base[to];
+      // 다른 날 칸과 맞닿은 자리에서 한 칸 옮기면 자리는 그대로 두고 날만 넘긴다 (전날 마지막 ↔ 다음 날 맨 앞)
+      if (Math.abs(from - to) === 1 && moved.day !== target.day) {
+        return { ...state, stops: base.map((s, i) => (i === from ? { ...s, day: target.day } : s)) };
+      }
+      // 끌어 놓은 자리의 날이 된다
+      const stops = [...base];
+      stops.splice(from, 1);
+      stops.splice(to, 0, { ...moved, day: target.day });
+      return { ...state, stops: withDays(stops) };
+    }
+
+    case "moveStopDay": {
+      const base = withDays(state.stops);
+      const index = base.findIndex((s) => s.key === action.key);
+      if (index === -1) return state;
+      const stop = base[index];
+      const day = (stop.day ?? 1) + action.delta;
+      if (day < 1 || day > MAX_DAYS) return state;
+      const rest = base.filter((_, i) => i !== index);
+      const stay = isNightStop(stop);
+      // 장소를 다음 날로: 다음 날 맨 앞 / 전날로: 전날 끝(그날 밤 숙소 앞) / 숙소: 그날 끝(그날 밤 숙소)
+      const firstOfDay = rest.findIndex((s) => (s.day ?? 1) >= day);
+      const at = action.delta === 1 && !stay ? (firstOfDay === -1 ? rest.length : firstOfDay) : dayEndIndex(rest, day, stay);
+      return { ...state, stops: insertStop(rest, at, stop, day) };
     }
 
     case "setMemo":
@@ -194,7 +227,8 @@ export function courseReducer(state: CourseState, action: CourseAction): CourseS
       return {
         ...state,
         title,
-        stops,
+        // 칸마다 몇째 날인지 적어 둔다 (예전 링크·자동으로 짠 코스는 숙소 칸으로 나눠서)
+        stops: withDays(stops),
         anchorKey,
         // 시간표가 없는 코스(템플릿, 예전 링크)를 불러오면 이전 코스의 시간표가 남지 않게 초기화
         startTime: isValidTime(startTime) ? startTime : null,
@@ -235,6 +269,8 @@ export function filledStops(stops: CourseStop[]) {
  */
 export function resolveBetween(stops: CourseStop[], target: PickerTarget): { prev: Place; next: Place } | null {
   if (target.type !== "insert") return null;
+  // 날이 바뀌는 자리(그날 끝에 넣기)는 두 장소 사이가 아니다
+  if (stops[target.index - 1]?.day !== stops[target.index]?.day) return null;
   const prev = stops[target.index - 1]?.place;
   const next = stops[target.index]?.place;
   return prev && next ? { prev, next } : null;

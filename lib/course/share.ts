@@ -1,7 +1,7 @@
 import { isCategoryId } from "./categories";
 import { isValidCourseDate } from "./date";
 import { clampNights, newStopKey } from "./reducer";
-import { clampStay, isValidTime } from "./schedule";
+import { clampStay, isValidTime, MAX_DAYS, stopDayList } from "./schedule";
 import { MAX_ALTERNATES, type CourseSnapshot, type CourseStop, type Place } from "./types";
 
 /**
@@ -17,11 +17,12 @@ import { MAX_ALTERNATES, type CourseSnapshot, type CourseStop, type Place } from
  *   k: stop별 숙소 입실-퇴실 "15:00-11:00" (바꾼 경우만, 0=기본값)
  *   w: 코스 날짜 "YYYY-MM-DD" (골랐을 때만)
  *   n: 묵는 밤 수 (1박 이상일 때만)
+ *   y: stop별 몇째 날 (여러 날 코스에서 숙소 칸으로 나눈 것과 다를 때만 → 예전 링크는 숙소 다음 칸부터 다음 날)
  */
 type AltTuple = [string, string, number, number, string, string];
 type FilledTuple = [string, string, number, number, string, string, string, string] | [string, string, number, number, string, string, string, string, AltTuple[]];
 type EmptyTuple = [null, string, string];
-type Payload = { v: 1; t: string; a: number; s: (FilledTuple | EmptyTuple)[]; h?: string; m?: "car"; d?: number[]; k?: (string | 0)[]; w?: string; n?: number };
+type Payload = { v: 1; t: string; a: number; s: (FilledTuple | EmptyTuple)[]; h?: string; m?: "car"; d?: number[]; k?: (string | 0)[]; w?: string; n?: number; y?: number[] };
 
 export const SHARE_PARAM = "c";
 
@@ -70,6 +71,12 @@ export function encodeCourse(course: SharedCourse): string {
   if (stays.some(Boolean)) payload.d = stays;
   const stayTimes = course.stops.map((s) => (s.checkIn || s.checkOut ? `${s.checkIn ?? ""}-${s.checkOut ?? ""}` : 0));
   if (stayTimes.some(Boolean)) payload.k = stayTimes;
+  // 몇째 날: 숙소 칸으로 나눈 것(예전 규칙)과 같으면 안 담는다 (당일 코스·예전 링크와 같은 모양)
+  if (course.stops.some((s) => s.day !== undefined)) {
+    const days = stopDayList(course.stops);
+    const legacy = stopDayList(course.stops.map((s) => ({ ...s, day: undefined })));
+    if (days.some((d, i) => d !== legacy[i])) payload.y = days;
+  }
   return toBase64Url(JSON.stringify(payload));
 }
 
@@ -124,6 +131,12 @@ export function decodeCourse(encoded: string): SharedCourse | null {
         if (isValidTime(checkIn)) stop.checkIn = checkIn;
         if (isValidTime(checkOut)) stop.checkOut = checkOut;
       });
+    }
+
+    // 몇째 날: 하나라도 잘못됐으면 통째로 버리고 숙소 칸으로 나눈다
+    if (Array.isArray(payload.y) && payload.y.length >= stops.length) {
+      const days = payload.y.slice(0, stops.length);
+      if (days.every((d) => Number.isInteger(d) && d >= 1 && d <= MAX_DAYS)) stops.forEach((stop, i) => (stop.day = days[i]));
     }
 
     return {

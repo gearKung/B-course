@@ -66,7 +66,7 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
     const url = shortUrl ?? long;
     const title = state.title || `${places[0]?.name ?? ""} 코스`;
     // "15:00 2. 카페 어니언 (Plan B: 카페 레이어드, 블루보틀)" — 시간표를 짰을 때만 시각을 붙인다
-    const schedule = state.startTime ? buildSchedule(state.stops, state.startTime, state.travelPref) : null;
+    const schedule = state.startTime ? buildSchedule(state.stops, state.startTime, state.travelPref, state.nights) : null;
     // 아직 정하지 않은 칸도 순서대로 ("13:40 2. ☕ 카페 (아직 안 정함)"). 빈 숙소 칸은 시각 없이
     const itemByKey = new Map(schedule?.items.map((it) => [it.stop.key, it]) ?? []);
     const slotByKey = new Map(schedule?.slots.map((s) => [s.key, s]) ?? []);

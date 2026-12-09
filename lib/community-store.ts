@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Provider, Session } from "@/lib/auth";
 import { BOARD_SIZE, cleanText, isBlockedText, isTheme, nameProblem, NICKNAME_MAX, TITLE_MAX, type CommunityItem, type CommunityTheme } from "@/lib/community";
-import { buildSchedule, isStayStop } from "@/lib/course/schedule";
+import { courseDays } from "@/lib/course/schedule";
 import { decodeCourse, encodeCourse } from "@/lib/course/share";
 import type { Place, PlacePhoto, RegionSelection } from "@/lib/course/types";
 import { isKvEnabled, redis } from "@/lib/kv";
@@ -220,10 +220,8 @@ function buildPublic(data: string, region: RegionSelection | null, settings: Sha
     throw new CommunityError("메모에 쓸 수 없는 말(주소·전화번호·욕설 등)이 있어요. 그 메모를 고치거나 메모는 빼고 공개해 주세요");
   }
 
-  // 묵는 밤: 고른 기간, 시간표로 넘어간 날, 숙소 칸 수 중 가장 큰 값
-  const travelPref = decoded.travelPref ?? "transit";
-  const scheduled = decoded.startTime ? buildSchedule(decoded.stops, decoded.startTime, travelPref).nights : 0;
-  const nights = Math.max(decoded.nights ?? 0, scheduled, places.filter((p) => isStayStop({ place: p, categoryId: null })).length);
+  // 묵는 밤: 고른 기간과 코스의 날 수(장소를 담은 마지막 날, 그날 밤 숙소가 있으면 다음 날까지) 중 큰 쪽
+  const nights = Math.max(decoded.nights ?? 0, courseDays(decoded.stops, decoded.nights ?? 0).endDay - 1);
   // 시간표를 빼면 시작 시각을 지운다 (보는 사람에겐 장소 순서와 이동 시간만 보인다)
   const startTime = settings.includeTimes ? decoded.startTime : null;
   const course = { ...decoded, title, nights, startTime, stops: decoded.stops.map((s) => ({ ...s, memo: settings.includeMemos ? s.memo : "" })) };

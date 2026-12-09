@@ -76,6 +76,12 @@ function pickerTitle(target: PickerTarget, stops: CourseState["stops"]) {
   }
   if (target.type === "replace") return "장소 고르기";
   if (stopCount === 0) return "첫 장소 담기";
+  // 여러 날 코스에서 그날 끝에 넣기 (같은 날 두 칸 사이면 아래 "N번과 M번 사이")
+  if (target.day !== undefined) {
+    const prev = stops[target.index - 1];
+    const next = stops[target.index];
+    if (!(prev && next && prev.day === next.day)) return `${target.day}일차에 장소 추가`;
+  }
   if (target.index === 0) return "맨 앞에 장소 추가";
   if (target.index >= stopCount) return "마지막에 장소 추가";
   return `${target.index}번과 ${target.index + 1}번 사이에 추가`;
@@ -542,7 +548,7 @@ export default function CourseBuilder({
       document.body.style.paddingBottom = previous;
     };
   }, [showShareBar]);
-  const schedule = startTime && hasPlaces ? buildSchedule(stops, startTime, travelPref) : null;
+  const schedule = startTime && hasPlaces ? buildSchedule(stops, startTime, travelPref, nights) : null;
   // 설정 줄 요약: "3곳 · 총 5.4km · 14:00~18:29" (여러 날이면 "~ 3일차 14:35")
   const summary = hasPlaces
     ? [
@@ -575,7 +581,8 @@ export default function CourseBuilder({
         }}
         date={date}
         nights={nights}
-        scheduledNights={schedule?.nights ?? 0}
+        // 코스가 정한 기간보다 길어졌으면(그날 밤 숙소를 담았거나 다음 날로 옮김) 코스 기준으로 보여 준다
+        scheduledNights={hasPlaces ? days.endDay - 1 : 0}
         onDaysChange={(nextDate, nextNights) => {
           if (nextDate !== date || nextNights !== nights) logEvent("set_course_date", { nights: nextNights });
           act({ type: "setDays", date: nextDate, nights: nextNights });
@@ -759,11 +766,11 @@ export default function CourseBuilder({
         <PopularPlaces
           region={popularRegion}
           usedIds={usedIds}
-          // 인기 장소에서 담으면 코스 맨 뒤에 붙으므로, 마지막 장소 기준으로 거리를 보여준다
-          courseAnchor={mapStops.at(-1)?.place ?? null}
+          // 인기 장소에서 담으면 코스 끝(하루씩 보는 중이면 그날 끝)에 붙으므로, 그 마지막 장소 기준으로 거리를 보여준다
+          courseAnchor={(shownDay === null ? mapStops : dayMapStops).at(-1)?.place ?? mapStops.at(-1)?.place ?? null}
           onAdd={(place, categoryId) => {
             logEvent("add_from_popular", { category: categoryId ?? "trend" });
-            act({ type: "appendPlace", place, categoryId });
+            act({ type: "appendPlace", place, categoryId, ...(shownDay !== null ? { day: shownDay } : {}) });
           }}
         />
       )}

@@ -63,6 +63,8 @@ export type CourseStop = {
   /** 숙소(1박)일 때 입실·퇴실 시각 "HH:MM". 없으면 15:00 / 11:00 */
   checkIn?: string;
   checkOut?: string;
+  /** 여러 날 코스에서 몇째 날 일정인지 (1부터). 없으면 숙소 칸으로 나눈다 (lib/course/schedule.ts courseDays) */
+  day?: number;
 };
 
 /** 시간표의 장소 간 이동 수단. 가까운 구간은 걷는 게 더 빠르면 자동으로 도보로 계산한다 */
@@ -80,7 +82,8 @@ export type RadiusMeters = 1000 | 3000 | 5000 | 10000;
 
 /** 장소 피커가 열린 이유: index 위치에 새로 삽입 / 기존 stop의 장소를 고르거나 교체 / 기존 stop에 Plan B 후보 추가 */
 export type PickerTarget =
-  | { type: "insert"; index: number }
+  /** day: 여러 날 코스에서 넣을 날 (없으면 앞 칸과 같은 날) */
+  | { type: "insert"; index: number; day?: number }
   | { type: "replace"; key: string }
   | { type: "alternate"; key: string };
 
@@ -129,10 +132,13 @@ export type CourseAction =
   | { type: "pickPlace"; place: Place; categoryId: CategoryId | null }
   /** 장소는 나중에 정하고 종류만 넣기 ("☕ 카페" 칸). 열린 피커 자리(삽입·바꾸기)에 넣는다 */
   | { type: "pickPlaceholder"; categoryId: CategoryId | null }
-  /** 피커 없이 코스 맨 끝에 바로 담기 (지역 인기 장소) */
-  | { type: "appendPlace"; place: Place; categoryId: CategoryId | null }
+  /** 피커 없이 바로 담기 (지역 인기 장소·숙소 한 밤 더): 그날 끝에 (day가 없으면 코스 마지막 칸의 날) */
+  | { type: "appendPlace"; place: Place; categoryId: CategoryId | null; day?: number }
   | { type: "removeStop"; key: string }
+  /** 순서 바꾸기 (끌어 놓기·앞으로·뒤로). 옮긴 칸은 옮겨 간 자리의 날이 된다 */
   | { type: "moveStop"; from: number; to: number }
+  /** 다음 날(+1)·전날(-1) 일정으로 옮기기: 장소는 다음 날 맨 앞·전날 끝(그날 밤 숙소 앞)에, 숙소는 그날 끝에 */
+  | { type: "moveStopDay"; key: string; delta: 1 | -1 }
   | { type: "setMemo"; key: string; memo: string }
   /** Plan B 후보로 바꿔 가기: 후보가 메인이 되고, 원래 장소는 후보로 내려간다 */
   | { type: "useAlternate"; key: string; placeId: string }

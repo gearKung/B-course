@@ -9,7 +9,7 @@ import { addDays, shortCourseDate } from "@/lib/course/date";
 import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import { resolveRegionCenter } from "@/lib/course/regions";
-import { buildSchedule, formatClock, legTravel, type ScheduleItem } from "@/lib/course/schedule";
+import { buildSchedule, courseDays, formatClock, legTravel, type ScheduleItem } from "@/lib/course/schedule";
 import type { CourseSnapshot, Place, PlacePhoto, TravelPref } from "@/lib/course/types";
 import { useIsDesktop } from "@/lib/course/use-media";
 import { usePlacePhotos } from "@/lib/course/use-place-info";
@@ -79,7 +79,7 @@ export default function CourseView({
   loadMissingPhotos = false,
 }: Props) {
   const pref = course.travelPref ?? defaultPref;
-  const schedule = useMemo(() => (course.startTime ? buildSchedule(course.stops, course.startTime, pref) : null), [course, pref]);
+  const schedule = useMemo(() => (course.startTime ? buildSchedule(course.stops, course.startTime, pref, course.nights ?? 0) : null), [course, pref]);
   const itemByKey = useMemo(() => new Map<string, ScheduleItem>(schedule?.items.map((it) => [it.stop.key, it]) ?? []), [schedule]);
   const filled = course.stops.filter((s): s is typeof s & { place: Place } => s.place !== null);
   /** 정하지 않은 칸("☕ 카페")의 시각 */
@@ -99,6 +99,23 @@ export default function CourseView({
   const hasTimes = Boolean(schedule);
   const indent = hasTimes ? "ml-[74px] sm:ml-[88px]" : "ml-8 sm:ml-10";
   const dayText = (day: number) => (course.date ? `${day}일차 · ${shortCourseDate(addDays(course.date, day - 1))}` : `${day}일차`);
+  // 여러 날 코스: 칸마다 몇째 날인지 (장소는 담은 날에 그대로, 숙소는 그날 안 어디에 있어도 그날 밤 숙소)
+  const days = useMemo(() => courseDays(course.stops, course.nights ?? 0), [course]);
+  const multiDay = days.endDay > 1;
+  const dayOf = (key: string) => days.dayOf.get(key) ?? 1;
+  /** 날이 바뀌는 줄 위에 "2일차 · 12/25(목)" 띠 */
+  const dayBand = (n: number) => {
+    const row = course.stops[n];
+    const day = dayOf(row.key);
+    if (!multiDay || (n > 0 && dayOf(course.stops[n - 1].key) === day)) return null;
+    return (
+      <span
+        className={`mb-2 w-fit rounded-md px-2 py-[3px] text-xs font-bold ${indent} ${day % 2 === 1 ? "bg-brand-soft text-brand-strong" : "bg-ink text-white"} ${n > 0 ? "mt-2" : ""}`}
+      >
+        {dayText(day)}
+      </span>
+    );
+  };
 
   function legAfter(i: number) {
     const here = filled[i];
@@ -122,6 +139,9 @@ export default function CourseView({
         <ol className="flex flex-col">
           {course.stops.map((row, n) => {
             const nextRow = course.stops[n + 1];
+            // 숙소에 입실하고 다시 나간 날의 끝: 밤에 숙소로 돌아간다 (다음 날 아침은 그 숙소에서 출발)
+            const night = days.nightOf.get(dayOf(row.key));
+            const backToNight = Boolean(nextRow && night && night.key !== row.key && dayOf(nextRow.key) !== dayOf(row.key));
             // 줄 사이 이동: 두 장소 사이면 이동 시간, 정하지 않은 칸이 끼면 안내만
             const connector = (leg: ReturnType<typeof legAfter>) =>
               nextRow ? (
@@ -131,7 +151,9 @@ export default function CourseView({
                     <span className="h-7 border-l-2 border-dotted border-line" />
                   </span>
                   <span className="min-w-0 truncate text-[13px] text-ink-sub">
-                    {leg && row.place && nextRow.place
+                    {backToNight
+                      ? `🌙 ${night?.place?.name ?? "숙소"} 숙소로 돌아가서 쉬어요`
+                      : leg && row.place && nextRow.place
                       ? `${TRAVEL_LABELS[leg.mode].icon} ${TRAVEL_LABELS[leg.mode].label} ${formatMinutes(leg.minutes)} · ${formatDistance(leg.meters)}`
                       : !row.place || !nextRow.place
                         ? "📍 어디로 갈지 정하면 이동 시간이 나와요"
@@ -147,6 +169,7 @@ export default function CourseView({
               return (
                 <Fragment key={row.key}>
                   <li className="flex flex-col">
+                    {dayBand(n)}
                     <div className="flex items-stretch gap-2 sm:gap-3">
                       {hasTimes && (
                         <div className="flex w-[42px] shrink-0 flex-col items-end pt-3 leading-tight sm:w-[50px]">
@@ -183,8 +206,6 @@ export default function CourseView({
             const stop = row as typeof row & { place: Place };
             const i = filled.indexOf(stop);
             const item = itemByKey.get(stop.key);
-            const prev = i > 0 ? itemByKey.get(filled[i - 1].key) : undefined;
-            const showDay = Boolean(schedule?.overnight && item && (!prev || prev.day !== item.day));
             const leg = legAfter(i);
             const category = getCategory(stop.categoryId);
             const alternates = stop.alternates ?? [];
@@ -193,22 +214,14 @@ export default function CourseView({
             return (
               <Fragment key={stop.key}>
                 <li className="flex flex-col">
-                  {showDay && item && (
-                    <span
-                      className={`mb-2 w-fit rounded-md px-2 py-[3px] text-xs font-bold ${indent} ${item.day % 2 === 1 ? "bg-brand-soft text-brand-strong" : "bg-ink text-white"} ${
-                        i > 0 ? "mt-2" : ""
-                      }`}
-                    >
-                      {dayText(item.day)}
-                    </span>
-                  )}
+                  {dayBand(n)}
                   <div className="flex items-stretch gap-2 sm:gap-3">
                     {hasTimes && (
                       <div className="flex w-[42px] shrink-0 flex-col items-end pt-3 leading-tight sm:w-[50px]">
                         {item && (
                           <>
                             <span className="text-sm font-extrabold text-ink sm:text-base">{formatClock(item.arrive).text}</span>
-                            {!item.overnight && <span className="text-xs text-ink-muted">~{formatClock(item.leave).text}</span>}
+                            {(!item.overnight || item.midDay) && <span className="text-xs text-ink-muted">~{formatClock(item.leave).text}</span>}
                           </>
                         )}
                       </div>

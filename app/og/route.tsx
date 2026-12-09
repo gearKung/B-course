@@ -58,7 +58,7 @@ function courseContent(encoded: string): Content | null {
   if (!course) return null;
   const places = course.stops.flatMap((s) => (s.place ? [s.place] : []));
   if (places.length === 0) return null;
-  const schedule = course.startTime ? buildSchedule(course.stops, course.startTime, course.travelPref ?? "transit") : null;
+  const schedule = course.startTime ? buildSchedule(course.stops, course.startTime, course.travelPref ?? "transit", course.nights ?? 0) : null;
   const lines = places.slice(0, MAX_STOPS).map((p, i) => {
     const time = schedule?.items[i] ? `${formatClock(schedule.items[i].arrive).text}  ` : "";
     return `${time}${i + 1}. ${p.name}`;
@@ -227,7 +227,7 @@ async function storyImage(encoded: string, onlyDay: number | null = null) {
   if (!course || stops.length === 0) return new Response("코스가 없어요", { status: 400 });
 
   const startTime = course.startTime ?? "12:00";
-  const schedule = buildSchedule(course.stops, startTime, course.travelPref ?? "transit");
+  const schedule = buildSchedule(course.stops, startTime, course.travelPref ?? "transit", course.nights ?? 0);
   const { date } = course;
   const dayText = (day: number) => (date ? `${day}일차 · ${formatCourseDate(addDays(date, day - 1))}` : `${day}일차`);
 
@@ -267,7 +267,8 @@ async function storyImage(encoded: string, onlyDay: number | null = null) {
       const nextIsPlace = i < count - 1 && Boolean(shown[i + 1].item);
       return {
         time: course.startTime ? formatClock(it.arrive).text : `${i + 1}`,
-        leave: course.startTime && !it.overnight ? formatClock(it.leave).text : null,
+        // 숙소는 자고 나오니 떠나는 시각이 없다 (입실하고 다시 나가면 나가는 시각)
+        leave: course.startTime && (!it.overnight || it.midDay) ? formatClock(it.leave).text : null,
         name: fitName(it.stop.place.name, S.name),
         sub: fitLine(`${it.stop.place.category.split(" > ").slice(-1)[0]} · ${shortAddr(it.stop.place.address)}`, S.sub),
         // "Plan B · " 글자만큼 뺀 폭에 맞춘다
@@ -324,7 +325,7 @@ async function storyImage(encoded: string, onlyDay: number | null = null) {
       label: "일정",
       value: onlyDay !== null
         ? course.startTime
-          ? `${formatClock(dayItems[0].arrive).text}~${formatClock(lastItem.overnight ? lastItem.arrive : lastItem.leave).text}`
+          ? `${formatClock(dayItems[0].arrive).text}~${formatClock(lastItem.overnight && !lastItem.midDay ? lastItem.arrive : lastItem.leave).text}`
           : `${onlyDay}일차`
         : nights > 0
         ? nightsLabel(nights)
