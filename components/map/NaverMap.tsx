@@ -43,13 +43,51 @@ function numberMarkerHtml(order: number, isAnchor: boolean, focused: boolean) {
   return `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bg};color:#fff;border:2.5px solid #fff;${ring}display:flex;align-items:center;justify-content:center;font:700 13px/1 Pretendard,system-ui,sans-serif;cursor:pointer">${order}</div>`;
 }
 
-function infoWindowHtml(stop: MapStop) {
+/** 말풍선을 접어 둔 상태는 이 브라우저에 기억한다 (접어 두면 다른 장소를 눌러도 접힌 채로) */
+const FOLD_KEY = "bcourse:map-info-folded:v1";
+
+function readFolded() {
+  try {
+    return localStorage.getItem(FOLD_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeFolded(folded: boolean) {
+  try {
+    localStorage.setItem(FOLD_KEY, folded ? "1" : "0");
+  } catch {
+    // 저장하지 못해도 지금 화면에선 접고 펼 수 있다
+  }
+}
+
+/**
+ * 고른 장소 말풍선. 펼치면 몇 번째 코스·이름·주소와 "접기", 접으면 이름만 작게 (눌러서 다시 펼침).
+ * 지도를 가리지 않게 접어 둘 수 있도록 단추를 직접 달아야 해서 글자 대신 요소로 만든다
+ */
+function infoWindowElement(stop: MapStop, folded: boolean, onToggle: () => void): HTMLElement {
   const { place } = stop;
-  return `<div style="padding:12px 14px;max-width:240px;font:13px/1.45 Pretendard,system-ui,sans-serif;color:${INK};border-radius:14px">
-    <div style="font-size:11px;font-weight:700;color:${BRAND}">${stop.isAnchor ? "메인 장소" : `${stop.order}번째 코스`}</div>
-    <div style="font-size:15px;font-weight:700;margin:2px 0">${escapeHtml(place.name)}</div>
-    <div style="color:#8B95A1;font-size:12px">${escapeHtml(place.address)}</div>
-  </div>`;
+  const name = escapeHtml(place.name);
+  const root = document.createElement("div");
+  root.innerHTML = folded
+    ? `<button type="button" data-fold aria-expanded="false" aria-label="${name} 정보 펼치기" title="펼치기" style="display:flex;align-items:center;gap:6px;max-width:200px;padding:7px 10px;border:0;background:none;cursor:pointer;font:700 13px/1.3 Pretendard,system-ui,sans-serif;color:${INK}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${name}</span>
+        <span aria-hidden="true" style="flex-shrink:0;color:#8B95A1;font-size:10px">▼</span>
+      </button>`
+    : `<div style="padding:10px 12px 12px 14px;max-width:240px;font:13px/1.45 Pretendard,system-ui,sans-serif;color:${INK}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <span style="font-size:11px;font-weight:700;color:${BRAND}">${stop.isAnchor ? "메인 장소" : `${stop.order}번째 코스`}</span>
+          <button type="button" data-fold aria-expanded="true" aria-label="${name} 정보 접기" style="flex-shrink:0;padding:3px 7px;border:0;border-radius:6px;background:#F2F4F6;cursor:pointer;font:700 11px/1.2 Pretendard,system-ui,sans-serif;color:#6B7684">접기 ▲</button>
+        </div>
+        <div style="font-size:15px;font-weight:700;margin:2px 0">${name}</div>
+        <div style="color:#8B95A1;font-size:12px">${escapeHtml(place.address)}</div>
+      </div>`;
+  root.querySelector("[data-fold]")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onToggle();
+  });
+  return root;
 }
 
 export default function NaverMap({
@@ -68,8 +106,17 @@ export default function NaverMap({
   const [error, setError] = useState<string | null>(null);
   const markersRef = useRef(new Map<string, naver.maps.Marker>());
   const infoWindowRef = useRef<naver.maps.InfoWindow | null>(null);
+  // 말풍선 접힘 (화면 글자로는 쓰지 않고 지도 말풍선에만 쓰므로 처음부터 저장값을 읽어도 화면이 어긋나지 않는다)
+  const [folded, setFolded] = useState(readFolded);
+  /** 마지막으로 그 장소로 지도를 옮긴 때 (접고 펼 때는 지도를 다시 옮기지 않게) */
+  const pannedForRef = useRef<string | null>(null);
 
   const handleMarkerClick = useEffectEvent((key: string) => onFocus(key));
+  const toggleFolded = useEffectEvent(() => {
+    const next = !folded;
+    setFolded(next);
+    writeFolded(next);
+  });
   const handleCandidateClick = useEffectEvent((place: Place) => onCandidateClick?.(place));
 
   const clientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
@@ -182,7 +229,7 @@ export default function NaverMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, stopsSignature, center?.lat, center?.lng]);
 
-  // 3) 포커스된 장소로 부드럽게 이동 + 인포윈도우
+  // 3) 포커스된 장소로 부드럽게 이동 + 인포윈도우 (접고 펼 때는 말풍선만 다시 그린다)
   useEffect(() => {
     const infoWindow = infoWindowRef.current;
     if (!map || !window.naver || !infoWindow) return;
@@ -202,6 +249,7 @@ export default function NaverMap({
     const stop = stops.find((s) => s.key === focusedKey);
     const marker = focusedKey ? markersRef.current.get(focusedKey) : undefined;
     if (!stop || !marker) {
+      pannedForRef.current = null;
       try {
         infoWindow.close();
       } catch {
@@ -210,14 +258,18 @@ export default function NaverMap({
       return;
     }
     try {
-      map.panTo(marker.getPosition(), { duration: 400, easing: "easeOutCubic" });
-      infoWindow.setContent(infoWindowHtml(stop));
+      const panKey = `${focusedKey}|${stopsSignature}`;
+      if (pannedForRef.current !== panKey) {
+        pannedForRef.current = panKey;
+        map.panTo(marker.getPosition(), { duration: 400, easing: "easeOutCubic" });
+      }
+      infoWindow.setContent(infoWindowElement(stop, folded, toggleFolded));
       infoWindow.open(map, marker);
     } catch {
       // 지도 SDK 오류는 화면을 깨지 않게 무시
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, focusedKey, stopsSignature]);
+  }, [map, focusedKey, stopsSignature, folded]);
 
   // 4) 추천 후보 마커
   const candidatesSignature = candidates.map((c) => c.id).join("|");
