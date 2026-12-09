@@ -20,6 +20,12 @@ type Props = {
   onOpenDetail: (place: Place) => void;
   /** 검색 결과가 바뀔 때 (지도 후보 마커 표시용) */
   onResults?: (places: Place[]) => void;
+  /** 이미 담긴 곳 버튼 글자 (기본 "담김") */
+  usedLabel?: string;
+  /** 검색창 안내 글자 (기본은 상호명·주소 예시) */
+  placeholder?: string;
+  /** 결과를 이만큼만 보여 준다 (좁은 칸에서 쓸 때) */
+  maxResults?: number;
 };
 
 /** place: 키워드 검색 결과(이름 있음) / address: Geocoder 주소 결과(담을 때 이름 입력) */
@@ -43,7 +49,7 @@ function toPlace({ id, name, category, address, lat, lng, distance, link }: Resu
 }
 
 /** 상호명 키워드 검색 → 결과가 없으면 주소(Geocoder) 검색으로 대체 */
-export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedIds, onSelect, onOpenDetail, onResults }: Props) {
+export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedIds, onSelect, onOpenDetail, onResults, usedLabel = "담김", placeholder, maxResults }: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Result[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -51,7 +57,8 @@ export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedI
   /** 이름을 입력 중인 주소 결과 */
   const [naming, setNaming] = useState<{ id: string; name: string } | null>(null);
 
-  function updateResults(places: Result[] | null) {
+  function updateResults(found: Result[] | null) {
+    const places = found && maxResults ? found.slice(0, maxResults) : found;
     setResults(places);
     setNaming(null);
     onResults?.(places ?? []);
@@ -97,7 +104,7 @@ export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedI
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={keywordEnabled ? "예: 더현대 서울, 성수 카페, 남산타워" : "예: 여의대로 108, 성수동2가 273"}
+            placeholder={placeholder ?? (keywordEnabled ? "예: 더현대 서울, 성수 카페, 남산타워" : "예: 여의대로 108, 성수동2가 273")}
             className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-muted"
           />
         </label>
@@ -154,7 +161,7 @@ export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedI
                       }
                       className="h-9 shrink-0 rounded-xl bg-brand-soft px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand hover:text-white disabled:bg-surface disabled:text-ink-muted"
                     >
-                      {used ? "담김" : place.kind === "place" ? actionLabel : "선택"}
+                      {used ? usedLabel : place.kind === "place" ? actionLabel : "선택"}
                     </button>
                   )}
                 </div>

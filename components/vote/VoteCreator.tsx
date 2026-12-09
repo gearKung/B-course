@@ -102,8 +102,9 @@ export default function VoteCreator({ state, siteUrl }: Props) {
         <span className="text-[15px] font-bold text-ink">🗳️ 친구들과 투표로 정하기</span>
         <span className={sectionDesc}>
           {withPlanB > 0
-            ? `장소마다 메인과 Plan B 중 어디가 좋은지 투표해요. 결과대로 코스가 정리돼요.`
-            : "장소마다 좋아요 / 다른 데 가요로 의견을 모아요. Plan B 후보를 담아 두면 후보 중에서 고르게 할 수 있어요."}
+            ? `장소마다 메인과 Plan B 중 어디가 좋은지 투표해요. 사진·메모도 같이 보이고, 결과대로 코스가 정리돼요.`
+            : "장소마다 좋아요 / 다른 데 가요로 의견을 모아요. Plan B 후보를 담아 두면 후보 중에서 고르게 할 수 있어요."}{" "}
+          ‘다른 데 가요’를 고른 친구는 가고 싶은 곳을 추천할 수 있어요.
         </span>
       </div>
       {!currentLink ? (

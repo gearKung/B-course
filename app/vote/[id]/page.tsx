@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import VoteBoard from "@/components/vote/VoteBoard";
+import { isNaverSearchEnabled } from "@/lib/naver-local";
 import { getPoll, isPollEnabled } from "@/lib/poll-store";
 import { ogImage, SITE_NAME, SITE_URL } from "@/lib/site";
 import { pageBadge } from "@/components/ui/toss";
@@ -42,9 +43,12 @@ export default async function VotePage({ params }: PageProps<"/vote/[id]">) {
       <header className="flex flex-col gap-2">
         <span className={pageBadge("blue")}>🗳️ 친구 투표</span>
         <h1 className="text-[22px] font-extrabold leading-snug tracking-tight text-ink sm:text-[26px]">{poll.title}</h1>
-        <p className="text-[15px] leading-6 text-ink-sub">장소마다 가고 싶은 곳을 고르고 이름을 적어 투표해 주세요. 📍지도 버튼으로 어떤 곳인지 바로 볼 수 있고, 다시 들어와서 표를 고칠 수도 있어요.</p>
+        <p className="text-[15px] leading-6 text-ink-sub">
+          장소마다 가고 싶은 곳을 고르고 이름을 적어 투표해 주세요. 📍지도 버튼으로 어떤 곳인지 바로 볼 수 있고, ‘다른 데 가요’를 고르면 가고 싶은 곳을 추천할
+          수도 있어요. 다시 들어와서 표를 고칠 수도 있어요.
+        </p>
       </header>
-      <VoteBoard initial={poll} siteUrl={SITE_URL} />
+      <VoteBoard initial={poll} siteUrl={SITE_URL} searchEnabled={isNaverSearchEnabled()} />
     </main>
   );
 }
