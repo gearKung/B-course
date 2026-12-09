@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import Sheet from "@/components/ui/Sheet";
+import { btn } from "@/components/ui/toss";
 import { placeholderName } from "@/lib/course/categories";
-import { formatCourseRange, nightsLabel } from "@/lib/course/date";
+import { addDays, formatCourseRange, nightsLabel, shortCourseDate, todayKst } from "@/lib/course/date";
 import { MAX_WAYPOINTS } from "@/lib/course/naver-links";
 import { droppedWaypoints, openNaverRoute } from "@/lib/course/open-route";
 import { filledStops } from "@/lib/course/reducer";
-import { buildSchedule, formatClock } from "@/lib/course/schedule";
+import { buildSchedule, courseDays, formatClock } from "@/lib/course/schedule";
 import { buildShareUrl } from "@/lib/course/share";
 import type { CourseState } from "@/lib/course/types";
 import { logEvent } from "@/lib/analytics";
@@ -123,39 +126,77 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
     }
   }
 
-  // 인스타그램 스토리용 세로 사진 (app/og/route.tsx의 format=story). 휴대폰은 공유 창(앨범 저장·인스타), 컴퓨터는 파일로 저장
-  const [savingImage, setSavingImage] = useState(false);
-  async function handleImage() {
+  // 인스타그램 스토리용 세로 사진 (app/og/route.tsx의 format=story). 휴대폰은 공유 창(앨범 저장·인스타), 컴퓨터는 파일로 저장.
+  // 여러 날 코스는 한 장에 다 담기 어려워서 하루씩(&day=2) 고르거나 모든 날을 한 번에 여러 장으로 저장한다
+  const days = courseDays(state.stops, state.nights);
+  /** 사진으로 저장할 수 있는 날: 장소를 담은 날만 (이름은 고르는 창에 미리 보여 준다) */
+  const photoDays =
+    days.total > 1
+      ? Array.from({ length: days.total }, (_, k) => k + 1).flatMap((day) => {
+          const names = state.stops.flatMap((s) => (s.place && days.dayOf.get(s.key) === day ? [s.place.name] : []));
+          return names.length > 0 ? [{ day, names }] : [];
+        })
+      : [];
+  /** 만드는 중인 사진: "course"(코스 한 장) / "day-2" / "all" */
+  const [savingImage, setSavingImage] = useState<string | null>(null);
+  const [pickDay, setPickDay] = useState(false);
+  const [pickError, setPickError] = useState<string | null>(null);
+
+  function handleImage() {
+    // 장소를 담은 날이 이틀 이상이면 어느 날을 저장할지 고른다
+    if (photoDays.length > 1) {
+      setPickError(null);
+      setPickDay(true);
+      return;
+    }
+    void saveImages([null], "course");
+  }
+
+  /** list: 저장할 날 (null = 코스 전체 한 장) */
+  async function saveImages(list: (number | null)[], what: string) {
     if (savingImage) return;
-    setSavingImage(true);
-    logEvent("save_image", { places: places.length });
+    setSavingImage(what);
+    setPickError(null);
+    logEvent("save_image", { places: places.length, images: list.length, day: list.length === 1 ? (list[0] ?? 0) : -1 });
     try {
       const { long, title } = shareContent();
+      const baseName = title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "코스";
       // v: 그림 모양을 바꿀 때마다 올린다 (같은 주소면 CDN이 예전 그림을 최대 7일 보여 준다)
-      const res = await fetch(`/og${new URL(long).search}&format=story&v=3`);
-      if (!res.ok) throw new Error("image");
-      const blob = await res.blob();
-      const fileName = `${title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "코스"}.png`;
-      const file = new File([blob], fileName, { type: "image/png" });
-      if (isMobile() && navigator.canShare?.({ files: [file] })) {
+      const files = await Promise.all(
+        list.map(async (day) => {
+          const res = await fetch(`/og${new URL(long).search}&format=story&v=3${day ? `&day=${day}` : ""}`);
+          if (!res.ok) throw new Error("image");
+          return new File([await res.blob()], `${baseName}${day ? ` ${day}일차` : ""}.png`, { type: "image/png" });
+        }),
+      );
+      if (isMobile() && navigator.canShare?.({ files })) {
         try {
-          await navigator.share({ files: [file], title });
+          await navigator.share({ files, title });
+          setPickDay(false);
           return;
         } catch (err) {
           if (err instanceof DOMException && err.name === "AbortError") return;
         }
       }
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = href;
-      a.download = fileName;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(href), 1000);
-      flash("코스 사진을 저장했어요. 인스타그램 스토리에 올려 보세요!");
+      // 여러 장이면 조금씩 띄워 내려받는다 (한꺼번에 누르면 브라우저가 일부를 막는다)
+      files.forEach((file, k) =>
+        setTimeout(() => {
+          const href = URL.createObjectURL(file);
+          const a = document.createElement("a");
+          a.href = href;
+          a.download = file.name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(href), 1000);
+        }, k * 400),
+      );
+      setPickDay(false);
+      flash(files.length > 1 ? `코스 사진 ${files.length}장을 저장했어요. 인스타그램 스토리에 올려 보세요!` : "코스 사진을 저장했어요. 인스타그램 스토리에 올려 보세요!");
     } catch {
-      flash("사진을 만들지 못했어요. 잠시 후 다시 시도해주세요");
+      const message = "사진을 만들지 못했어요. 잠시 후 다시 시도해주세요";
+      if (pickDay) setPickError(message);
+      else flash(message);
     } finally {
-      setSavingImage(false);
+      setSavingImage(null);
     }
   }
 
@@ -204,7 +245,7 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
           <button
             type="button"
             onClick={handleImage}
-            disabled={places.length === 0 || savingImage}
+            disabled={places.length === 0 || Boolean(savingImage)}
             aria-label="코스를 사진으로 저장"
             className={`${base} w-14 shrink-0 bg-surface text-ink-sub`}
           >
@@ -216,12 +257,54 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
         <button
           type="button"
           onClick={handleImage}
-          disabled={places.length === 0 || savingImage}
+          disabled={places.length === 0 || Boolean(savingImage)}
           className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold text-ink-sub transition-colors hover:bg-surface disabled:opacity-40"
         >
           {savingImage ? "사진 만드는 중…" : "📷 인스타 스토리용 사진으로 저장"}
         </button>
       )}
+
+      {/* 여러 날 코스: 어느 날을 사진으로 저장할지 (휴대폰 아래 고정 막대 안에서 열려도 화면 전체를 덮게 body에 그린다) */}
+      {pickDay &&
+        createPortal(
+          <Sheet title="어느 날 코스를 저장할까요?" onClose={() => !savingImage && setPickDay(false)}>
+            <p className="mb-3 text-[13px] leading-5 text-ink-sub">여러 날 일정은 한 장에 다 담기 어려워서, 하루씩 사진 한 장으로 만들어요.</p>
+            <ul className="flex flex-col gap-2">
+              {photoDays.map(({ day, names }) => (
+                <li key={day}>
+                  <button
+                    type="button"
+                    onClick={() => void saveImages([day], `day-${day}`)}
+                    disabled={Boolean(savingImage)}
+                    className="flex w-full items-center gap-3 rounded-2xl bg-surface-soft px-4 py-3 text-left transition-colors hover:bg-brand-soft/60 disabled:opacity-60"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-[15px] font-bold text-ink">
+                        {day}일차 <span className="text-[13px] font-semibold text-ink-muted">· {shortCourseDate(addDays(state.date ?? todayKst(), day - 1))}</span>
+                      </span>
+                      <span className="truncate text-[13px] text-ink-sub">{names.join(" → ")}</span>
+                    </span>
+                    <span className="shrink-0 text-[13px] font-bold text-brand">{savingImage === `day-${day}` ? "만드는 중…" : `${names.length}곳 · 저장`}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => void saveImages(photoDays.map((d) => d.day), "all")}
+              disabled={Boolean(savingImage)}
+              className={btn("primary", "lg", "mt-3 w-full")}
+            >
+              {savingImage === "all" ? "사진 만드는 중…" : `모든 날 한 번에 저장 (${photoDays.length}장)`}
+            </button>
+            {pickError && (
+              <p role="status" className="mt-2 text-[13px] text-danger">
+                {pickError}
+              </p>
+            )}
+          </Sheet>,
+          document.body,
+        )}
     </div>
   );
 }

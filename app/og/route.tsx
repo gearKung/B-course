@@ -108,7 +108,7 @@ function midpointContent(encoded: string): Content | null {
   };
 }
 
-/* ---------- 인스타그램 스토리용 세로 이미지 (/og?c=...&format=story, 1080×1920) ---------- */
+/* ---------- 인스타그램 스토리용 세로 이미지 (/og?c=...&format=story, 1080×1920. 여러 날 코스는 &day=2로 하루씩) ---------- */
 
 const STORY_MAX_STOPS = 6;
 const STORY_WIDTH = 1080;
@@ -220,7 +220,8 @@ function storyHeight(S: StorySize, title: string, items: StoryItem[], hasMore: b
   return head + body + foot;
 }
 
-async function storyImage(encoded: string) {
+/** onlyDay: 여러 날 코스에서 그날 일정만 한 장에 (한 장에 며칠을 다 담으면 넘쳐서 하루씩 저장한다) */
+async function storyImage(encoded: string, onlyDay: number | null = null) {
   const course = decodeCourse(encoded);
   const stops = course?.stops.filter((s) => s.place) ?? [];
   if (!course || stops.length === 0) return new Response("코스가 없어요", { status: 400 });
@@ -233,17 +234,22 @@ async function storyImage(encoded: string) {
   // 코스 순서대로 줄: 장소 + 아직 정하지 않은 칸("☕ 카페") (빈 숙소 칸은 하룻밤으로만 센다)
   const itemByKey = new Map(schedule.items.map((it) => [it.stop.key, it]));
   const slotByKey = new Map(schedule.slots.map((s) => [s.key, s]));
-  const entries = course.stops.flatMap((s): StoryEntry[] => {
-    const item = itemByKey.get(s.key);
-    if (item) return [{ item, day: item.day }];
-    const slot = slotByKey.get(s.key);
-    return slot ? [{ slot, categoryId: s.categoryId, day: slot.day }] : [];
-  });
+  const entries = course.stops
+    .flatMap((s): StoryEntry[] => {
+      const item = itemByKey.get(s.key);
+      if (item) return [{ item, day: item.day }];
+      const slot = slotByKey.get(s.key);
+      return slot ? [{ slot, categoryId: s.categoryId, day: slot.day }] : [];
+    })
+    .filter((e) => onlyDay === null || e.day === onlyDay);
+  const dayPlaces = entries.flatMap((e) => (e.item ? [e.item.stop.place] : []));
+  if (entries.length === 0 || dayPlaces.length === 0) return new Response("그날 일정이 없어요", { status: 400 });
 
   // 그림에 넣을 줄 count개 (마지막 줄엔 이동 칸이 없다. 이동 시간은 두 장소가 이어질 때만)
   const buildItems = (count: number, withPlanB: boolean, S: StorySize): StoryItem[] =>
     entries.slice(0, count).map((entry, i, shown) => {
-      const day = schedule.overnight && (i === 0 || shown[i - 1].day !== entry.day) ? dayText(entry.day) : null;
+      // 하루만 그릴 때는 날짜 띠 대신 위쪽 배지에 그날을 적는다
+      const day = onlyDay === null && schedule.overnight && (i === 0 || shown[i - 1].day !== entry.day) ? dayText(entry.day) : null;
       if (!entry.item) {
         const { emoji, name } = placeholderName(entry.categoryId);
         return {
@@ -285,22 +291,42 @@ async function storyImage(encoded: string) {
   const items = buildItems(count, withPlanB, S);
   const more = entries.length - count;
 
-  // 제목 아래 작은 칸: 동네 · 이동 수단 (모든 구간을 걸어가면 "도보 코스")
-  const area = stops[0].place!.address.split(" ")[1];
-  const legs = schedule.items.flatMap((it) => (it.next ? [it.next] : []));
+  // 제목 아래 작은 칸: (하루만이면 "2박 3일 중 2일차") · 동네 · 이동 수단 (모든 구간을 걸어가면 "도보 코스")
+  const area = dayPlaces[0].address.split(" ")[1];
+  // 하루만이면 그날 안에서 이어지는 구간만 (전날 숙소에서 오는 길·그날 밤 숙소에서 다음 날로 가는 길은 뺀다)
+  const legs =
+    onlyDay === null
+      ? schedule.items.flatMap((it) => (it.next ? [it.next] : []))
+      : entries.flatMap((e, i) => (e.item?.next && entries[i + 1]?.item ? [e.item.next] : []));
   const travel = legs.length > 0 && legs.every((l) => l.mode === "walk") ? "🚶 도보 코스" : course.travelPref === "car" ? "🚗 자차" : "🚇 대중교통";
-  const chips = [area ? `📍 ${area}` : null, travel].filter((c): c is string => Boolean(c));
   const nights = Math.max(schedule.nights, course.nights ?? 0);
-  const badge = date ? formatCourseRange(date, nights) : nights > 0 ? `${nightsLabel(nights)} 코스` : "데이트 코스";
+  const chips = [onlyDay !== null ? `🗓️ ${nightsLabel(nights)} 중 ${onlyDay}일차` : null, area ? `📍 ${area}` : null, travel].filter((c): c is string => Boolean(c));
+  const badge =
+    onlyDay !== null
+      ? date
+        ? formatCourseDate(addDays(date, onlyDay - 1))
+        : `${onlyDay}일차`
+      : date
+        ? formatCourseRange(date, nights)
+        : nights > 0
+          ? `${nightsLabel(nights)} 코스`
+          : "데이트 코스";
 
   // 맨 아래 한눈에 보기 (예전 "이 코스 열기" 버튼 자리. 사진이라 누를 수 없어서 정보로 바꿨다)
   const moveMinutes = legs.reduce((sum, l) => sum + l.minutes, 0);
+  // 하루만이면 그날 첫 장소 도착 ~ 마지막 장소 떠나는 시각(숙소면 입실 시각)
+  const dayItems = entries.flatMap((e) => (e.item ? [e.item] : []));
+  const lastItem = dayItems[dayItems.length - 1];
   const stats = [
-    { label: "장소", value: `${stops.length}곳` },
+    { label: "장소", value: `${dayPlaces.length}곳` },
     { label: "이동", value: moveMinutes > 0 ? formatMinutes(moveMinutes) : "-" },
     {
       label: "일정",
-      value: nights > 0
+      value: onlyDay !== null
+        ? course.startTime
+          ? `${formatClock(dayItems[0].arrive).text}~${formatClock(lastItem.overnight ? lastItem.arrive : lastItem.leave).text}`
+          : `${onlyDay}일차`
+        : nights > 0
         ? nightsLabel(nights)
         : course.startTime
           ? `${formatClock(schedule.start).text}~${formatClock(schedule.end).text}`
@@ -493,8 +519,10 @@ export async function GET(req: NextRequest) {
     }
   }
   if (encoded && searchParams.get("format") === "story") {
+    // 여러 날 코스의 하루 (1~6일차). 잘못된 값이면 전체
+    const day = Number(searchParams.get("day"));
     try {
-      return await storyImage(encoded);
+      return await storyImage(encoded, Number.isInteger(day) && day >= 1 && day <= 6 ? day : null);
     } catch (err) {
       console.warn("[og] 스토리 이미지 생성 실패:", err instanceof Error ? err.message : err);
       return new Response("이미지를 만들지 못했어요", { status: 500 });

@@ -10,7 +10,7 @@ import { addDays, dayNotice, formatCourseDate, nightsLabel, shortCourseDate, tod
 import { distanceMeters, formatDistance, formatMinutes, TRAVEL_LABELS, walkMinutes, type TravelEstimate } from "@/lib/course/geo";
 import { naverPlaceSearchUrl } from "@/lib/course/naver-links";
 import { hoursWarning } from "@/lib/course/open-hours";
-import { buildSchedule, formatClock, isStayStop, legTravel, MAX_STAY, MIN_STAY, STAY_STEP, stayOf, type ScheduleItem } from "@/lib/course/schedule";
+import { buildSchedule, formatClock, isStayStop, legTravel, MAX_STAY, MIN_STAY, STAY_STEP, stayOf, type courseDays, type ScheduleItem } from "@/lib/course/schedule";
 import { MAX_ALTERNATES, type CourseAction, type CourseState, type Place } from "@/lib/course/types";
 
 type Props = {
@@ -26,6 +26,11 @@ type Props = {
   autoError?: string | null;
   /** 자동으로 짤 지역 이름 ("성수·서울숲"). 없으면 아직 동네를 안 고름 → 누르면 지역부터 고른다 */
   regionName?: string;
+  /** 여러 날 코스: 칸마다 몇째 날인지 (lib/course/schedule.ts courseDays) */
+  days?: ReturnType<typeof courseDays>;
+  /** 보고 있는 날 (null = 전체 일정). 하루짜리 코스면 null */
+  viewDay?: number | null;
+  onViewDay?: (day: number | null) => void;
 };
 
 /** 날짜 띠: "1일차 · 12/24(목)" */
@@ -54,6 +59,10 @@ function Popover({ onClose, children, className = "", align = "right" }: { onClo
   );
 }
 
+/** 제목 옆 "‹ 2일차 ›" 넘김 버튼 */
+const pagerBtn =
+  "flex h-8 w-8 items-center justify-center rounded-lg bg-surface text-ink-sub transition-colors hover:bg-brand-soft hover:text-brand disabled:pointer-events-none disabled:opacity-30";
+
 const menuItem = "flex h-10 w-full items-center rounded-xl px-3 text-left text-sm font-medium text-ink-sub hover:bg-surface disabled:pointer-events-none disabled:opacity-30";
 /** Plan B 순서 바꾸기 위·아래 버튼 */
 const orderBtn =
@@ -79,7 +88,19 @@ function Stepper({ value, onChange }: { value: number; onChange: (minutes: numbe
  * 시작 시각을 정하면 각 줄에 시각이 채워지고, 안 정하면 순서와 이동 시간만 보인다.
  * 장소 사이 "＋ 여기에 추가", 줄 끌어서 순서 바꾸기(컴퓨터), ⋯ 메뉴(순서·바꾸기·메모·삭제), Plan B 펼치기, 카드의 "📝 메모 추가"(쓴 메모는 Plan B 줄 아래에 메모지 모양, 누르면 고치기).
  */
-export default function CourseTimeline({ state, dispatch, notice, footer, onAutoBuild, autoBuilding = false, autoError = null, regionName }: Props) {
+export default function CourseTimeline({
+  state,
+  dispatch,
+  notice,
+  footer,
+  onAutoBuild,
+  autoBuilding = false,
+  autoError = null,
+  regionName,
+  days,
+  viewDay = null,
+  onViewDay,
+}: Props) {
   const { stops, startTime, date, nights, travelPref, anchorKey, focusedKey } = state;
   /** 그날 미리 알면 좋은 것 (크리스마스이브 예약 등) */
   const dayTip = date ? dayNotice(date) : null;
@@ -111,21 +132,23 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
   const stayTimes = (key: string, times: { checkIn: string; checkOut: string }, column = false) => (
     <span className={`flex gap-1 text-[12px] font-bold text-brand-strong ${column ? "flex-col items-end" : "flex-wrap items-center gap-x-2"}`}>
       <label className="flex items-center gap-1">
-        입실
+        <span className="shrink-0 whitespace-nowrap">입실</span>
         <input
           type="time"
           value={times.checkIn}
           onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key, checkIn: e.target.value })}
-          className="h-7 w-[92px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
+          className="h-7 w-[112px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
         />
       </label>
       <label className="flex items-center gap-1">
-        퇴실<span className="text-[10px] text-ink-muted">(+1일)</span>
+        <span className="shrink-0 whitespace-nowrap">
+          퇴실<span className="text-[10px] text-ink-muted">(+1일)</span>
+        </span>
         <input
           type="time"
           value={times.checkOut}
           onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key, checkOut: e.target.value })}
-          className="h-7 w-[92px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
+          className="h-7 w-[112px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
         />
       </label>
     </span>
@@ -151,6 +174,57 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
     if (scheduled) return scheduled;
     const meters = distanceMeters(here, next);
     return { ...legTravel(meters, travelPref), meters };
+  }
+
+  /* ---------- 여러 날 코스: 하루씩 보기 ---------- */
+  const multiDay = Boolean(days && days.total > 1);
+  /** 보고 있는 날 (전체 일정이면 null) */
+  const dayView = multiDay && viewDay !== null ? viewDay : null;
+  const dayOf = (key: string) => days?.dayOf.get(key) ?? 1;
+  const inView = (key: string) => dayView === null || dayOf(key) === dayView;
+  /** 보고 있는 날의 칸 번호들 (코스 전체 순서) */
+  const dayIndexes = dayView === null ? [] : stops.flatMap((s, i) => (dayOf(s.key) === dayView ? [i] : []));
+  const lastOfDay = dayIndexes[dayIndexes.length - 1];
+  /**
+   * "＋ 추가"로 그날 끝에 넣을 자리: 그날 밤 숙소가 있으면 숙소 바로 앞, 마지막 날이면 코스 맨 끝.
+   * 아직 전날 숙소가 없어 닿을 수 없는 날이면 null (숙소부터 담아야 그 뒤가 그날이 된다)
+   */
+  const addIndex =
+    dayView === null || !days
+      ? stops.length
+      : dayIndexes.length > 0
+        ? dayView < days.endDay
+          ? lastOfDay
+          : lastOfDay + 1
+        : dayView === days.endDay
+          ? stops.length
+          : null;
+  /** 전날 밤 숙소 칸 (그날 아침 출발하는 곳): 전날의 마지막 칸 */
+  let prevNightIndex = -1;
+  if (dayView !== null && dayView > 1 && days && dayView <= days.endDay) {
+    stops.forEach((s, i) => {
+      if (dayOf(s.key) === dayView - 1) prevNightIndex = i;
+    });
+  }
+  const prevNight = prevNightIndex >= 0 ? stops[prevNightIndex] : null;
+  const morningLeg = prevNightIndex >= 0 && dayIndexes.length > 0 ? legAfter(prevNightIndex) : null;
+  // 그날 시간 범위 "10:00~19:30" (숙소로 끝나면 입실 시각까지)
+  const dayTimes = dayIndexes.flatMap((i) => {
+    const it = itemByKey.get(stops[i].key);
+    if (it) return [{ from: it.arrive, to: it.overnight ? it.arrive : it.leave }];
+    const sl = slotByKey.get(stops[i].key);
+    return sl ? [{ from: sl.arrive, to: sl.leave }] : [];
+  });
+  const dayRange = dayTimes.length > 0 ? `${formatClock(dayTimes[0].from).text}~${formatClock(dayTimes[dayTimes.length - 1].to).text}` : null;
+  const dayPlaces = dayIndexes.filter((i) => stops[i].place).length;
+  /** 그날 미리 알면 좋은 것: 하루씩 볼 때는 보고 있는 날짜 기준 (1일차 크리스마스이브 안내가 2일차에 뜨지 않게) */
+  const tipDate = date && dayView !== null ? addDays(date, dayView - 1) : date;
+  const viewTip = tipDate ? dayNotice(tipDate) : null;
+  /** 아래쪽 "다음 날 보기"로 넘기면 코스 맨 위부터 보이게 */
+  function goDay(day: number | null) {
+    onViewDay?.(day);
+    const top = document.getElementById("course");
+    if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   if (stops.length === 0) {
@@ -235,11 +309,56 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
           maxLength={40}
           className="min-w-0 flex-1 rounded-lg bg-transparent px-1 py-1 text-lg font-extrabold text-ink outline-none ring-brand placeholder:text-ink focus:bg-surface-soft focus:ring-2"
         />
-        <span className="hidden shrink-0 text-xs text-ink-muted lg:block">줄을 끌어서 순서를 바꿀 수 있어요</span>
+        {multiDay && days && onViewDay ? (
+          // 여러 날 코스: 제목 옆에서 하루씩 넘겨 본다 (전체 일정에서 › 누르면 1일차부터)
+          <div role="group" aria-label="며칠째 일정 보기" className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onViewDay(dayView === null ? null : dayView - 1)}
+              disabled={dayView === null || dayView <= 1}
+              aria-label="전날 일정 보기"
+              className={pagerBtn}
+            >
+              <ChevronLeftIcon className="h-4 w-4" />
+            </button>
+            <span aria-live="polite" className="min-w-[4.75rem] text-center text-[15px] font-extrabold text-ink">
+              {dayView === null ? (
+                "전체 일정"
+              ) : (
+                <>
+                  {dayView}일차<span className="text-[13px] font-semibold text-ink-muted"> / {days.total}일</span>
+                </>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => onViewDay(dayView === null ? 1 : dayView + 1)}
+              disabled={dayView !== null && dayView >= days.total}
+              aria-label="다음 날 일정 보기"
+              className={pagerBtn}
+            >
+              <ChevronRightIcon className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <span className="hidden shrink-0 text-xs text-ink-muted lg:block">줄을 끌어서 순서를 바꿀 수 있어요</span>
+        )}
       </div>
-      {dayTip && (
+      {multiDay && days && (
+        <div className="mb-3 flex items-center gap-2 rounded-xl bg-surface-soft px-3 py-2 text-[13px]">
+          <span className="min-w-0 flex-1 font-semibold text-ink-sub">
+            {dayView === null
+              ? `🗓️ ${nightsLabel(days.total - 1)} 전체 일정`
+              : `🗓️ ${dayLabel(dayView, date)}${dayPlaces > 0 ? ` · ${dayPlaces}곳` : ""}${dayRange ? ` · ${dayRange}` : ""}`}
+          </span>
+          <button type="button" onClick={() => onViewDay?.(dayView === null ? 1 : null)} className="shrink-0 font-bold text-brand hover:underline">
+            {dayView === null ? "하루씩 보기" : "전체 일정 보기"}
+          </button>
+        </div>
+      )}
+      {viewTip && (
         <p role="note" className="mb-3 rounded-xl bg-brand-soft/70 px-3 py-2 text-[13px] font-semibold text-ink-sub">
-          📅 {formatCourseDate(date!)} · {dayTip}
+          📅 {formatCourseDate(tipDate!)} · {viewTip}
         </p>
       )}
       {hourWarnings.size > 0 && (
@@ -249,8 +368,19 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
       )}
       {notice}
 
+      {/* 둘째 날부터: 전날 밤 숙소에서 출발 (퇴실 시각 · 첫 장소까지 이동) */}
+      {prevNight && dayIndexes.length > 0 && (
+        <p className={`mb-2 text-[13px] text-ink-sub ${indent}`}>
+          🏨 <b className="font-bold text-ink">{prevNight.place?.name ?? "전날 숙소"}</b>에서 출발
+          {itemByKey.get(prevNight.key)?.overnight ? ` · ${formatClock(itemByKey.get(prevNight.key)!.leave).text} 퇴실` : ""}
+          {morningLeg ? ` · ${TRAVEL_LABELS[morningLeg.mode].icon} ${TRAVEL_LABELS[morningLeg.mode].label} ${formatMinutes(morningLeg.minutes)}` : ""}
+        </p>
+      )}
+
       <ol className="flex flex-col">
         {stops.map((stop, i) => {
+          // 하루씩 볼 때는 그날 칸만 (번호·순서는 코스 전체 기준 그대로)
+          if (!inView(stop.key)) return null;
           const item = itemByKey.get(stop.key);
           const slot = slotByKey.get(stop.key);
           const prevItem = i > 0 ? itemByKey.get(stops[i - 1].key) : undefined;
@@ -259,7 +389,7 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
           const planBOpen = openPlanB.has(stop.key);
           const alternates = stop.alternates ?? [];
           const focused = stop.key === focusedKey;
-          const showDay = Boolean(schedule?.overnight && item && (!prevItem || prevItem.day !== item.day));
+          const showDay = dayView === null && Boolean(schedule?.overnight && item && (!prevItem || prevItem.day !== item.day));
           // 영업시간 경고와 고치는 방법: 여는 시각까지 앞 장소에서 더 머물기(2시간 안), 그 시각에 열 것 같은 Plan B
           const warning = hourWarnings.get(stop.key);
           const scheduledIndex = schedule?.items.findIndex((it) => it.stop.key === stop.key) ?? -1;
@@ -374,8 +504,6 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                         </span>
                       )}
 
-                      {/* 휴대폰: 숙소 입실·퇴실은 이름 아래에 (오른쪽에 두면 사진·이름 칸이 너무 좁아진다) */}
-                      {item?.overnight && <span className="sm:hidden">{stayTimes(stop.key, item.overnight)}</span>}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                         {/* 휴대폰: 머무는 시간은 이름 아래 줄 맨 앞에 */}
                         {hasTimes && (stop.place || slot) && !item?.overnight && (
@@ -512,6 +640,9 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                         </Popover>
                       )}
                     </span>
+
+                    {/* 휴대폰: 숙소 입실·퇴실은 카드 아래쪽 한 줄을 통째로 (이름 칸은 사진·⋯ 사이라 시각 입력칸이 들어가지 않는다) */}
+                    {item?.overnight && <div className="basis-full sm:hidden">{stayTimes(stop.key, item.overnight)}</div>}
 
                     {/* 쓴 메모: Plan B 버튼 옆에 두면 길어질 때 버튼 사이에서 어색하게 줄이 바뀌어서, 카드 아래쪽 한 줄을 통째로 쓴다.
                         휴대폰은 이름 칸이 좁아 사진 밑까지 넓게, 컴퓨터는 이름 줄에 맞춘다(사진 56 + 간격 12). 누르면 고친다 */}
@@ -703,8 +834,8 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
                 )}
               </li>
 
-              {/* 이동 줄: 다음 장소까지 이동 + 그 사이에 넣기 */}
-              {i < stops.length - 1 && (
+              {/* 이동 줄: 다음 장소까지 이동 + 그 사이에 넣기 (하루씩 볼 때는 다음 칸도 같은 날일 때만) */}
+              {i < stops.length - 1 && inView(stops[i + 1].key) && (
                 <li className="flex items-center gap-2 py-1.5 sm:gap-3" aria-label={`${i + 1}번과 ${i + 2}번 사이`}>
                   {hasTimes && <span className="w-[42px] shrink-0 sm:w-[50px]" />}
                   <span className="flex w-6 shrink-0 justify-center sm:w-7">
@@ -731,6 +862,15 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
           );
         })}
       </ol>
+
+      {/* 아직 아무것도 없는 날 */}
+      {dayView !== null && dayIndexes.length === 0 && days && (
+        <p className={`rounded-2xl border-2 border-dashed border-line px-4 py-6 text-center text-[13px] leading-5 text-ink-muted ${indent}`}>
+          {addIndex !== null
+            ? `${dayView}일차 일정이 아직 없어요. 아래 ‘＋ ${dayView}일차에 추가’로 장소를 담아 보세요.`
+            : `${dayView}일차를 짜려면 먼저 ${days.endDay}일차 밤 숙소를 담아 주세요. 숙소 다음에 담은 장소부터 다음 날 일정이 돼요.`}
+        </p>
+      )}
 
       {/* 여러 날 코스: 정한 밤 수보다 숙소 칸이 적으면 숙소 담기를 먼저 권한다 (숙소 칸마다 하룻밤) */}
       {nightsShort > 0 && (
@@ -762,15 +902,33 @@ export default function CourseTimeline({ state, dispatch, notice, footer, onAuto
         </div>
       )}
 
-      <div className={`mt-3 ${indent}`}>
-        <button
-          type="button"
-          onClick={() => insertAt(stops.length)}
-          className="flex h-12 w-full items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line text-sm font-bold text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand"
-        >
-          ＋ 마지막에 추가
-        </button>
-      </div>
+      {addIndex !== null && (
+        <div className={`mt-3 ${indent}`}>
+          <button
+            type="button"
+            onClick={() => insertAt(addIndex)}
+            className="flex h-12 w-full items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line text-sm font-bold text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand"
+          >
+            {/* 그날 밤 숙소가 있으면 숙소 앞에 들어간다 */}＋ {dayView === null ? "마지막에 추가" : `${dayView}일차에 추가`}
+          </button>
+        </div>
+      )}
+
+      {/* 하루씩 볼 때: 아래에서도 전날·다음 날로 */}
+      {dayView !== null && days && (
+        <div className={`mt-3 flex items-center gap-2 ${indent}`}>
+          {dayView > 1 && (
+            <button type="button" onClick={() => goDay(dayView - 1)} className={btn("gray", "sm")}>
+              ← {dayView - 1}일차
+            </button>
+          )}
+          {dayView < days.total && (
+            <button type="button" onClick={() => goDay(dayView + 1)} className={btn("weak", "sm", "ml-auto")}>
+              {dayView + 1}일차 일정 보기 →
+            </button>
+          )}
+        </div>
+      )}
 
       {footer && <div className="mt-4 border-t border-line-soft pt-4">{footer}</div>}
     </section>

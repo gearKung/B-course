@@ -108,6 +108,29 @@ export type ScheduleSlot = { key: string; arrive: number; leave: number; day: nu
 /** overnight: 하룻밤 이상 묵는지 / nights: 묵는 밤 수 / slots: 정하지 않은 칸의 시각 */
 export type Schedule = { items: ScheduleItem[]; slots: ScheduleSlot[]; start: number; end: number; overnight: boolean; nights: number };
 
+/**
+ * 칸마다 몇째 날인지 (시작 시각을 안 정해도 나눈다). buildSchedule과 같은 규칙:
+ * 숙소 칸(장소를 담았든 비어 있든)이 그날 밤이고, 그 뒤 칸부터 다음 날. 코스 맨 앞의 빈 숙소 칸은 세지 않고, MAX_NIGHTS 밤까지.
+ * endDay: 코스 맨 끝에 장소를 더하면 들어갈 날 (마지막 칸이 숙소면 그다음 날)
+ * total: 날 수 = endDay와 정해 둔 밤 수(nights + 1일) 중 큰 쪽 (숙소를 아직 안 담은 날도 빈 날로 센다)
+ */
+export function courseDays(stops: CourseStop[], plannedNights = 0): { dayOf: Map<string, number>; endDay: number; total: number } {
+  const dayOf = new Map<string, number>();
+  let nights = 0;
+  let placed = false;
+  for (const stop of stops) {
+    dayOf.set(stop.key, nights + 1);
+    if (stop.place) {
+      placed = true;
+      if (nights < MAX_NIGHTS && isStayStop(stop)) nights += 1;
+    } else if (stop.categoryId === "stay" && placed && nights < MAX_NIGHTS) {
+      nights += 1;
+    }
+  }
+  const endDay = nights + 1;
+  return { dayOf, endDay, total: Math.min(MAX_NIGHTS + 1, Math.max(endDay, plannedNights + 1)) };
+}
+
 /** 정하지 않은 칸까지 이동 시간 어림 (어디인지 몰라 근처로 본다) */
 export const PLACEHOLDER_HOP = 10;
 

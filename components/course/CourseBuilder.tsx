@@ -16,7 +16,7 @@ import Sheet from "@/components/ui/Sheet";
 import { distanceMeters, formatDistance } from "@/lib/course/geo";
 import { courseReducer, filledStops, initialCourseState, resolveBetween, resolvePickerOrigin } from "@/lib/course/reducer";
 import { resolveRegionCenter } from "@/lib/course/regions";
-import { buildSchedule, formatClock } from "@/lib/course/schedule";
+import { buildSchedule, courseDays, formatClock } from "@/lib/course/schedule";
 import { decodeCourse, encodeCourse } from "@/lib/course/share";
 import { hasLoginHint, myCourses, NeedLogin, setLoginHint } from "@/lib/course/my-courses-client";
 import { listSaved, loadDraft, loadSaved, newSavedId, OPEN_SAVED_PARAM, removeSaved, saveDraft, upsertSaved, type RestoredDraft } from "@/lib/course/storage";
@@ -504,6 +504,23 @@ export default function CourseBuilder({
     [stops, anchorKey],
   );
 
+  // 여러 날 코스: 하루씩 나눠 본다 (null = 전체 일정). 날짜가 줄면 마지막 날로
+  const days = useMemo(() => courseDays(stops, nights), [stops, nights]);
+  const [viewDay, setViewDay] = useState<number | null>(1);
+  const shownDay = days.total > 1 && viewDay !== null ? Math.min(viewDay, days.total) : null;
+  // 장소를 새로 담거나 지도에서 누른 장소가 다른 날이면 그날로 넘긴다 (담은 장소가 화면에서 사라지지 않게)
+  const [seenFocus, setSeenFocus] = useState(state.focusedKey);
+  if (state.focusedKey !== seenFocus) {
+    setSeenFocus(state.focusedKey);
+    const focusDay = state.focusedKey ? days.dayOf.get(state.focusedKey) : undefined;
+    if (focusDay && viewDay !== null && focusDay !== viewDay) setViewDay(focusDay);
+  }
+  // 지도도 보고 있는 날의 장소만 (번호는 코스 전체 순서 그대로)
+  const dayMapStops = useMemo(
+    () => (shownDay === null ? mapStops : mapStops.filter((s) => days.dayOf.get(s.key) === shownDay)),
+    [mapStops, days, shownDay],
+  );
+
   const totalDistance = useMemo(() => {
     const places = filledStops(stops).map((s) => s.place);
     return places.slice(1).reduce((sum, p, i) => sum + distanceMeters(places[i], p), 0);
@@ -624,6 +641,9 @@ export default function CourseBuilder({
           <CourseTimeline
             state={state}
             dispatch={act}
+            days={days}
+            viewDay={shownDay}
+            onViewDay={setViewDay}
             notice={
               fromShare && hasPlaces ? (
                 <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-brand-soft/70 px-3 py-2 text-[13px] text-ink-sub" role="status">
@@ -699,7 +719,7 @@ export default function CourseBuilder({
           <aside aria-label="코스 지도" className="sticky top-20 w-[380px] shrink-0 overflow-hidden rounded-card bg-white shadow-card">
             <NaverMap
               className="h-[560px]"
-              stops={mapStops}
+              stops={dayMapStops}
               focusedKey={state.focusedKey}
               onFocus={(key) => act({ type: "focusStop", key })}
               center={regionCenter}
@@ -713,7 +733,7 @@ export default function CourseBuilder({
         !isDesktop &&
         (mapOpen ? (
           <section className="relative overflow-hidden rounded-card bg-white shadow-card">
-            <NaverMap stops={mapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
+            <NaverMap stops={dayMapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
             <button
               type="button"
               onClick={() => setMapOpen(false)}
