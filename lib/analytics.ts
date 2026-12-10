@@ -22,6 +22,7 @@ export type AnalyticsEvent =
   | "install_app"
   | "set_course_date"
   | "community_open"
+  | "community_search"
   | "community_publish"
   | "community_report"
   | "community_delete"

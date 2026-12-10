@@ -28,6 +28,7 @@ export type Endpoint =
   | "short"
   | "community"
   | "community-create"
+  | "community-search"
   | "my-courses"
   | "my-courses-share";
 
@@ -60,6 +61,8 @@ const LIMITS: Record<Endpoint, { perMinute: number; cost: number }> = {
   community: { perMinute: 40, cost: 0 },
   // 코스 올리기는 빡빡하게. 시간·하루 상한은 저장소에서도 센다 (lib/community-store.ts). 올릴 때 장소 사진을 찾아서 비용을 매긴다
   "community-create": { perMinute: 5, cost: 20 },
+  // 모두의 코스 검색: 글자를 칠 때마다(잠깐 멈추면) 부르므로 넉넉하게 (네이버 호출 없음, 저장소만 읽는다)
+  "community-search": { perMinute: 60, cost: 0 },
   // 내 코스 저장·목록·지우기 (공개 중인 코스를 고쳐 저장하면 새로 담은 장소 사진을 찾을 수 있어 조금 매긴다)
   "my-courses": { perMinute: 60, cost: 2 },
   // 공개 켜기·끄기·범위 바꾸기 (처음 공개할 때 장소 사진을 찾는다)

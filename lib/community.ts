@@ -49,6 +49,8 @@ export type CommunityItem = {
   cover: PlacePhoto | null;
   /** 보고 있는 사람(로그인)이 올린 코스면 true → "내 코스" 꼬리표 */
   mine?: boolean;
+  /** 검색 결과에서만: 검색어가 든 장소 이름 */
+  hits?: string[];
 };
 
 /** 로그인하고 돌아왔을 때 주소의 ?login=… 결과 안내 (성공하면 붙지 않는다) */
@@ -110,6 +112,49 @@ export function isBlockedText(text: string) {
   const compact = text.replace(/\s+/g, "");
   return BLOCKED.some((re) => re.test(text) || re.test(compact));
 }
+
+/* ---------- 검색 (화면·서버가 같은 규칙으로) ---------- */
+
+/** 검색어 길이 상한 */
+export const SEARCH_MAX = 40;
+
+/**
+ * 검색용으로 글자를 맞춘다: 대소문자·전각 글자를 맞추고 띄어쓰기·기호·쓰다 만 낱자(ㅅ, ㅏ)를 뺀다.
+ * "카페 어니언" → "카페어니언", "성수·서울숲" → "성수서울숲" (띄어 쓰든 붙여 쓰든 같이 찾게)
+ */
+export function searchText(text: string) {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[ᄀ-ᇿ㄰-㆏]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+/**
+ * 검색어 → 찾을 낱말 (띄어 쓴 단위). 낱말을 모두 담은 코스를 찾는다.
+ * 한 글자 낱말("숲", "역")은 빼고 찾는다 (두 글자씩 끊어 둔 색인으로 찾아서). 빠진 낱말은 skipped로 알려 준다
+ */
+export function searchWords(query: string): { words: string[]; skipped: string[] } {
+  const all = [...new Set(query.slice(0, SEARCH_MAX).split(/\s+/).map(searchText).filter(Boolean))].slice(0, 5);
+  return { words: all.filter((w) => w.length >= 2), skipped: all.filter((w) => w.length < 2) };
+}
+
+/** 두 글자씩 끊은 조각 ("서울숲" → 서울, 울숲). 저장소의 검색 색인은 이 조각마다 코스 id를 모아 둔다 */
+export function bigrams(text: string): string[] {
+  const chars = [...text];
+  return [...new Set(chars.slice(0, -1).map((c, i) => c + chars[i + 1]))];
+}
+
+/** 검색해 볼 글 (searchText로 맞춘 것): 코스 이름·동네·테마·장소 이름 */
+export function searchFields(item: { title: string; area: string; theme: CommunityTheme; places: string[] }) {
+  return [item.title, item.area, themeOf(item.theme).label, ...item.places].map(searchText).filter(Boolean);
+}
+
+/** 낱말을 모두 담았는지 (한 낱말은 한 칸 안에 붙어 있어야: 코스 이름에 "성", 장소에 "수"면 아니다) */
+export const matchesWords = (fields: string[], words: string[]) => words.every((w) => fields.some((f) => f.includes(w)));
+
+/** 검색어가 든 장소 이름 (목록에 "📍 카페 어니언 성수"처럼 왜 찾아졌는지 보여 준다) */
+export const placeHits = (places: string[], words: string[]) => places.filter((p) => words.some((w) => searchText(p).includes(w))).slice(0, 3);
 
 /** "성수·서울숲 · 4곳 · 당일" */
 export function itemMeta(item: Pick<CommunityItem, "area" | "placeCount" | "nights">) {

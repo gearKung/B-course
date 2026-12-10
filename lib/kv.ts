@@ -108,6 +108,15 @@ export async function redis(commands: Command[], options: { keepStatic?: boolean
         }
         case "SCARD":
           return memorySet.get(k)?.size ?? 0;
+        case "SREM":
+          return args.reduce<number>((n, m) => n + (memorySet.get(k)?.delete(String(m)) ? 1 : 0), 0);
+        case "SMEMBERS":
+          return [...(memorySet.get(k) ?? [])];
+        case "SINTER": {
+          // 모든 집합에 다 든 것 (모두의 코스 검색)
+          const sets = [k, ...args.map(String)].map((key) => memorySet.get(key) ?? new Set<string>());
+          return [...sets[0]].filter((m) => sets.every((s) => s.has(m)));
+        }
         case "GET":
           return memory.get(k) ?? null;
         case "HSET": {

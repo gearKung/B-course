@@ -1,7 +1,23 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { Provider, Session } from "@/lib/auth";
-import { BOARD_SIZE, cleanText, isBlockedText, isTheme, nameProblem, NICKNAME_MAX, TITLE_MAX, type CommunityItem, type CommunityTheme } from "@/lib/community";
+import {
+  BOARD_SIZE,
+  bigrams,
+  cleanText,
+  isBlockedText,
+  isTheme,
+  matchesWords,
+  nameProblem,
+  NICKNAME_MAX,
+  placeHits,
+  searchFields,
+  searchText,
+  searchWords,
+  TITLE_MAX,
+  type CommunityItem,
+  type CommunityTheme,
+} from "@/lib/community";
 import { courseDays } from "@/lib/course/schedule";
 import { decodeCourse, encodeCourse } from "@/lib/course/share";
 import type { Place, PlacePhoto, RegionSelection } from "@/lib/course/types";
@@ -24,6 +40,10 @@ import { findRegion } from "@/lib/region-guide";
  *   cc:name-owner:{이름}    → 그 표시 이름을 쓰는 작성자 (같은 이름은 한 사람만)
  *   cc:mine:{작성자}        → 정렬 집합 {id: 올린 시각} 그 사람이 올린 코스 ("내 코스" 화면). 신고로 숨겨져도 남기고, 지우면 뺀다
  *   cc:mine:indexed       → 작성자별 목록이 생기기 전에 올린 글을 한 번 채워 넣었는지
+ *   cc:q:{두 글자}          → 검색 색인: 그 두 글자가 든 코스 id 집합 (코스 이름·동네·테마·장소 이름 전부·시군구. "서울숲" → 서울, 울숲)
+ *   cc:q:~{테마}           → 검색 색인: 그 테마 코스 id 집합 (검색하면서 테마로 거를 때)
+ *   cc:q:indexed:v1       → 검색 기능 전에 올린 글을 한 번 색인에 넣었는지
+ *                           (신고로 숨겨졌거나 공개를 끈 글은 색인에 남겨 두고 찾을 때 뺀다. 지운 글은 색인에서도 뺀다)
  * 코스는 카카오·네이버로 로그인한 사람만 올린다 (lib/auth.ts). 글에는 작성자 번호(회원 번호를 바꾼 값)와 올릴 때의 표시 이름을 남긴다
  * 조회수를 세는 "사람"은 IP를 그대로 두지 않고 해시로 줄여서 저장한다. 신고는 로그인한 계정으로 센다
  */
@@ -58,6 +78,8 @@ export type StoredPost = {
   sourceId?: string;
   /** 마지막으로 내용을 고친 시각 */
   updatedAt?: number;
+  /** 검색 색인에 넣은 판 (SEARCH_VERSION). 같으면 고칠 때 바뀐 조각만 넣고 뺀다 */
+  searchV?: number;
 };
 
 export type CommunityPost = Omit<StoredPost, "ownerHash"> & { views: number };
@@ -75,6 +97,9 @@ export const MY_COURSES = (authorId: string) => `mc:${authorId}`;
 const UPDATE_PER_HOUR = 60;
 const VIEWS = "cc:views";
 const RECENT = "cc:recent";
+const SEARCH = (term: string) => `cc:q:${term}`;
+const SEARCH_INDEXED = "cc:q:indexed:v1";
+const SEARCH_VERSION = 1;
 const REPORT_LIMIT = 3;
 const CREATE_PER_IP_HOUR = 5;
 const CREATE_PER_DAY = 300;
@@ -171,6 +196,111 @@ export function postToItem(post: CommunityPost, session: Session | null = null):
     href: `/courses/${post.id}`,
     cover: post.cover ?? null,
   };
+}
+
+/* ---------- 검색 색인 ---------- */
+
+type Searchable = Pick<StoredPost, "course" | "title" | "area" | "theme" | "places">;
+
+/**
+ * 검색해 볼 글: 코스 이름·동네·테마·장소 이름 전부(목록용 places는 앞 4곳뿐이라 코스 원본에서 꺼낸다)·장소 주소의 시군구("마포구").
+ * names: 장소 이름 (어느 장소로 찾아졌는지 보여 줄 때)
+ */
+function searchSource(post: Searchable): { names: string[]; fields: string[] } {
+  const places = decodeCourse(post.course)?.stops.flatMap((s) => (s.place ? [s.place] : [])) ?? [];
+  const names = places.length > 0 ? places.map((p) => p.name) : post.places;
+  const districts = new Set(places.flatMap((p) => p.address.split(" ").slice(0, 3).filter((t) => /(시|도|군|구|동|읍|면)$/.test(t))));
+  return { names, fields: [...searchFields({ ...post, places: names }), ...[...districts].map(searchText)] };
+}
+
+const searchTerms = (post: Searchable) => new Set([...searchSource(post).fields.flatMap(bigrams), `~${post.theme}`]);
+
+/**
+ * 색인 고치기: before(지금 색인에 든 글) → after(새 글). 없어진 조각은 빼고 새 조각은 넣는다.
+ * full: before가 색인에 다 들어 있는지 모를 때(검색 기능 전에 공개를 꺼 둔 글 등) after 조각을 전부 다시 넣는다
+ */
+function indexCommands(id: string, before: Searchable | null, after: Searchable | null, full = false): (string | number)[][] {
+  const old = before ? searchTerms(before) : new Set<string>();
+  const next = after ? searchTerms(after) : new Set<string>();
+  return [
+    ...[...next].filter((t) => full || !old.has(t)).map((t) => ["SADD", SEARCH(t), id]),
+    ...[...old].filter((t) => !next.has(t)).map((t) => ["SREM", SEARCH(t), id]),
+  ];
+}
+
+/** 검색 기능 전에 올린 공개 코스를 한 번 색인에 넣는다 (최신 글 목록 cc:recent에 있는 글. 저장소 요청이 너무 커지지 않게 20개씩) */
+async function indexOldSearch() {
+  const [idsRaw] = await redis([["ZREVRANGE", RECENT, 0, -1]]);
+  const ids = Array.isArray(idsRaw) ? (idsRaw as string[]).filter(isPostId) : [];
+  for (let i = 0; i < ids.length; i += 20) {
+    const [raws] = await redis([["MGET", ...ids.slice(i, i + 20).map(POST)]]);
+    const adds = (Array.isArray(raws) ? raws : []).flatMap((raw) => {
+      const post = parsePost(raw);
+      return post ? indexCommands(post.id, null, post) : [];
+    });
+    if (adds.length) await redis(adds);
+  }
+  await redis([["SET", SEARCH_INDEXED, "1"]]);
+}
+
+export type SearchSort = "popular" | "recent";
+export type SearchPage = { posts: (CommunityPost & { hits: string[] })[]; total: number; next: number | null };
+
+/**
+ * 모두의 코스 검색: 검색어 낱말을 모두 담은 공개 코스를 조회수(popular) 또는 최신(recent) 순으로, offset부터 limit개.
+ * 색인으로 후보를 좁히고 → 순위를 매긴 뒤 → 보여 줄 만큼만 글을 읽어 낱말이 정말 붙어 있는지 확인한다.
+ * total: 찾은 코스 수 / next: 더 보기 offset (없으면 null)
+ */
+export async function searchPosts(
+  query: string,
+  { sort, theme, offset, limit }: { sort: SearchSort; theme: CommunityTheme | null; offset: number; limit: number },
+): Promise<SearchPage> {
+  const { words } = searchWords(query);
+  const keys = [...new Set(words.flatMap(bigrams))].map(SEARCH);
+  if (keys.length === 0) return { posts: [], total: 0, next: null };
+  if (theme) keys.push(SEARCH(`~${theme}`));
+
+  const [done, first] = await redis([
+    ["GET", SEARCH_INDEXED],
+    ["SINTER", ...keys],
+  ]);
+  let found = first;
+  if (!done) {
+    await indexOldSearch();
+    [found] = await redis([["SINTER", ...keys]]);
+  }
+  const ids = Array.isArray(found) ? (found as string[]).filter(isPostId) : [];
+  if (ids.length === 0) return { posts: [], total: 0, next: null };
+
+  // 순위: 조회수·올린 시각 (최신 목록에 없으면 신고로 숨겨졌거나 공개를 끈 글이라 뺀다). 아주 흔한 말이면 후보가 많아 1,000개씩 나눠 묻는다
+  const CHUNK = 1000;
+  const scoreCommands: (string | number)[][] = [];
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    scoreCommands.push(["ZMSCORE", VIEWS, ...chunk], ["ZMSCORE", RECENT, ...chunk]);
+  }
+  const scores = (await redis(scoreCommands)) as (unknown[] | null)[];
+  const ranked = ids.flatMap((id, i) => {
+    const at = scores[Math.floor(i / CHUNK) * 2 + 1]?.[i % CHUNK];
+    if (at === null || at === undefined) return [];
+    return [{ id, views: Number(scores[Math.floor(i / CHUNK) * 2]?.[i % CHUNK]) || 0, at: Number(at) || 0 }];
+  });
+  ranked.sort((a, b) => (sort === "recent" ? b.at - a.at : b.views - a.views || b.at - a.at));
+
+  const page = ranked.slice(offset, offset + limit);
+  const next = offset + limit < ranked.length ? offset + limit : null;
+  if (page.length === 0) return { posts: [], total: ranked.length, next: null };
+  const [raws] = await redis([["MGET", ...page.map((p) => POST(p.id))]]);
+  const matched = page.flatMap((p, i) => {
+    const post = parsePost((raws as unknown[] | null)?.[i]);
+    if (!post || post.hidden || post.private) return [];
+    const { names, fields } = searchSource(post);
+    // 조각은 다 들었는데 낱말로 붙어 있지 않은 글("서울"과 "울숲"이 따로 있는 글)은 뺀다
+    if (!matchesWords(fields, words)) return [];
+    return [{ post, views: p.views, hits: placeHits(names, words) }];
+  });
+  const named = await withCurrentNames(matched.map((m) => m.post));
+  return { posts: named.map((post, i) => ({ ...toPublic(post, matched[i].views), hits: matched[i].hits })), total: ranked.length, next };
 }
 
 /** 장소마다 사진 한 장 (같은 숙소를 두 번 담았으면 한 번만 찾는다). 이미 찾아 둔 사진(known)은 다시 찾지 않는다. 못 찾은 곳은 빠진다 */
@@ -280,12 +410,14 @@ export async function publishCourse(
     createdAt,
     author: { id: session.id, provider: session.provider, nickname },
     sourceId,
+    searchV: SEARCH_VERSION,
   };
   await redis([
     ["SET", POST(id), JSON.stringify(post)],
     ["ZADD", VIEWS, "NX", 0, id],
     ["ZADD", RECENT, createdAt, id],
     ["ZADD", MINE(session.id), createdAt, id],
+    ...indexCommands(id, null, post),
   ]);
   return id;
 }
@@ -324,13 +456,15 @@ export async function updatePublished(
   // 이미 찾아 둔 사진은 그대로 쓰고, 새로 담은 장소만 찾는다
   const photos = await placePhotos(pub.places, post.photos ?? {});
   const restore = show && Boolean(post.private) && !post.hidden;
-  const next: StoredPost = { ...post, ...publicFields(pub, photos, settings.coverPlaceId), updatedAt: Date.now() };
+  const next: StoredPost = { ...post, ...publicFields(pub, photos, settings.coverPlaceId), updatedAt: Date.now(), searchV: SEARCH_VERSION };
   if (restore) {
     delete next.private;
     delete next.keptViews;
   }
   await redis([
     ["SET", POST(id), JSON.stringify(next)],
+    // 검색 색인: 바뀐 이름·장소·테마만 고친다 (색인 판이 없는 예전 글이면 전부 다시 넣는다)
+    ...indexCommands(id, post, next, post.searchV !== SEARCH_VERSION),
     ...(restore
       ? [
           ["ZADD", VIEWS, post.keptViews ?? 0, id],
@@ -472,6 +606,7 @@ export async function deletePost(id: string, session: Session | null, token: str
     ["ZREM", VIEWS, id],
     ["ZREM", RECENT, id],
     ...(post.author ? [["ZREM", MINE(post.author.id), id]] : []),
+    ...indexCommands(id, post, null),
   ]);
   await unlinkSource(post);
   return true;
