@@ -42,6 +42,7 @@ import { findRegion } from "@/lib/region-guide";
  *   cc:mine:indexed       → 작성자별 목록이 생기기 전에 올린 글을 한 번 채워 넣었는지
  *   cc:q:{두 글자}          → 검색 색인: 그 두 글자가 든 코스 id 집합 (코스 이름·동네·테마·장소 이름 전부·시군구. "서울숲" → 서울, 울숲)
  *   cc:q:~{테마}           → 검색 색인: 그 테마 코스 id 집합 (검색하면서 테마로 거를 때)
+ *   cc:profile:{열쇠}      → 작성자 번호 (작성자 페이지 /courses/by/{열쇠}. 열쇠는 작성자 번호를 한 번 더 바꾼 값이라 작성자 번호는 화면에 안 나간다)
  *   cc:q:indexed:v1       → 검색 기능 전에 올린 글을 한 번 색인에 넣었는지
  *                           (신고로 숨겨졌거나 공개를 끈 글은 색인에 남겨 두고 찾을 때 뺀다. 지운 글은 색인에서도 뺀다)
  * 코스는 카카오·네이버로 로그인한 사람만 올린다 (lib/auth.ts). 글에는 작성자 번호(회원 번호를 바꾼 값)와 올릴 때의 표시 이름을 남긴다
@@ -91,6 +92,7 @@ const NAME_OWNER = (name: string) => `cc:name-owner:${name.replace(/\s+/g, "").t
 /** 그 사람이 올린 코스 목록 */
 const MINE = (authorId: string) => `cc:mine:${authorId}`;
 const MINE_INDEXED = "cc:mine:indexed";
+const PROFILE = (key: string) => `cc:profile:${key}`;
 /** 계정의 내 코스 (해시: 코스 id → JSON). 저장·목록은 lib/my-courses-store.ts, 여기서는 공개한 코스를 지울 때 연결만 끊는다 */
 export const MY_COURSES = (authorId: string) => `mc:${authorId}`;
 /** 공개한 코스를 고치는 횟수 (고쳐 저장할 때마다 반영하므로 넉넉하게, 사람마다 한 시간에) */
@@ -125,6 +127,10 @@ function newId() {
 }
 
 export const isPostId = (id: string) => /^[a-z2-9]{8}$/.test(id);
+
+/** 작성자 페이지 주소 열쇠: 작성자 번호를 한 번 더 바꾼 값 (작성자 번호는 내 코스 저장소 이름이라 화면에 보내지 않는다) */
+const profileKeyOf = (authorId: string) => hash(`profile:${authorId}`, 10);
+export const isProfileKey = (key: string) => /^[A-Za-z0-9_-]{10}$/.test(key);
 
 function parsePost(raw: unknown): StoredPost | null {
   if (typeof raw !== "string") return null;
@@ -555,6 +561,63 @@ export async function getPost(id: string): Promise<CommunityPost | null> {
   if (!post || post.hidden || post.private) return null;
   const [named] = await withCurrentNames([post]);
   return toPublic(named, Number(views) || 0);
+}
+
+/* ---------- 작성자의 코스 (작성자 페이지 · 상세 화면 아래 "다른 코스") ---------- */
+
+/**
+ * 작성자가 공개한 코스: 작성자별 목록(cc:mine)에서 최근 올린 순으로 count개를 읽어, 신고로 숨겨졌거나 공개를 끈 글은 뺀다.
+ * 이름은 그 사람의 지금 표시 이름으로 맞춘다. more: 목록에 더 있음
+ */
+async function publicPostsOf(authorId: string, count: number): Promise<{ posts: CommunityPost[]; more: boolean; name: string | null }> {
+  await indexOldPosts();
+  const [idsRaw, nameRaw] = await redis([
+    ["ZREVRANGE", MINE(authorId), 0, count],
+    ["GET", NAME(authorId)],
+  ]);
+  const name = typeof nameRaw === "string" && nameRaw ? nameRaw : null;
+  const all = Array.isArray(idsRaw) ? (idsRaw as string[]).filter(isPostId) : [];
+  const ids = all.slice(0, count);
+  if (ids.length === 0) return { posts: [], more: false, name };
+  const [raws, scores] = await redis([
+    ["MGET", ...ids.map(POST)],
+    ["ZMSCORE", VIEWS, ...ids],
+  ]);
+  const posts = ids.flatMap((id, i) => {
+    const post = parsePost((raws as unknown[] | null)?.[i]);
+    if (!post || post.hidden || post.private || post.author?.id !== authorId) return [];
+    const named = name && post.author ? { ...post, nickname: name, author: { ...post.author, nickname: name } } : post;
+    return [toPublic(named, Number((scores as unknown[] | null)?.[i]) || 0)];
+  });
+  return { posts, more: all.length > count, name };
+}
+
+export type AuthorShelf = { key: string; name: string; posts: CommunityPost[]; more: boolean };
+
+/**
+ * 상세 화면 아래 "이 사람의 다른 코스": 최근 올린 20개 중 조회수 많은 순으로 limit개 (보고 있는 코스는 빼고).
+ * 작성자 페이지 열쇠도 여기서 저장해 둔다 (작성자 페이지 링크는 이 화면에서 처음 보이므로, 링크를 누르면 늘 찾을 수 있다).
+ * 로그인 기능 전에 올린 글(작성자 없음)이면 null
+ */
+export async function authorShelf(post: CommunityPost, limit = 4): Promise<AuthorShelf | null> {
+  if (!post.author) return null;
+  const authorId = post.author.id;
+  const key = profileKeyOf(authorId);
+  const [, { posts }] = await Promise.all([redis([["SET", PROFILE(key), authorId, "NX"]]), publicPostsOf(authorId, 20)]);
+  const others = posts.filter((p) => p.id !== post.id).sort((a, b) => b.views - a.views || b.createdAt - a.createdAt);
+  return { key, name: post.author.nickname, posts: others.slice(0, limit), more: others.length > limit };
+}
+
+export type AuthorProfile = { name: string; posts: CommunityPost[]; more: boolean; isMe: boolean };
+
+/** 작성자 페이지 /courses/by/{열쇠}: 그 사람이 공개한 코스 (최근 올린 100개까지). 모르는 열쇠이거나 공개한 코스가 없으면 null */
+export async function getAuthorProfile(key: string, session: Session | null): Promise<AuthorProfile | null> {
+  if (!isProfileKey(key)) return null;
+  const [authorId] = await redis([["GET", PROFILE(key)]]);
+  if (typeof authorId !== "string" || !authorId) return null;
+  const { posts, more, name } = await publicPostsOf(authorId, 100);
+  if (posts.length === 0) return null;
+  return { name: name ?? posts[0].author?.nickname ?? posts[0].nickname ?? "익명", posts, more, isMe: session?.id === authorId };
 }
 
 /** 조회수 +1 (같은 사람은 하루에 한 번). 없는 글이면 null */
