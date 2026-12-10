@@ -7,7 +7,7 @@ export default function InfoPage({ title, intro, updated, children }: { title: s
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pt-8 sm:px-6 sm:pt-12">
       <nav aria-label="현재 위치" className="text-sm text-ink-muted">
-        <Link href="/" className="hover:text-brand">
+        <Link href="/" className="tap hover:text-brand">
           홈
         </Link>
         <span aria-hidden="true"> › </span>

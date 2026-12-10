@@ -210,12 +210,12 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
       <nav aria-label="현재 위치" className="text-sm text-ink-muted">
         <ol className="flex flex-wrap items-center gap-1.5">
           <li>
-            <Link href="/" className="hover:text-brand">
+            <Link href="/" className="tap hover:text-brand">
               홈
             </Link>
           </li>
           <li aria-hidden="true">›</li>
-          <li>{hotspot ? <Link href={`/area/${province.id}`} className="hover:text-brand">{province.name}</Link> : province.name}</li>
+          <li>{hotspot ? <Link href={`/area/${province.id}`} className="tap hover:text-brand">{province.name}</Link> : province.name}</li>
           {hotspot && (
             <>
               <li aria-hidden="true">›</li>
@@ -307,7 +307,8 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
             {section.places.length === 0 ? (
               <p className="py-4 text-sm text-ink-muted">아직 찾은 장소가 없어요.</p>
             ) : (
-              <ol className="grid gap-2 sm:grid-cols-2">
+              // grid-cols-1: 칸 너비를 화면에 맞춘다 (안 쓰면 아주 긴 가게 이름이 칸을 넓혀 휴대폰에서 페이지가 옆으로 밀렸다)
+              <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {section.places.map((place, i) => (
                   <li key={place.id}>
                     <a
@@ -372,7 +373,7 @@ export default async function RegionGuide({ region }: { region: RegionRef }) {
           <li>웨이팅이 긴 곳은 Plan B 후보를 2~3곳 저장해 두면 바로 옮겨 갈 수 있어요.</li>
           <li>시작 시간을 정하면 머무는 시간과 이동 시간을 더해 시간표가 완성돼요. 링크나 카카오톡으로 공유하세요.</li>
         </ol>
-        <Link href={regionStartPath(region)} className="mt-1 w-fit text-sm font-bold text-brand hover:underline">
+        <Link href={regionStartPath(region)} className="tap mt-1 w-fit text-sm font-bold text-brand hover:underline">
           {name}에서 코스 만들기 →
         </Link>
       </section>

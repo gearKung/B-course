@@ -48,7 +48,7 @@ export default async function CoursePostPage({ params }: PageProps<"/courses/[id
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pt-6 sm:px-6 sm:pt-8">
-      <Link href="/courses" className="w-fit text-sm font-semibold text-ink-sub hover:text-brand">
+      <Link href="/courses" className="tap w-fit text-sm font-semibold text-ink-sub hover:text-brand">
         ← 모두의 코스
       </Link>
       <CourseView
@@ -74,7 +74,7 @@ export default async function CoursePostPage({ params }: PageProps<"/courses/[id
               {authorHref ? (
                 <Link
                   href={authorHref}
-                  className="inline-flex h-7 items-center gap-0.5 rounded-full bg-surface pl-2.5 pr-1.5 font-bold text-ink transition-colors hover:bg-brand-soft hover:text-brand-strong"
+                  className="tap inline-flex h-7 items-center gap-0.5 rounded-full bg-surface pl-2.5 pr-1.5 font-bold text-ink transition-colors hover:bg-brand-soft hover:text-brand-strong"
                 >
                   {authorName}
                   <span className="sr-only">님이 만든 코스 모두 보기</span>
@@ -109,7 +109,7 @@ export default async function CoursePostPage({ params }: PageProps<"/courses/[id
             <h2 id="author-more" className="min-w-0 text-lg font-bold leading-snug text-ink">
               {mine ? "내가 올린 다른 코스" : `${shelf.name}님의 다른 코스`}
             </h2>
-            <Link href={authorHref} className="shrink-0 text-sm font-semibold text-brand hover:underline">
+            <Link href={authorHref} className="tap shrink-0 text-sm font-semibold text-brand hover:underline">
               모두 보기 →
             </Link>
           </div>

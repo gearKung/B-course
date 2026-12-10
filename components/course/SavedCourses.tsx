@@ -28,7 +28,7 @@ export default function SavedCourses({ entries, currentId, onLoad, onRemove }: P
   }
 
   return (
-    <ul className="grid gap-2 md:grid-cols-2">
+    <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
       {entries.map((entry) => {
         const current = entry.id === currentId;
         return (

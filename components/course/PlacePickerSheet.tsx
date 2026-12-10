@@ -115,6 +115,22 @@ export default function PlacePickerSheet({
     </div>
   );
 
+  // 어디 갈지 못 정했으면 종류만 정해 두기 ("☕ 카페"). 나중에 그 칸의 "장소 고르기"로 고른다.
+  // 장소 검색 탭에선 검색 결과 아래에 둔다: 휴대폰에서 위에 있으면 검색칸이 화면 아래로 밀려 자판에 결과가 가린다
+  const emptySlot = (className: string) =>
+    onPickPlaceholder && (
+      <div className={`${className} flex items-center justify-between gap-3 rounded-2xl border border-dashed border-line bg-surface-soft px-4 py-3`}>
+        <span className="min-w-0 text-[13px] leading-5 text-ink-sub">
+          <b className="font-bold text-ink">아직 어디 갈지 못 정했어요?</b>
+          <br />
+          장소는 나중에 고르고 칸만 넣어 둘 수 있어요
+        </span>
+        <button type="button" onClick={() => onPickPlaceholder(categoryId)} className={btn("weak", "sm", "shrink-0")}>
+          {placeholderName(categoryId).emoji} {withRo(placeholderName(categoryId).name)} 비워 두기
+        </button>
+      </div>
+    );
+
   return (
     <Sheet
       title={title}
@@ -146,19 +162,7 @@ export default function PlacePickerSheet({
 
         {/* 상세를 보는 동안에도 검색어/결과가 유지되도록 목록은 숨기기만 한다 */}
         <div className={detail ? "hidden" : ""}>
-          {/* 어디 갈지 못 정했으면 종류만 정해 두기 ("☕ 카페"). 나중에 그 칸의 "장소 고르기"로 고른다 */}
-          {onPickPlaceholder && (
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-line bg-surface-soft px-4 py-3">
-              <span className="min-w-0 text-[13px] leading-5 text-ink-sub">
-                <b className="font-bold text-ink">아직 어디 갈지 못 정했어요?</b>
-                <br />
-                장소는 나중에 고르고 칸만 넣어 둘 수 있어요
-              </span>
-              <button type="button" onClick={() => onPickPlaceholder(categoryId)} className={btn("weak", "sm", "shrink-0")}>
-                {placeholderName(categoryId).emoji} {withRo(placeholderName(categoryId).name)} 비워 두기
-              </button>
-            </div>
-          )}
+          {tab === "nearby" && emptySlot("mb-4")}
           {tab === "nearby" ? (
             <SlotRecommender
               categoryId={categoryId}
@@ -185,6 +189,7 @@ export default function PlacePickerSheet({
               onResults={setSearchResults}
             />
           )}
+          {tab === "search" && emptySlot("mt-5")}
         </div>
       </div>
     </Sheet>

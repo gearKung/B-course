@@ -396,7 +396,7 @@ export default function VoteBoard({ initial, siteUrl, searchEnabled }: Props) {
                     maxLength={NOTE_MAX}
                     placeholder="한마디 (선택) 예: 여긴 웨이팅이 너무 길대요"
                     aria-label={`${i + 1}번 장소에 남길 한마디`}
-                    className="h-10 min-w-0 rounded-xl bg-surface px-3 text-sm text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-brand"
+                    className="h-10 min-w-0 rounded-xl bg-surface px-3 text-base sm:text-sm text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-brand"
                   />
                   <span className="px-1 text-[11.5px] text-ink-muted">아래 ‘{submitLabel}’를 누르면 같이 보내져요. 추천한 곳은 투표 결과 코스에 Plan B로 담겨요.</span>
                 </div>
@@ -447,7 +447,7 @@ export default function VoteBoard({ initial, siteUrl, searchEnabled }: Props) {
             onChange={(e) => setName(e.target.value.slice(0, NAME_MAX))}
             placeholder="내 이름(별명)"
             aria-label="내 이름(별명)"
-            className="h-12 min-w-0 flex-1 rounded-xl bg-surface px-4 text-[15px] text-ink outline-none focus:ring-2 focus:ring-brand"
+            className="h-12 min-w-0 flex-1 rounded-xl bg-surface px-4 text-base sm:text-[15px] text-ink outline-none focus:ring-2 focus:ring-brand"
           />
           <button
             type="button"

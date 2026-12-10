@@ -44,7 +44,7 @@ export default async function AuthorPage({ params, searchParams }: PageProps<"/c
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-6 sm:px-6 sm:pt-8">
-      <Link href="/courses" className="w-fit text-sm font-semibold text-ink-sub hover:text-brand">
+      <Link href="/courses" className="tap w-fit text-sm font-semibold text-ink-sub hover:text-brand">
         ← 모두의 코스
       </Link>
 
@@ -64,7 +64,7 @@ export default async function AuthorPage({ params, searchParams }: PageProps<"/c
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              모두 합쳐 조회 <b className="font-bold text-ink">{formatViews(totalViews)}</b>
+              총 조회수 <b className="font-bold text-ink">{formatViews(totalViews)}</b>
             </span>
           </p>
         </div>
@@ -103,7 +103,7 @@ export default async function AuthorPage({ params, searchParams }: PageProps<"/c
         </nav>
       </div>
 
-      <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item, i) => (
           <li key={item.id}>
             <CourseCard item={item} from="profile" rank={i + 1} />

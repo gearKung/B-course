@@ -54,7 +54,7 @@ export default async function TestResultPage({ params }: PageProps<"/test/[type]
             </li>
           ))}
         </ul>
-        <Link href={`/test/${match.id}`} className="mt-1 text-sm text-ink-sub hover:text-brand">
+        <Link href={`/test/${match.id}`} className="tap mt-1 text-sm text-ink-sub hover:text-brand">
           찰떡궁합 · <b className="text-ink">{match.emoji} {match.name}</b> →
         </Link>
         <div className="mt-2 w-full max-w-md">
@@ -67,7 +67,7 @@ export default async function TestResultPage({ params }: PageProps<"/test/[type]
       <section className={card}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-bold text-ink">다른 유형도 구경하기</h2>
-          <Link href="/test" className="text-sm font-bold text-brand hover:underline">
+          <Link href="/test" className="tap text-sm font-bold text-brand hover:underline">
             테스트 다시 하기 ↺
           </Link>
         </div>

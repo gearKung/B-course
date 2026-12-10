@@ -227,7 +227,14 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
         {KAKAO_JS_KEY && (
           <button type="button" onClick={handleKakao} disabled={places.length === 0 || !kakao} className={`${base} flex-1 bg-[#FEE500] text-[#191919]`}>
             <KakaoIcon />
-            {bar ? "카카오톡 공유" : "카카오톡으로 공유"}
+            {/* 좁은 휴대폰(400px 미만)은 아래 고정 바에 "카카오톡"만: "공유"까지 쓰면 두 줄로 꺾인다 */}
+            {bar ? (
+              <span className="whitespace-nowrap">
+                카카오톡<span className="max-[399px]:hidden"> 공유</span>
+              </span>
+            ) : (
+              "카카오톡으로 공유"
+            )}
           </button>
         )}
         <button

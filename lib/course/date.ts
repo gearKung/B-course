@@ -91,12 +91,15 @@ export function nightsLabel(nights: number) {
 }
 
 /**
- * 설정 줄·공유 글에 쓰는 기간: "12/24(목)" / "12/24(목)~12/26(토)".
- * date가 없으면(안 고름) 오늘부터로 본다
+ * 설정 줄에 쓰는 짧은 기간: "12/24(목)" / "12/24(목)~26(토)" (같은 달이면 끝 날의 달은 뺀다) / "12/30(수)~1/2(토)".
+ * 휴대폰 설정 줄 버튼에 다 들어가게 짧게. date가 없으면(안 고름) 오늘부터로 본다
  */
 export function shortCourseRange(date: string | null, nights: number, now = new Date()) {
   const start = date ?? todayKst(now);
-  return nights > 0 ? `${shortCourseDate(start)}~${shortCourseDate(addDays(start, nights))}` : shortCourseDate(start);
+  if (nights <= 0) return shortCourseDate(start);
+  const end = addDays(start, nights);
+  const sameMonth = dayInfo(start).month === dayInfo(end).month;
+  return `${shortCourseDate(start)}~${sameMonth ? `${dayInfo(end).day}(${weekdayName(end)})` : shortCourseDate(end)}`;
 }
 
 /** "12월 24일(목) ~ 12월 26일(토)" (1박 이상) / "12월 24일(목)" */

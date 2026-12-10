@@ -143,19 +143,20 @@ export default function CourseTimeline({
   /** index 자리에 넣기 (여러 날 코스면 그날 일정으로) */
   const insertAt = (index: number, day?: number) => dispatch({ type: "openPicker", target: { type: "insert", index, ...(day ? { day } : {}) } });
 
-  /** 숙소 입실·퇴실 시각 칸. column: 컴퓨터 오른쪽(세로로 두 줄) / 아니면 휴대폰 이름 아래(가로로) */
+  /** 숙소 입실·퇴실 시각 칸. column: 컴퓨터 오른쪽(세로로 두 줄) / 아니면 휴대폰 이름 아래(가로로).
+   *  휴대폰은 글자 16px·높이 36px (아이폰은 16px보다 작은 입력칸을 누르면 화면을 확대한다). 아주 좁은 폰은 시각 칸이 글자 아래로 내려간다 */
   const stayTimes = (key: string, times: { checkIn: string; checkOut: string }, column = false) => (
     <span className={`flex gap-1 text-[12px] font-bold text-brand-strong ${column ? "flex-col items-end" : "flex-wrap items-center gap-x-2"}`}>
-      <label className="flex items-center gap-1">
+      <label className="flex max-w-full flex-wrap items-center gap-1">
         <span className="shrink-0 whitespace-nowrap">입실</span>
         <input
           type="time"
           value={times.checkIn}
           onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key, checkIn: e.target.value })}
-          className="h-7 w-[112px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
+          className="h-9 w-[128px] min-w-0 rounded-lg bg-white px-1.5 text-base font-bold text-ink outline-none ring-brand focus:ring-2 sm:h-7 sm:w-[112px] sm:px-1 sm:text-[12px]"
         />
       </label>
-      <label className="flex items-center gap-1">
+      <label className="flex max-w-full flex-wrap items-center gap-1">
         <span className="shrink-0 whitespace-nowrap">
           퇴실<span className="text-[10px] text-ink-muted">(+1일)</span>
         </span>
@@ -163,7 +164,7 @@ export default function CourseTimeline({
           type="time"
           value={times.checkOut}
           onChange={(e) => e.target.value && dispatch({ type: "setStayTimes", key, checkOut: e.target.value })}
-          className="h-7 w-[112px] rounded-lg bg-white px-1 text-[12px] font-bold text-ink outline-none ring-brand focus:ring-2"
+          className="h-9 w-[128px] min-w-0 rounded-lg bg-white px-1.5 text-base font-bold text-ink outline-none ring-brand focus:ring-2 sm:h-7 sm:w-[112px] sm:px-1 sm:text-[12px]"
         />
       </label>
     </span>
@@ -276,7 +277,7 @@ export default function CourseTimeline({
               type="button"
               onClick={onAutoBuild}
               disabled={autoBuilding}
-              className="py-1 text-[13px] font-semibold text-ink-muted underline-offset-2 transition-colors hover:text-brand hover:underline disabled:opacity-60"
+              className="tap py-1 text-[13px] font-semibold text-ink-muted underline-offset-2 transition-colors hover:text-brand hover:underline disabled:opacity-60"
             >
               {autoBuilding
                 ? "코스 짜는 중…"
@@ -445,7 +446,7 @@ export default function CourseTimeline({
                           type="button"
                           onClick={() => togglePlanB(stop.key)}
                           aria-expanded={planBOpen}
-                          className="h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
+                          className="tap h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
                         >
                           Plan B {alternates.length}곳 {planBOpen ? "▾" : "▸"}
                         </button>
@@ -453,7 +454,7 @@ export default function CourseTimeline({
                         <button
                           type="button"
                           onClick={() => dispatch({ type: "openPicker", target: { type: "alternate", key: stop.key } })}
-                          className="h-[26px] rounded-full border border-dashed border-line px-2.5 font-bold text-ink-muted hover:border-brand hover:text-brand"
+                          className="tap h-[26px] rounded-full border border-dashed border-line px-2.5 font-bold text-ink-muted hover:border-brand hover:text-brand"
                         >
                           ＋ Plan B
                         </button>
@@ -463,7 +464,7 @@ export default function CourseTimeline({
                         <button
                           type="button"
                           onClick={() => setMemoKey(stop.key)}
-                          className="h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
+                          className="tap h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
                         >
                           📝 메모 추가
                         </button>
@@ -573,7 +574,7 @@ export default function CourseTimeline({
               </span>
 
               {/* 휴대폰: 숙소 입실·퇴실은 카드 아래쪽 한 줄을 통째로 (이름 칸은 사진·⋯ 사이라 시각 입력칸이 들어가지 않는다) */}
-              {item?.overnight && <div className="basis-full sm:hidden">{stayTimes(stop.key, item.overnight)}</div>}
+              {item?.overnight && <div className="min-w-0 basis-full sm:hidden">{stayTimes(stop.key, item.overnight)}</div>}
 
               {/* 쓴 메모: Plan B 버튼 옆에 두면 길어질 때 버튼 사이에서 어색하게 줄이 바뀌어서, 카드 아래쪽 한 줄을 통째로 쓴다.
                   휴대폰은 이름 칸이 좁아 사진 밑까지 넓게, 컴퓨터는 이름 줄에 맞춘다(사진 56 + 간격 12). 누르면 고친다 */}
@@ -652,7 +653,7 @@ export default function CourseTimeline({
                   placeholder="예: 7시 예약, 창가 자리 달라고 하기"
                   maxLength={60}
                   aria-label={`${stop.place?.name ?? "이 장소"} 메모`}
-                  className="h-10 min-w-0 flex-1 rounded-xl bg-white px-3 text-sm text-ink outline-none ring-brand placeholder:text-ink-muted focus:ring-2"
+                  className="h-10 min-w-0 flex-1 rounded-xl bg-white px-3 text-base text-ink outline-none ring-brand placeholder:text-ink-muted focus:ring-2 sm:text-sm"
                 />
                 <button type="button" onClick={() => setMemoKey(null)} className="h-10 shrink-0 rounded-xl bg-brand px-4 text-sm font-bold text-white">
                   완료

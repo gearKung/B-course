@@ -52,7 +52,7 @@ const Chevron = () => (
   </svg>
 );
 
-const pill = "flex h-11 min-w-0 items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold transition-colors";
+const pill = "flex h-11 min-w-0 items-center gap-1.5 rounded-xl px-3 text-sm font-bold transition-colors sm:px-3.5";
 
 /** 설정 줄 날짜 글자: "오늘 11/30(월) 14:00" / "12/24(목)~12/26(토) 2박 3일" */
 function whenLabel(date: string | null, nights: number, startTime: string | null) {
@@ -122,11 +122,12 @@ export default function ControlBar({
         </button>
       </div>
 
-      <div className="flex min-w-0 items-center gap-2">
+      {/* 휴대폰: 날짜 글자(1박 이상·시각)가 길면 이동 수단을 다음 줄로 내려 날짜가 잘리지 않게. 내려간 이동 수단은 줄을 꽉 채운다 */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
         <button
           type="button"
           onClick={() => onSheetChange("time")}
-          className={`${pill} flex-1 justify-between bg-surface text-ink hover:bg-line-soft sm:flex-none sm:justify-start`}
+          className={`${pill} max-w-full flex-[1_0_auto] justify-between bg-surface text-ink hover:bg-line-soft sm:flex-none sm:justify-start`}
           aria-label={`날짜와 시작 시각 정하기: ${whenLabel(date, shownNights, startTime)}`}
         >
           <span className="flex min-w-0 items-center gap-1.5">
@@ -138,7 +139,7 @@ export default function ControlBar({
           </span>
           <Chevron />
         </button>
-        <div role="radiogroup" aria-label="이동 수단" className={`${segment} shrink-0`}>
+        <div role="radiogroup" aria-label="이동 수단" className={`${segment} flex-[1_0_auto] sm:flex-none`}>
           {PREFS.map((p) => (
             <button
               key={p.id}
@@ -146,7 +147,8 @@ export default function ControlBar({
               role="radio"
               aria-checked={travelPref === p.id}
               onClick={() => onTravelPrefChange(p.id)}
-              className={segmentItem(travelPref === p.id, "h-9")}
+              // 줄을 꽉 채울 땐 반반, 날짜 옆에 붙을 땐 글자 폭보다 좁아지지 않게
+              className={segmentItem(travelPref === p.id, "h-9 min-w-[max-content] flex-1 sm:flex-none")}
             >
               {p.label}
             </button>
@@ -237,7 +239,7 @@ export default function ControlBar({
                 type="time"
                 value={startTime ?? ""}
                 onChange={(e) => e.target.value && onStartTimeChange(e.target.value)}
-                className="h-10 rounded-xl bg-surface px-3 text-[15px] font-bold text-ink outline-none ring-brand focus:ring-2"
+                className="h-10 rounded-xl bg-surface px-3 text-base font-bold text-ink outline-none ring-brand focus:ring-2 sm:text-[15px]"
               />
             </label>
             {startTime && (

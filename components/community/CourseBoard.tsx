@@ -266,7 +266,7 @@ export default function CourseBoard({ picks }: { picks: CommunityItem[] }) {
             setMoreState("idle");
           }}
           placeholder="코스 이름, 동네, 장소로 찾기"
-          className="h-[52px] w-full rounded-2xl bg-white pl-12 pr-12 text-[15px] font-semibold text-ink shadow-sm outline-none ring-brand placeholder:font-normal placeholder:text-ink-muted focus:ring-2 [&::-webkit-search-cancel-button]:appearance-none"
+          className="h-[52px] w-full rounded-2xl bg-white pl-12 pr-12 text-base sm:text-[15px] font-semibold text-ink shadow-sm outline-none ring-brand placeholder:font-normal placeholder:text-ink-muted focus:ring-2 [&::-webkit-search-cancel-button]:appearance-none"
         />
         {query && (
           <button
@@ -389,7 +389,7 @@ export default function CourseBoard({ picks }: { picks: CommunityItem[] }) {
       {!searching && list.length === 0 && <p className="rounded-card bg-white p-8 text-center text-sm text-ink-muted shadow-card">아직 이 테마로 올라온 코스가 없어요.</p>}
 
       {!searching && podium.length > 0 && (
-        <ol className="grid gap-3 sm:grid-cols-3" aria-label="인기 1~3위">
+        <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="인기 1~3위">
           {podium.map((item, i) => (
             <li key={item.id}>
               <Link

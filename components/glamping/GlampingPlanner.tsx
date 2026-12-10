@@ -134,7 +134,7 @@ export default function GlampingPlanner({ areaName, glampings, courses, photos, 
         {glampings.length === 0 ? (
           <p className="py-4 text-sm text-ink-muted">글램핑장 정보를 불러오지 못했어요. 잠시 후 다시 확인해주세요.</p>
         ) : (
-          <ol className="grid gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+          <ol className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
             {shown.map(({ g, i }) => (
               <li key={g.id}>
                 <GlampingCard glamping={g} index={i} selected={i === selected} onPick={() => pick(i)} />

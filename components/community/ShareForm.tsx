@@ -55,7 +55,7 @@ export function defaultShareSettings(course: CourseSnapshot, region: RegionSelec
   };
 }
 
-const input = "h-12 w-full rounded-xl bg-surface px-4 text-[15px] font-semibold text-ink outline-none ring-brand placeholder:font-normal placeholder:text-ink-muted focus:ring-2";
+const input = "h-12 w-full rounded-xl bg-surface px-4 text-base sm:text-[15px] font-semibold text-ink outline-none ring-brand placeholder:font-normal placeholder:text-ink-muted focus:ring-2";
 
 /**
  * 모두의 코스 공개 설정: 코스 이름·표시 이름·테마·대표 사진과 공개 범위(시간표·메모).

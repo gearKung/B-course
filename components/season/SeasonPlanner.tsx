@@ -186,7 +186,7 @@ export default function SeasonPlanner({ variant, areaId, keyword, spots, dinner,
       {dinner.length > 0 && (
         <div className={card}>
           <h3 className={sectionTitle}>{copy.dinnerTitle(keyword)}</h3>
-          <ol className="grid gap-2 sm:grid-cols-2">
+          <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {dinner.map((p, i) => (
               <li key={p.id}>
                 <a

@@ -68,6 +68,20 @@ body {
   scrollbar-color: var(--color-line) transparent;
 }
 
+/*
+ * 작은 글자 링크·버튼(← 모두의 코스, 영업·웨이팅 확인 ↗, Plan B, 신고하기, 아래쪽 약관 링크 등):
+ * 보이는 모양은 그대로 두고 손가락으로 누르는 범위만 위아래로 넓힌다 (휴대폰에서 40~50px 안팎).
+ * 이미 absolute로 놓인 요소에는 쓰지 않는다 (relative로 바뀌어 자리가 움직인다)
+ */
+.tap {
+  position: relative;
+}
+.tap::after {
+  content: "";
+  position: absolute;
+  inset: -12px -6px;
+}
+
 /* 칩/사진 가로 스크롤은 스크롤바 없이 (터치·휠·드래그로 이동) */
 .scrollbar-none {
   scrollbar-width: none;

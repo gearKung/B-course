@@ -105,7 +105,7 @@ export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedI
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={placeholder ?? (keywordEnabled ? "예: 더현대 서울, 성수 카페, 남산타워" : "예: 여의대로 108, 성수동2가 273")}
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-muted"
+            className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted sm:text-[15px]"
           />
         </label>
         <button
@@ -174,7 +174,7 @@ export default function PlaceSearch({ origin, keywordEnabled, actionLabel, usedI
                       onChange={(e) => setNaming({ id: place.id, name: e.target.value })}
                       placeholder="장소 이름 (예: 더현대 서울)"
                       maxLength={40}
-                      className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3.5 text-[15px] text-ink outline-none ring-brand placeholder:text-ink-muted focus:bg-white focus:ring-2"
+                      className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3.5 text-base sm:text-[15px] text-ink outline-none ring-brand placeholder:text-ink-muted focus:bg-white focus:ring-2"
                     />
                     <button type="submit" className="h-11 shrink-0 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-strong">
                       {actionLabel}

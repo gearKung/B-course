@@ -32,7 +32,7 @@ export default function Footer() {
   const year = new Date().getFullYear();
   return (
     <footer className="mt-16 border-t border-line-soft bg-white">
-      <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:grid-cols-[auto_auto] sm:justify-start sm:gap-x-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-x-16">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-8 px-4 py-10 sm:grid-cols-[auto_auto] sm:justify-start sm:gap-x-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-x-16">
         <div className="flex flex-col gap-3 sm:col-span-2 lg:col-span-1">
           <Logo />
           <p className="max-w-[17rem] text-sm leading-6 text-ink-muted [text-wrap:balance]">데이트·약속·여행 코스를 한 번에 정하는 코스 빌더</p>
@@ -77,7 +77,7 @@ export default function Footer() {
                 {i > 0 && <span aria-hidden="true" className="mx-2.5 h-3 w-px bg-line" />}
                 <Link
                   href={link.href}
-                  className={`transition-colors hover:text-brand ${link.strong ? "font-bold text-ink" : "font-medium text-ink-sub"}`}
+                  className={`tap transition-colors hover:text-brand ${link.strong ? "font-bold text-ink" : "font-medium text-ink-sub"}`}
                 >
                   {link.label}
                 </Link>

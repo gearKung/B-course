@@ -146,7 +146,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
       <nav aria-label="현재 위치" className="text-sm text-ink-muted">
         <ol className="flex flex-wrap items-center gap-1.5">
           <li>
-            <Link href="/" className="hover:text-brand">
+            <Link href="/" className="tap hover:text-brand">
               홈
             </Link>
           </li>
@@ -215,7 +215,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
               </h2>
               <p className="text-[13px] text-ink-muted">블로그 후기에서 {label.replace(/^\S+\s/, "")} 이야기가 나온 글램핑장이에요. 조건은 예약 전에 꼭 확인하세요.</p>
             </div>
-            <ul className="grid gap-2 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {matched.map((g) => (
                 <li key={g.id}>
                   <PlaceRow place={g} photo={g.photo} emoji={EMOJI.stay} />
@@ -229,7 +229,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
       {guide.marts.length > 0 && (
         <section className={card}>
           <h2 className={sectionTitle}>🛒 장보기 (마트)</h2>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {guide.marts.map((m) => (
               <li key={m.id}>
                 <PlaceRow place={m} />
@@ -240,7 +240,7 @@ export default async function GlampingGuide({ area }: { area: GlampingArea }) {
       )}
 
       {guide.nearby.some((n) => n.places.length > 0) && (
-        <section className="grid gap-5 lg:grid-cols-3">
+        <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           {guide.nearby.map((n) => (
             <div key={n.category} className={card}>
               <h2 className={sectionTitle}>

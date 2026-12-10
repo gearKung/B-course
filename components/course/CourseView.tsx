@@ -245,7 +245,7 @@ export default function CourseView({
                             setFocusedKey(stop.key);
                             if (!isDesktop) setMapOpen(true);
                           }}
-                          className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-left"
+                          className="tap flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-left"
                         >
                           <span className="text-[15px] font-extrabold text-ink sm:text-base">
                             {item?.overnight && "🏕️ "}
@@ -265,12 +265,12 @@ export default function CourseView({
                               type="button"
                               onClick={() => setOpenPlanB(planBOpen ? null : stop.key)}
                               aria-expanded={planBOpen}
-                              className="h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
+                              className="tap h-[26px] rounded-full border border-line bg-white px-2.5 font-bold text-ink-sub hover:border-brand hover:text-brand"
                             >
                               Plan B {alternates.length}곳 {planBOpen ? "▾" : "▸"}
                             </button>
                           )}
-                          <a href={naverPlaceSearchUrl(stop.place)} target="_blank" rel="noopener noreferrer" className="font-bold text-[#00843d] hover:underline">
+                          <a href={naverPlaceSearchUrl(stop.place)} target="_blank" rel="noopener noreferrer" className="tap font-bold text-[#00843d] hover:underline">
                             {item?.overnight ? "사진·가격·예약 확인 ↗" : "영업·웨이팅 확인 ↗"}
                           </a>
                         </span>

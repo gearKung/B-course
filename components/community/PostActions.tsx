@@ -120,16 +120,16 @@ export function PostManage({ id, isAuthor = false }: { id: string; isAuthor?: bo
         )}
         {/* 공개 켜기·끄기, 메모·시간표 공개 범위는 내 코스에서 바꾼다 */}
         {isAuthor && (
-          <Link href="/my" className="font-semibold text-brand hover:underline">
+          <Link href="/my" className="tap font-semibold text-brand hover:underline">
             내 코스에서 공개 설정 바꾸기
           </Link>
         )}
         {mine && (
-          <button type="button" onClick={remove} className="font-semibold text-danger hover:underline">
+          <button type="button" onClick={remove} className="tap font-semibold text-danger hover:underline">
             내가 올린 코스 지우기
           </button>
         )}
-        <button type="button" onClick={report} className="font-medium text-ink-muted hover:text-ink-sub">
+        <button type="button" onClick={report} className="tap font-medium text-ink-muted hover:text-ink-sub">
           신고하기
         </button>
       </div>

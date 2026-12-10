@@ -109,7 +109,7 @@ export default function TestResultCourse({ typeId }: { typeId: DateTypeId }) {
           id="test-region"
           value={regionValue}
           onChange={(e) => changeRegion(e.target.value)}
-          className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-[15px] font-semibold text-ink outline-none focus:ring-2 focus:ring-brand"
+          className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-base sm:text-[15px] font-semibold text-ink outline-none focus:ring-2 focus:ring-brand"
         >
           {REGION_OPTIONS.filter((r) => r.spots.length > 0).map((r) => (
             <optgroup key={r.province.id} label={r.province.name}>

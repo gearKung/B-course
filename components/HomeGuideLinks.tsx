@@ -32,7 +32,7 @@ export default function HomeGuideLinks() {
 
   return (
     <>
-      <section aria-label="다른 기능" className="grid gap-3 sm:grid-cols-2">
+      <section aria-label="다른 기능" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {features.map((f) => (
           <Link
             key={f.href}

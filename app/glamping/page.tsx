@@ -50,7 +50,7 @@ export default async function GlampingHub() {
       {GLAMPING_GROUPS.map((group) => (
         <section key={group} className="flex flex-col gap-3">
           <h2 className="text-xl font-extrabold text-ink">{group} 글램핑</h2>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {GLAMPING_AREAS.filter((a) => glampingGroup(a) === group).map((area) => (
               <li key={area.id}>
                 <Link

@@ -97,7 +97,14 @@ export default function MidpointFinder({ naverSearchEnabled, initialPoints, site
                 >
                   <span className="truncate">
                     <span className="mr-2 text-xs font-bold text-ink-sub">{labelOf(i)}</span>
-                    {p.place ? p.place.name : "출발지 고르기 (역·동네·장소)"}
+                    {/* 폭이 좁은 휴대폰(360)에선 괄호 설명까지 넣으면 끝이 잘려서 뺀다 */}
+                    {p.place ? (
+                      p.place.name
+                    ) : (
+                      <>
+                        출발지 고르기<span className="max-[389px]:hidden"> (역·동네·장소)</span>
+                      </>
+                    )}
                   </span>
                   {p.place && <span className="shrink-0 text-xs font-semibold text-brand">바꾸기</span>}
                 </button>
