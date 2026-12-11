@@ -165,43 +165,46 @@ export default function NaverMap({
   // 2) 번호 마커 + 경로 폴리라인. 장소/순서가 바뀔 때만 다시 그린다 (메모 수정 등에는 반응하지 않음)
   const stopsSignature = stops.map((s) => `${s.key}:${s.order}:${s.isAnchor}:${s.place.lat},${s.place.lng}`).join("|");
   useEffect(() => {
-    if (!map || !window.naver) return;
-    const { maps } = window.naver;
+    // 지도 인증이 실패하면(등록 안 된 주소·사용 한도 초과 등) SDK가 지도를 만든 뒤에 window.naver.maps를 비운다.
+    // 그때 장소를 담아도 코스 화면 전체가 깨지지 않게, 지도 기능이 없으면 그리지 않는다 (아래 3·4번도 같음)
+    const maps = window.naver?.maps;
+    if (!map || !maps) return;
     const markers = markersRef.current;
 
     const listeners: naver.maps.MapEventListener[] = [];
     const path: naver.maps.LatLng[] = [];
-
-    for (const stop of stops) {
-      const position = new maps.LatLng(stop.place.lat, stop.place.lng);
-      path.push(position);
-      const marker = new maps.Marker({
-        map,
-        position,
-        title: stop.place.name,
-        zIndex: stop.isAnchor ? 200 : 100,
-        icon: { content: numberMarkerHtml(stop.order, stop.isAnchor, false), anchor: new maps.Point(stop.isAnchor ? 17 : 14, stop.isAnchor ? 17 : 14) },
-      });
-      listeners.push(maps.Event.addListener(marker, "click", () => handleMarkerClick(stop.key)));
-      markers.set(stop.key, marker);
-    }
-
-    const polyline =
-      showRoute && path.length > 1
-        ? new maps.Polyline({
-            map,
-            path,
-            strokeColor: BRAND,
-            strokeWeight: 5,
-            strokeOpacity: 0.85,
-            strokeStyle: "solid",
-            strokeLineCap: "round",
-            endIcon: maps.PointingIcon.OPEN_ARROW,
-            endIconSize: 14,
-          })
-        : null;
+    let polyline: naver.maps.Polyline | null = null;
 
     try {
+      for (const stop of stops) {
+        const position = new maps.LatLng(stop.place.lat, stop.place.lng);
+        path.push(position);
+        const marker = new maps.Marker({
+          map,
+          position,
+          title: stop.place.name,
+          zIndex: stop.isAnchor ? 200 : 100,
+          icon: { content: numberMarkerHtml(stop.order, stop.isAnchor, false), anchor: new maps.Point(stop.isAnchor ? 17 : 14, stop.isAnchor ? 17 : 14) },
+        });
+        listeners.push(maps.Event.addListener(marker, "click", () => handleMarkerClick(stop.key)));
+        markers.set(stop.key, marker);
+      }
+
+      polyline =
+        showRoute && path.length > 1
+          ? new maps.Polyline({
+              map,
+              path,
+              strokeColor: BRAND,
+              strokeWeight: 5,
+              strokeOpacity: 0.85,
+              strokeStyle: "solid",
+              strokeLineCap: "round",
+              endIcon: maps.PointingIcon.OPEN_ARROW,
+              endIconSize: 14,
+            })
+          : null;
+
       if (path.length === 1) {
         map.panTo(path[0]);
       } else if (path.length > 1) {
@@ -232,19 +235,23 @@ export default function NaverMap({
   // 3) 포커스된 장소로 부드럽게 이동 + 인포윈도우 (접고 펼 때는 말풍선만 다시 그린다)
   useEffect(() => {
     const infoWindow = infoWindowRef.current;
-    if (!map || !window.naver || !infoWindow) return;
-    const { maps } = window.naver;
+    const maps = window.naver?.maps;
+    if (!map || !maps || !infoWindow) return;
 
-    markersRef.current.forEach((marker, key) => {
-      const stop = stops.find((s) => s.key === key);
-      if (!stop) return;
-      const size = stop.isAnchor ? 17 : 14;
-      // 포커스 링 갱신을 위해 아이콘을 다시 그린다
-      marker.setIcon({
-        content: numberMarkerHtml(stop.order, stop.isAnchor, key === focusedKey),
-        anchor: new maps.Point(size, size),
+    try {
+      markersRef.current.forEach((marker, key) => {
+        const stop = stops.find((s) => s.key === key);
+        if (!stop) return;
+        const size = stop.isAnchor ? 17 : 14;
+        // 포커스 링 갱신을 위해 아이콘을 다시 그린다
+        marker.setIcon({
+          content: numberMarkerHtml(stop.order, stop.isAnchor, key === focusedKey),
+          anchor: new maps.Point(size, size),
+        });
       });
-    });
+    } catch {
+      // 지도 SDK 오류는 화면을 깨지 않게 무시
+    }
 
     const stop = stops.find((s) => s.key === focusedKey);
     const marker = focusedKey ? markersRef.current.get(focusedKey) : undefined;
@@ -274,30 +281,39 @@ export default function NaverMap({
   // 4) 추천 후보 마커
   const candidatesSignature = candidates.map((c) => c.id).join("|");
   useEffect(() => {
-    if (!map || !window.naver || candidates.length === 0) return;
-    const { maps } = window.naver;
+    const maps = window.naver?.maps;
+    if (!map || !maps || candidates.length === 0) return;
 
     const listeners: naver.maps.MapEventListener[] = [];
-    const markers = candidates.map((place) => {
-      const marker = new maps.Marker({
-        map,
-        position: new maps.LatLng(place.lat, place.lng),
-        title: place.name,
-        zIndex: 50,
-        icon: {
-          content: `<div title="${escapeHtml(place.name)}" style="width:14px;height:14px;border-radius:9999px;background:#fff;border:3px solid ${BRAND};box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer"></div>`,
-          anchor: new maps.Point(7, 7),
-        },
-      });
-      listeners.push(maps.Event.addListener(marker, "click", () => handleCandidateClick(place)));
-      return marker;
-    });
-    // 후보가 하나뿐이면(상세 보기) 그 장소로 이동
-    if (markers.length === 1) map.panTo(markers[0].getPosition(), { duration: 300, easing: "easeOutCubic" });
+    const markers: naver.maps.Marker[] = [];
+    try {
+      for (const place of candidates) {
+        const marker = new maps.Marker({
+          map,
+          position: new maps.LatLng(place.lat, place.lng),
+          title: place.name,
+          zIndex: 50,
+          icon: {
+            content: `<div title="${escapeHtml(place.name)}" style="width:14px;height:14px;border-radius:9999px;background:#fff;border:3px solid ${BRAND};box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer"></div>`,
+            anchor: new maps.Point(7, 7),
+          },
+        });
+        listeners.push(maps.Event.addListener(marker, "click", () => handleCandidateClick(place)));
+        markers.push(marker);
+      }
+      // 후보가 하나뿐이면(상세 보기) 그 장소로 이동
+      if (markers.length === 1) map.panTo(markers[0].getPosition(), { duration: 300, easing: "easeOutCubic" });
+    } catch {
+      // 지도 SDK 오류는 화면을 깨지 않게 무시
+    }
 
     return () => {
-      maps.Event.removeListener(listeners);
-      markers.forEach((m) => m.setMap(null));
+      try {
+        maps.Event.removeListener(listeners);
+        markers.forEach((m) => m.setMap(null));
+      } catch {
+        // 무시
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, candidatesSignature]);
