@@ -149,8 +149,8 @@ export default function CourseBuilder({
   const [saveNotice, setSaveNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   const [savedSheetOpen, setSavedSheetOpen] = useState(false);
   const [restoredDraft, setRestoredDraft] = useState(false);
-  /** 모바일은 지도를 접어 두고 필요할 때 펼친다 (화면 길이·지도 로딩 절약). 데스크톱은 항상 */
-  const [mapOpen, setMapOpen] = useState(false);
+  /** 휴대폰 코스 지도: 처음엔 펼쳐 두고 접었다 펼 수 있다. 컴퓨터는 오른쪽에 항상 */
+  const [mapOpen, setMapOpen] = useState(true);
   const isDesktop = useIsDesktop();
 
   const act = useCallback((action: CourseAction) => {
@@ -698,13 +698,41 @@ export default function CourseBuilder({
             autoBuilding={autoBuilding}
             autoError={autoError}
             regionName={region.hotspotId ? regionCenter.name : undefined}
-            // 컴퓨터: 시간표 카드 아래 공유 버튼 / 휴대폰: 화면 아래 고정 막대(아래)
-            // 투표 만들기는 휴대폰·컴퓨터 모두 코스 카드 안에
+            // 컴퓨터: 시간표 카드 아래 공유 버튼 (지도는 오른쪽)
+            // 휴대폰: 코스 바로 아래 지도 → 투표 → 경로 보기·사진 저장 → 모두의 코스 (카카오톡·링크는 화면 아래 고정 막대)
             footer={
               hasPlaces ? (
                 <>
                   {isDesktop && <ShareButtons state={state} siteUrl={siteUrl} variant="inline" />}
+                  {!isDesktop && (
+                    <section aria-label="코스 지도" className="overflow-hidden rounded-2xl border border-line-soft">
+                      <button
+                        type="button"
+                        onClick={() => setMapOpen((open) => !open)}
+                        aria-expanded={mapOpen}
+                        aria-controls="course-map-mobile"
+                        className="flex h-12 w-full items-center justify-between gap-2 bg-surface-soft px-4 text-left"
+                      >
+                        <span className="text-[15px] font-bold text-ink">
+                          🗺️ 코스 지도{shownDay !== null && <span className="ml-1 text-[13px] font-semibold text-ink-muted">· {shownDay}일차</span>}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1 text-[13px] font-semibold text-ink-sub">
+                          {mapOpen ? "접기" : "펼치기"}
+                          <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-4 w-4 fill-none stroke-current stroke-2 transition-transform ${mapOpen ? "rotate-180" : ""}`}>
+                            <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </span>
+                      </button>
+                      {/* 접으면 지도를 아예 내린다 (지도 불러오기·메모리 절약) */}
+                      {mapOpen && (
+                        <div id="course-map-mobile">
+                          <NaverMap stops={dayMapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
+                        </div>
+                      )}
+                    </section>
+                  )}
                   {pollsEnabled && <VoteCreator state={state} siteUrl={siteUrl} />}
+                  {!isDesktop && <ShareButtons state={state} siteUrl={siteUrl} variant="tools" />}
                   {communityEnabled && (
                     // 로그인하러 나가기 전에 만들던 코스를 저장해 둔다 (돌아오면 홈에서 이어서 보여 준다)
                     <PublishCourse
@@ -734,30 +762,6 @@ export default function CourseBuilder({
           </aside>
         )}
       </div>
-
-      {/* 휴대폰: 지도는 접어 두고 필요할 때만 (화면 길이·지도 로딩 절약) */}
-      {hasPlaces &&
-        !isDesktop &&
-        (mapOpen ? (
-          <section className="relative overflow-hidden rounded-card bg-white shadow-card">
-            <NaverMap stops={dayMapStops} focusedKey={state.focusedKey} onFocus={(key) => act({ type: "focusStop", key })} center={regionCenter} />
-            <button
-              type="button"
-              onClick={() => setMapOpen(false)}
-              className="absolute left-3 top-3 z-10 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-ink-sub shadow-sm"
-            >
-              지도 접기
-            </button>
-          </section>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setMapOpen(true)}
-            className="flex h-12 items-center justify-center gap-2 rounded-card bg-white text-[15px] font-semibold text-ink-sub shadow-card transition-colors hover:text-brand"
-          >
-            🗺️ 지도에서 코스 보기
-          </button>
-        ))}
 
       {/* 내가 만든 투표 (있을 때만). 투표 링크를 잃어버려도 여기서 결과를 다시 본다 */}
       {pollsEnabled && <MyPolls />}

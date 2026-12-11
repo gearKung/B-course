@@ -20,8 +20,8 @@ type Props = {
   state: CourseState;
   /** 공유 링크의 주소. 접속 중인 주소(localhost, 미리보기 도메인 등)가 아니라 대표 도메인을 쓴다 */
   siteUrl: string;
-  /** inline: 시간표 카드 아래(컴퓨터) / bar: 화면 아래 고정 막대(휴대폰) */
-  variant: "inline" | "bar";
+  /** inline: 시간표 카드 아래(컴퓨터) / bar: 화면 아래 고정 막대(휴대폰, 카카오톡·링크만) / tools: 휴대폰 코스 카드 안의 경로 보기·사진 저장 */
+  variant: "inline" | "bar" | "tools";
 };
 
 const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -32,7 +32,7 @@ const KakaoIcon = () => (
   </svg>
 );
 
-/** 카카오톡 공유 · 링크 복사 · 네이버 지도 경로 */
+/** 카카오톡 공유 · 링크 복사 · 네이버 지도 경로 · 코스 사진 저장 */
 export default function ShareButtons({ state, siteUrl, variant }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [kakao, setKakao] = useState<KakaoSdk | null>(null);
@@ -211,10 +211,16 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
   }
 
   const bar = variant === "bar";
+  const tools = variant === "tools";
   const base = `flex items-center justify-center gap-1.5 rounded-2xl font-bold transition-opacity hover:opacity-90 disabled:opacity-40 ${bar ? "h-12 text-sm" : "h-12 text-[15px]"}`;
+  const routeButton = (label: string, extra: string) => (
+    <button type="button" onClick={handleRoute} disabled={places.length === 0} className={`${base} ${extra} bg-[#00843d] text-white`}>
+      {label}
+    </button>
+  );
 
   return (
-    <div className="relative">
+    <div className={`relative ${tools ? "mt-4" : ""}`}>
       {toast && (
         <p
           role="status"
@@ -223,44 +229,35 @@ export default function ShareButtons({ state, siteUrl, variant }: Props) {
           {toast}
         </p>
       )}
-      <div className="flex gap-2">
-        {KAKAO_JS_KEY && (
-          <button type="button" onClick={handleKakao} disabled={places.length === 0 || !kakao} className={`${base} flex-1 bg-[#FEE500] text-[#191919]`}>
-            <KakaoIcon />
-            {/* 좁은 휴대폰(400px 미만)은 아래 고정 바에 "카카오톡"만: "공유"까지 쓰면 두 줄로 꺾인다 */}
-            {bar ? (
-              <span className="whitespace-nowrap">
-                카카오톡<span className="max-[399px]:hidden"> 공유</span>
-              </span>
-            ) : (
-              "카카오톡으로 공유"
-            )}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={handleLink}
-          disabled={places.length === 0}
-          className={`${base} bg-surface text-ink-sub ${bar && KAKAO_JS_KEY ? "w-16 shrink-0" : "flex-1"}`}
-        >
-          {bar ? "링크" : "링크 복사"}
-        </button>
-        <button type="button" onClick={handleRoute} disabled={places.length === 0} className={`${base} flex-1 bg-[#00843d] text-white`}>
-          {bar ? "지도 경로" : "네이버 지도 경로"}
-        </button>
-        {bar && (
+      {tools ? (
+        // 휴대폰: 코스 카드 안(투표 아래)에 경로 보기 · 사진 저장. 글자가 길어 한 줄에 하나씩
+        <div className="flex flex-col gap-2">
+          {routeButton("네이버 지도로 경로 보기", "w-full")}
           <button
             type="button"
             onClick={handleImage}
             disabled={places.length === 0 || Boolean(savingImage)}
-            aria-label="코스를 사진으로 저장"
-            className={`${base} w-14 shrink-0 bg-surface text-ink-sub`}
+            className={`${base} w-full bg-surface text-ink-sub`}
           >
-            {savingImage ? "…" : "사진"}
+            {savingImage ? "사진 만드는 중…" : "📷 코스 사진으로 저장"}
           </button>
-        )}
-      </div>
-      {!bar && (
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          {KAKAO_JS_KEY && (
+            <button type="button" onClick={handleKakao} disabled={places.length === 0 || !kakao} className={`${base} flex-1 bg-[#FEE500] text-[#191919]`}>
+              <KakaoIcon />
+              {bar ? "카카오톡 공유" : "카카오톡으로 공유"}
+            </button>
+          )}
+          <button type="button" onClick={handleLink} disabled={places.length === 0} className={`${base} flex-1 bg-surface text-ink-sub`}>
+            링크 복사
+          </button>
+          {/* 휴대폰 아래 고정 막대는 보내기 두 개만 (경로·사진은 코스 카드 안 tools) */}
+          {!bar && routeButton("네이버 지도 경로", "flex-1")}
+        </div>
+      )}
+      {variant === "inline" && (
         <button
           type="button"
           onClick={handleImage}
